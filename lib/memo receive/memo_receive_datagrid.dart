@@ -6,6 +6,7 @@ import 'package:real_web_rough_entry_system/common/widgets.dart';
 import 'package:real_web_rough_entry_system/controllers/default_controller.dart';
 import 'package:real_web_rough_entry_system/memo%20receive/memo_rec_model.dart';
 import 'package:syncfusion_flutter_datagrid/datagrid.dart';
+import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 
 class MemoReceiveDataGridSource extends DataGridSource {
   List<DataGridRow> _dataGridRows = [];
@@ -161,7 +162,7 @@ class MemoReceiveDataGridSource extends DataGridSource {
         displayValue = '\$ ${doubleVal.toStringAsFixed(2)}';
       } else {
         // Iss Wt, Rec Wt, Sale Wt, Out Wt, Loss Wt, Total Wt
-        displayValue = doubleVal.toStringAsFixed(3);
+        displayValue = doubleVal.toStringAsFixed(Dec.weight);
       }
     }
 
@@ -217,7 +218,7 @@ class MemoReceiveDataGridSource extends DataGridSource {
           // Iss Wt, Rec Wt, Sale Wt, Out Wt, Loss Wt, Total Wt
           alignment = Alignment.centerRight;
           final numVal = (val is num) ? val.toDouble() : (double.tryParse(val?.toString() ?? '0') ?? 0.0);
-          text = numVal.toStringAsFixed(3);
+          text = numVal.toStringAsFixed(Dec.weight);
         }
 
         return Container(

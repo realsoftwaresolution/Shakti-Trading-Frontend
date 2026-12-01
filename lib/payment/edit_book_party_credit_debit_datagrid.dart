@@ -2,11 +2,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:real_web_rough_entry_system/app_theme.dart';
-import 'package:real_web_rough_entry_system/common/input_formatters.dart';
 import 'package:real_web_rough_entry_system/common/widgets.dart';
 import 'package:real_web_rough_entry_system/controllers/default_controller.dart';
 import 'package:real_web_rough_entry_system/payment/payment_details_model.dart';
 import 'package:syncfusion_flutter_datagrid/datagrid.dart';
+import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 
 class EditBookPartyCreditDebitDataGrid extends DataGridSource {
   List<DataGridRow> _dataGridRows = [];
@@ -129,7 +129,7 @@ class EditBookPartyCreditDebitDataGrid extends DataGridSource {
           isDense: true,
           contentPadding: EdgeInsets.all(4),
         ),
-        inputFormatters: [DecimalTextInputFormatter()],
+        inputFormatters: [Dec.inputFormatter(Dec.amountRs)],
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
         onChanged: (String value) {
           if (value.isNotEmpty) {

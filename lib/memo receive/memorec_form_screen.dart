@@ -21,6 +21,7 @@ import 'package:real_web_rough_entry_system/memo%20receive/memo_rec_model.dart';
 import 'package:real_web_rough_entry_system/memo%20receive/memo_receive_datagrid.dart';
 import 'package:real_web_rough_entry_system/responsive.dart';
 import 'package:real_web_rough_entry_system/user/user_model.dart';
+import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 
 class MemoRecFormScreen extends StatefulWidget {
   final bool showHeader;
@@ -55,15 +56,15 @@ class MemoRecFormScreenState extends State<MemoRecFormScreen> {
   final TextEditingController amountRsController = TextEditingController(text: '0.00');
   final TextEditingController rateDollarController = TextEditingController(text: '0.00');
   final TextEditingController amountDollarController = TextEditingController(text: '0.00');
-  final TextEditingController penWtController = TextEditingController(text: '0.000');
+  final TextEditingController penWtController = TextEditingController(text: Dec.zero(Dec.weight));
 
   // New Return-Specific Line Controllers (Editable)
   final TextEditingController recPcsController = TextEditingController(text: '1');
-  final TextEditingController recWtController = TextEditingController(text: '0.000');
-  final TextEditingController saleWtController = TextEditingController(text: '0.000');
-  final TextEditingController outWtController = TextEditingController(text: '0.000');
-  final TextEditingController lossWtController = TextEditingController(text: '0.000');
-  final TextEditingController totalWtItemController = TextEditingController(text: '0.000');
+  final TextEditingController recWtController = TextEditingController(text: Dec.zero(Dec.weight));
+  final TextEditingController saleWtController = TextEditingController(text: Dec.zero(Dec.weight));
+  final TextEditingController outWtController = TextEditingController(text: Dec.zero(Dec.weight));
+  final TextEditingController lossWtController = TextEditingController(text: Dec.zero(Dec.weight));
+  final TextEditingController totalWtItemController = TextEditingController(text: Dec.zero(Dec.weight));
   final TextEditingController descripController = TextEditingController();
 
   // Focus Nodes
@@ -257,7 +258,7 @@ class MemoRecFormScreenState extends State<MemoRecFormScreen> {
     final sale = double.tryParse(saleWtController.text.trim()) ?? 0.0;
     final out = double.tryParse(outWtController.text.trim()) ?? 0.0;
     final loss = double.tryParse(lossWtController.text.trim()) ?? 0.0;
-    totalWtItemController.text = (rec + sale + out + loss).toStringAsFixed(3);
+    totalWtItemController.text = (rec + sale + out + loss).toStringAsFixed(Dec.weight);
   }
 
   @override
@@ -601,20 +602,20 @@ class MemoRecFormScreenState extends State<MemoRecFormScreen> {
         clarity,
         color,
         '${d.pcs ?? 1}',
-        carats.toStringAsFixed(3),
-        rateRs.toStringAsFixed(2),
-        amtRs.toStringAsFixed(2),
-        rateD.toStringAsFixed(2),
-        amtD.toStringAsFixed(2),
-        penWt.toStringAsFixed(3),
+        carats.toStringAsFixed(Dec.weight),
+        rateRs.toStringAsFixed(Dec.rateRs),
+        amtRs.toStringAsFixed(Dec.amountRs),
+        rateD.toStringAsFixed(Dec.rateDollar),
+        amtD.toStringAsFixed(Dec.amountDollar),
+        penWt.toStringAsFixed(Dec.weight),
       ];
 
       return AppDropdownItem<String>(
         value: d.memoIssueDetID.toString(),
         // Shown in the field after selection; also used for search,
         // so it contains every column value.
-        label: 'Memo #$memoNo | $type | Wt: ${carats.toStringAsFixed(3)} Cts | '
-            '\u20B9${rateRs.toStringAsFixed(2)} | Party: $partyName | Inv: ${cells[4]} | '
+        label: 'Memo #$memoNo | $type | Wt: ${carats.toStringAsFixed(Dec.weight)} Cts | '
+            '\u20B9${rateRs.toStringAsFixed(Dec.rateRs)} | Party: $partyName | Inv: ${cells[4]} | '
             '$dateText | $roughOrShape | $quality | $charni | $clarity | $color | Pcs: ${d.pcs ?? 1}',
         subtitle: 'Pcs: ${d.pcs ?? 1} | Inv: ${d.invNo ?? '-'} | Party: $partyName',
         child: _entryTableRow(cells),
@@ -661,20 +662,20 @@ class MemoRecFormScreenState extends State<MemoRecFormScreen> {
       final double penCarats = carats;
 
       pcsController.text = pcs.toString();
-      wtController.text = carats.toStringAsFixed(3);
-      rateRsController.text = rateRs.toStringAsFixed(2);
-      amountRsController.text = amtRs.toStringAsFixed(2);
-      rateDollarController.text = rateD.toStringAsFixed(4);
-      amountDollarController.text = amtD.toStringAsFixed(2);
-      penWtController.text = penCarats.toStringAsFixed(3);
+      wtController.text = carats.toStringAsFixed(Dec.weight);
+      rateRsController.text = rateRs.toStringAsFixed(Dec.rateRs);
+      amountRsController.text = amtRs.toStringAsFixed(Dec.amountRs);
+      rateDollarController.text = rateD.toStringAsFixed(Dec.rateDollar);
+      amountDollarController.text = amtD.toStringAsFixed(Dec.amountDollar);
+      penWtController.text = penCarats.toStringAsFixed(Dec.weight);
 
       // Set editable return fields default values
       recPcsController.text = pcs.toString();
-      recWtController.text = carats.toStringAsFixed(3);
-      saleWtController.text = '0.000';
-      outWtController.text = '0.000';
-      lossWtController.text = '0.000';
-      totalWtItemController.text = carats.toStringAsFixed(3);
+      recWtController.text = carats.toStringAsFixed(Dec.weight);
+      saleWtController.text = Dec.zero(Dec.weight);
+      outWtController.text = Dec.zero(Dec.weight);
+      lossWtController.text = Dec.zero(Dec.weight);
+      totalWtItemController.text = carats.toStringAsFixed(Dec.weight);
 
       // Auto-fill broker and party from parent memo if present
       final parentMemo = defaultController.memoIssueList.firstWhereOrNull(
@@ -746,14 +747,14 @@ class MemoRecFormScreenState extends State<MemoRecFormScreen> {
     amountRsController.text = '0.00';
     rateDollarController.text = '0.00';
     amountDollarController.text = '0.00';
-    penWtController.text = '0.000';
+    penWtController.text = Dec.zero(Dec.weight);
 
     recPcsController.text = '1';
-    recWtController.text = '0.000';
-    saleWtController.text = '0.000';
-    outWtController.text = '0.000';
-    lossWtController.text = '0.000';
-    totalWtItemController.text = '0.000';
+    recWtController.text = Dec.zero(Dec.weight);
+    saleWtController.text = Dec.zero(Dec.weight);
+    outWtController.text = Dec.zero(Dec.weight);
+    lossWtController.text = Dec.zero(Dec.weight);
+    totalWtItemController.text = Dec.zero(Dec.weight);
   }
 
   void _addOrUpdateEntry() {
@@ -781,7 +782,7 @@ class MemoRecFormScreenState extends State<MemoRecFormScreen> {
     if (maxAllowed > 0 && totalWt > (maxAllowed + 0.0001)) {
       infoDialog(
         messageText:
-            'Total return weight (${totalWt.toStringAsFixed(3)}) cannot be greater than issued weight (${maxAllowed.toStringAsFixed(3)}).',
+            'Total return weight (${totalWt.toStringAsFixed(Dec.weight)}) cannot be greater than issued weight (${maxAllowed.toStringAsFixed(Dec.weight)}).',
       );
       _recWtFocus.requestFocus();
       return;
@@ -817,13 +818,13 @@ class MemoRecFormScreenState extends State<MemoRecFormScreen> {
       'amountDollar': amountDollarController.text.trim(),
       'penWt': penWtController.text.trim(),
       'recPcs': recPcsController.text.trim(),
-      'recWt': recWt.toStringAsFixed(3),
-      'saleWt': saleWt.toStringAsFixed(3),
-      'outWt': outWt.toStringAsFixed(3),
-      'lossWt': lossWt.toStringAsFixed(3),
-      'totalWt': totalWt.toStringAsFixed(3),
-      'rate': rateRs.toStringAsFixed(2),
-      'amount': (recWt * rateRs).toStringAsFixed(2),
+      'recWt': recWt.toStringAsFixed(Dec.weight),
+      'saleWt': saleWt.toStringAsFixed(Dec.weight),
+      'outWt': outWt.toStringAsFixed(Dec.weight),
+      'lossWt': lossWt.toStringAsFixed(Dec.weight),
+      'totalWt': totalWt.toStringAsFixed(Dec.weight),
+      'rate': rateRs.toStringAsFixed(Dec.rateRs),
+      'amount': (recWt * rateRs).toStringAsFixed(Dec.amountRs),
       'rough': _selectedRoughTypeCode.value.isNotEmpty ? _selectedRoughTypeCode.value : '1',
       'description': descripController.text.trim(),
     };
@@ -862,19 +863,19 @@ class MemoRecFormScreenState extends State<MemoRecFormScreen> {
       descripController.text = entry['description']?.toString() ?? '';
 
       pcsController.text = entry['pcs']?.toString() ?? '1';
-      wtController.text = entry['wt']?.toString() ?? '0.000';
+      wtController.text = entry['wt']?.toString() ?? Dec.zero(Dec.weight);
       rateRsController.text = entry['rateRs']?.toString() ?? entry['rate']?.toString() ?? '0.00';
       amountRsController.text = entry['amountRs']?.toString() ?? entry['amount']?.toString() ?? '0.00';
       rateDollarController.text = entry['rateDollar']?.toString() ?? '0.00';
       amountDollarController.text = entry['amountDollar']?.toString() ?? '0.00';
-      penWtController.text = entry['penWt']?.toString() ?? '0.000';
+      penWtController.text = entry['penWt']?.toString() ?? Dec.zero(Dec.weight);
 
       recPcsController.text = entry['recPcs']?.toString() ?? '1';
-      recWtController.text = entry['recWt']?.toString() ?? '0.000';
-      saleWtController.text = entry['saleWt']?.toString() ?? '0.000';
-      outWtController.text = entry['outWt']?.toString() ?? '0.000';
-      lossWtController.text = entry['lossWt']?.toString() ?? '0.000';
-      totalWtItemController.text = entry['totalWt']?.toString() ?? '0.000';
+      recWtController.text = entry['recWt']?.toString() ?? Dec.zero(Dec.weight);
+      saleWtController.text = entry['saleWt']?.toString() ?? Dec.zero(Dec.weight);
+      outWtController.text = entry['outWt']?.toString() ?? Dec.zero(Dec.weight);
+      lossWtController.text = entry['lossWt']?.toString() ?? Dec.zero(Dec.weight);
+      totalWtItemController.text = entry['totalWt']?.toString() ?? Dec.zero(Dec.weight);
     });
 
     _recPcsFocus.requestFocus();
@@ -1076,20 +1077,20 @@ class MemoRecFormScreenState extends State<MemoRecFormScreen> {
         'charni': roughEntry.charniCode?.toString() ?? '',
         'charniCode': roughEntry.charniCode,
         'pcs': (roughEntry.pcs ?? 1).toString(),
-        'wt': carats.toStringAsFixed(3),
-        'rateRs': rateRs.toStringAsFixed(2),
-        'amountRs': amtRs.toStringAsFixed(2),
-        'rateDollar': rateD.toStringAsFixed(4),
-        'amountDollar': amtD.toStringAsFixed(2),
+        'wt': carats.toStringAsFixed(Dec.weight),
+        'rateRs': rateRs.toStringAsFixed(Dec.rateRs),
+        'amountRs': amtRs.toStringAsFixed(Dec.amountRs),
+        'rateDollar': rateD.toStringAsFixed(Dec.rateDollar),
+        'amountDollar': amtD.toStringAsFixed(Dec.amountDollar),
         'penWt': (roughEntry.penCarats ?? 0.0).toString(),
         'recPcs': (roughEntry.recPcs ?? roughEntry.pcs ?? 1).toString(),
-        'recWt': recCarats.toStringAsFixed(3),
-        'saleWt': saleCarats.toStringAsFixed(3),
-        'outWt': outCarats.toStringAsFixed(3),
-        'lossWt': lossCarats.toStringAsFixed(3),
-        'totalWt': totalCarats.toStringAsFixed(3),
-        'rate': rateRs.toStringAsFixed(2),
-        'amount': amtRs.toStringAsFixed(2),
+        'recWt': recCarats.toStringAsFixed(Dec.weight),
+        'saleWt': saleCarats.toStringAsFixed(Dec.weight),
+        'outWt': outCarats.toStringAsFixed(Dec.weight),
+        'lossWt': lossCarats.toStringAsFixed(Dec.weight),
+        'totalWt': totalCarats.toStringAsFixed(Dec.weight),
+        'rate': rateRs.toStringAsFixed(Dec.rateRs),
+        'amount': amtRs.toStringAsFixed(Dec.amountRs),
         'rough': (roughEntry.roughTypeCode ?? 1).toString(),
         'description': roughEntry.description ?? '',
       });
@@ -1579,7 +1580,7 @@ class MemoRecFormScreenState extends State<MemoRecFormScreen> {
                     if (maxAllowed > 0 && recWt > (maxAllowed + 0.0001)) {
                       infoDialog(
                         messageText:
-                            'Rec Wt (${recWt.toStringAsFixed(3)}) cannot be greater than issued weight (${maxAllowed.toStringAsFixed(3)}).',
+                            'Rec Wt (${recWt.toStringAsFixed(Dec.weight)}) cannot be greater than issued weight (${maxAllowed.toStringAsFixed(Dec.weight)}).',
                       );
                       _recWtFocus.requestFocus();
                       return;
@@ -1589,7 +1590,7 @@ class MemoRecFormScreenState extends State<MemoRecFormScreen> {
                   enabled: _isEnabled,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   inputFormatters: [
-                    FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,3}')),
+                    Dec.inputFormatter(Dec.weight),
                   ],
                 );
 
@@ -1603,7 +1604,7 @@ class MemoRecFormScreenState extends State<MemoRecFormScreen> {
                   enabled: _isEnabled,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   inputFormatters: [
-                    FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,3}')),
+                    Dec.inputFormatter(Dec.weight),
                   ],
                 );
 
@@ -1617,7 +1618,7 @@ class MemoRecFormScreenState extends State<MemoRecFormScreen> {
                   enabled: _isEnabled,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   inputFormatters: [
-                    FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,3}')),
+                    Dec.inputFormatter(Dec.weight),
                   ],
                 );
 
@@ -1630,7 +1631,7 @@ class MemoRecFormScreenState extends State<MemoRecFormScreen> {
                   enabled: _isEnabled,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   inputFormatters: [
-                    FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,3}')),
+                    Dec.inputFormatter(Dec.weight),
                   ],
                 );
 
@@ -1994,7 +1995,7 @@ class MemoRecFormScreenState extends State<MemoRecFormScreen> {
                                           : '-'),
                                       _buildTableCell(recEntries[i]['pcs']?.toString() ?? '1',
                                           align: TextAlign.right),
-                                      _buildTableCell(recEntries[i]['wt']?.toString() ?? '0.000',
+                                      _buildTableCell(recEntries[i]['wt']?.toString() ?? Dec.zero(Dec.weight),
                                           align: TextAlign.right),
                                       _buildTableCell('₹ ${recEntries[i]['rateRs'] ?? recEntries[i]['rate'] ?? '0.00'}',
                                           align: TextAlign.right),
@@ -2004,22 +2005,22 @@ class MemoRecFormScreenState extends State<MemoRecFormScreen> {
                                           align: TextAlign.right),
                                       _buildTableCell('\$ ${recEntries[i]['amountDollar'] ?? '0.00'}',
                                           align: TextAlign.right, isBold: true),
-                                      _buildTableCell(recEntries[i]['penWt']?.toString() ?? '0.000',
+                                      _buildTableCell(recEntries[i]['penWt']?.toString() ?? Dec.zero(Dec.weight),
                                           align: TextAlign.right),
                                       _buildTableCell(recEntries[i]['recPcs']?.toString() ?? '1',
                                           align: TextAlign.right, isBold: true, color: AppColors.primary),
-                                      _buildTableCell(recEntries[i]['recWt']?.toString() ?? '0.000',
+                                      _buildTableCell(recEntries[i]['recWt']?.toString() ?? Dec.zero(Dec.weight),
                                           align: TextAlign.right, isBold: true, color: AppColors.primary),
-                                      _buildTableCell(recEntries[i]['saleWt']?.toString() ?? '0.000',
+                                      _buildTableCell(recEntries[i]['saleWt']?.toString() ?? Dec.zero(Dec.weight),
                                           align: TextAlign.right),
-                                      _buildTableCell(recEntries[i]['outWt']?.toString() ?? '0.000',
+                                      _buildTableCell(recEntries[i]['outWt']?.toString() ?? Dec.zero(Dec.weight),
                                           align: TextAlign.right),
-                                      _buildTableCell(recEntries[i]['lossWt']?.toString() ?? '0.000',
+                                      _buildTableCell(recEntries[i]['lossWt']?.toString() ?? Dec.zero(Dec.weight),
                                           align: TextAlign.right,
                                           color: (double.tryParse(recEntries[i]['lossWt']?.toString() ?? '0') ?? 0) > 0
                                               ? AppColors.warning
                                               : null),
-                                      _buildTableCell(recEntries[i]['totalWt']?.toString() ?? '0.000',
+                                      _buildTableCell(recEntries[i]['totalWt']?.toString() ?? Dec.zero(Dec.weight),
                                           align: TextAlign.right, isBold: true),
                                       TableCell(
                                         child: Padding(
@@ -2080,18 +2081,18 @@ class MemoRecFormScreenState extends State<MemoRecFormScreen> {
                                     _buildTableCell('', isBold: true),
                                     _buildTableCell('', isBold: true),
                                     _buildTableCell('$totalPacket', align: TextAlign.right, isBold: true),
-                                    _buildTableCell(totalWt.toStringAsFixed(3), align: TextAlign.right, isBold: true),
-                                    _buildTableCell('₹ ${totalRateRs.toStringAsFixed(2)}', align: TextAlign.right, isBold: true),
-                                    _buildTableCell('₹ ${totalAmountRs.toStringAsFixed(2)}', align: TextAlign.right, isBold: true, color: AppColors.primary),
-                                    _buildTableCell('\$ ${totalRateDollar.toStringAsFixed(4)}', align: TextAlign.right, isBold: true),
-                                    _buildTableCell('\$ ${totalAmountDollar.toStringAsFixed(2)}', align: TextAlign.right, isBold: true, color: AppColors.primary),
-                                    _buildTableCell(totalPenWt.toStringAsFixed(3), align: TextAlign.right, isBold: true),
+                                    _buildTableCell(totalWt.toStringAsFixed(Dec.weight), align: TextAlign.right, isBold: true),
+                                    _buildTableCell('₹ ${totalRateRs.toStringAsFixed(Dec.rateRs)}', align: TextAlign.right, isBold: true),
+                                    _buildTableCell('₹ ${totalAmountRs.toStringAsFixed(Dec.amountRs)}', align: TextAlign.right, isBold: true, color: AppColors.primary),
+                                    _buildTableCell('\$ ${totalRateDollar.toStringAsFixed(Dec.rateDollar)}', align: TextAlign.right, isBold: true),
+                                    _buildTableCell('\$ ${totalAmountDollar.toStringAsFixed(Dec.amountDollar)}', align: TextAlign.right, isBold: true, color: AppColors.primary),
+                                    _buildTableCell(totalPenWt.toStringAsFixed(Dec.weight), align: TextAlign.right, isBold: true),
                                     _buildTableCell('$totalRecPcs', align: TextAlign.right, isBold: true, color: AppColors.primary),
-                                    _buildTableCell(totalRecWt.toStringAsFixed(3), align: TextAlign.right, isBold: true, color: AppColors.primary),
-                                    _buildTableCell(totalSaleWt.toStringAsFixed(3), align: TextAlign.right, isBold: true),
-                                    _buildTableCell(totalOutWt.toStringAsFixed(3), align: TextAlign.right, isBold: true),
-                                    _buildTableCell(totalLossWt.toStringAsFixed(3), align: TextAlign.right, isBold: true, color: totalLossWt > 0 ? AppColors.warning : null),
-                                    _buildTableCell(totalFinalWt.toStringAsFixed(3), align: TextAlign.right, isBold: true),
+                                    _buildTableCell(totalRecWt.toStringAsFixed(Dec.weight), align: TextAlign.right, isBold: true, color: AppColors.primary),
+                                    _buildTableCell(totalSaleWt.toStringAsFixed(Dec.weight), align: TextAlign.right, isBold: true),
+                                    _buildTableCell(totalOutWt.toStringAsFixed(Dec.weight), align: TextAlign.right, isBold: true),
+                                    _buildTableCell(totalLossWt.toStringAsFixed(Dec.weight), align: TextAlign.right, isBold: true, color: totalLossWt > 0 ? AppColors.warning : null),
+                                    _buildTableCell(totalFinalWt.toStringAsFixed(Dec.weight), align: TextAlign.right, isBold: true),
                                     _buildTableCell(''),
                                   ],
                                 ),
@@ -2124,15 +2125,15 @@ class MemoRecFormScreenState extends State<MemoRecFormScreen> {
         child: LayoutBuilder(
           builder: (context, constraints) {
             final packetBox = _buildStatField('Packet', '$totalPacket');
-            final issWtBox = _buildStatField('Iss Wt', totalWt.toStringAsFixed(3));
+            final issWtBox = _buildStatField('Iss Wt', totalWt.toStringAsFixed(Dec.weight));
             final recPcsBox = _buildStatField('Rec Pcs', '$totalRecPcs');
-            final recWtBox = _buildStatField('Rec Wt', totalRecWt.toStringAsFixed(3));
-            final saleWtBox = _buildStatField('Sale Wt', totalSaleWt.toStringAsFixed(3));
-            final outWtBox = _buildStatField('Out Wt', totalOutWt.toStringAsFixed(3));
-            final lossWtBox = _buildStatField('Loss Wt', totalLossWt.toStringAsFixed(3));
-            final totalWtBox = _buildStatField('Total Wt', totalFinalWt.toStringAsFixed(3));
-            final amtRsBox = _buildStatField('Amount (Rs)', '₹ ${totalRecAmountRs.toStringAsFixed(2)}');
-            final amtDBox = _buildStatField('Amount (\$)', '\$ ${totalRecAmountDollar.toStringAsFixed(2)}');
+            final recWtBox = _buildStatField('Rec Wt', totalRecWt.toStringAsFixed(Dec.weight));
+            final saleWtBox = _buildStatField('Sale Wt', totalSaleWt.toStringAsFixed(Dec.weight));
+            final outWtBox = _buildStatField('Out Wt', totalOutWt.toStringAsFixed(Dec.weight));
+            final lossWtBox = _buildStatField('Loss Wt', totalLossWt.toStringAsFixed(Dec.weight));
+            final totalWtBox = _buildStatField('Total Wt', totalFinalWt.toStringAsFixed(Dec.weight));
+            final amtRsBox = _buildStatField('Amount (Rs)', '₹ ${totalRecAmountRs.toStringAsFixed(Dec.amountRs)}');
+            final amtDBox = _buildStatField('Amount (\$)', '\$ ${totalRecAmountDollar.toStringAsFixed(Dec.amountDollar)}');
 
             return Wrap(
               spacing: 8,

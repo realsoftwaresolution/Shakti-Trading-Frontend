@@ -6,6 +6,7 @@ import 'package:real_web_rough_entry_system/common/widgets.dart';
 import 'package:real_web_rough_entry_system/controllers/default_controller.dart';
 import 'package:real_web_rough_entry_system/polish_purchase/polish_purchase_model.dart';
 import 'package:syncfusion_flutter_datagrid/datagrid.dart';
+import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 
 class PolishPurchaseDataGridSource extends DataGridSource {
   List<DataGridRow> _dataGridRows = [];
@@ -227,11 +228,11 @@ class PolishPurchaseDataGridSource extends DataGridSource {
         } else if (colName == 'Exchange') {
           alignment = Alignment.centerRight;
           final numVal = (value is num) ? value.toDouble() : _toDouble(value);
-          text = numVal.toStringAsFixed(2);
+          text = numVal.toStringAsFixed(Dec.exchangeRate);
         } else if (colName == 'Tot Wt') {
           alignment = Alignment.centerRight;
           final numVal = (value is num) ? value.toDouble() : _toDouble(value);
-          text = numVal.toStringAsFixed(3);
+          text = numVal.toStringAsFixed(Dec.weight);
         } else {
           alignment = Alignment.centerRight;
           final numVal = (value is num) ? value.toDouble() : _toDouble(value);

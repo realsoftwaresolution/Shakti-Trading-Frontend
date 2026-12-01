@@ -14,6 +14,7 @@ import 'package:real_web_rough_entry_system/common/widgets.dart';
 import 'package:real_web_rough_entry_system/controllers/default_controller.dart';
 import 'package:real_web_rough_entry_system/header.dart';
 import 'package:syncfusion_flutter_datagrid/datagrid.dart';
+import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 
 class RoughAssortFormScreen extends StatefulWidget {
   final bool showHeader;
@@ -650,7 +651,7 @@ class RoughAssortFormScreenState extends State<RoughAssortFormScreen> {
                   enabled: _isEnabled && _selectedTypeParty.isNotEmpty,
                   hintText: '0.00',
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,3}'))],
+                  inputFormatters: [Dec.inputFormatter(Dec.weight)],
                   onFieldSubmitted: (_) => _rateFocus.requestFocus(),
                 ),
               ),

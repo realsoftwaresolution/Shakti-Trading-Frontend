@@ -18,6 +18,7 @@ import 'package:real_web_rough_entry_system/party-ledger/credit_debit_datagrid.d
 import 'package:real_web_rough_entry_system/party-ledger/outstanding_payment_datagrid.dart';
 import 'package:real_web_rough_entry_system/party-ledger/outstanding_payment_details_model.dart';
 import 'package:real_web_rough_entry_system/responsive.dart';
+import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 
 class PartyLedgerFormScreen extends StatefulWidget {
   final bool showHeader;
@@ -131,10 +132,10 @@ class _PartyLedgerFormScreenState extends State<PartyLedgerFormScreen> {
       openingBalance.value = openingCrTotal - openingDrTotal;
 
       if (openingBalance.value >= 0) {
-        crOpeningBalanceController.text = openingBalance.value.toStringAsFixed(2);
+        crOpeningBalanceController.text = openingBalance.value.toStringAsFixed(Dec.amountRs);
         drOpeningBalanceController.text = '0.00';
       } else {
-        drOpeningBalanceController.text = openingBalance.value.abs().toStringAsFixed(2);
+        drOpeningBalanceController.text = openingBalance.value.abs().toStringAsFixed(Dec.amountRs);
         crOpeningBalanceController.text = '0.00';
       }
 
@@ -160,8 +161,8 @@ class _PartyLedgerFormScreenState extends State<PartyLedgerFormScreen> {
         (sum, item) => sum + (item.debitRs != null ? (double.tryParse(item.debitRs.toString()) ?? 0.0) : 0.0),
       );
 
-      creditTotalController.text = crTotal.toStringAsFixed(2);
-      debitTotalController.text = drTotal.toStringAsFixed(2);
+      creditTotalController.text = crTotal.toStringAsFixed(Dec.amountRs);
+      debitTotalController.text = drTotal.toStringAsFixed(Dec.amountRs);
 
       final crOp = double.tryParse(crOpeningBalanceController.text) ?? 0.0;
       final drOp = double.tryParse(drOpeningBalanceController.text) ?? 0.0;
@@ -169,10 +170,10 @@ class _PartyLedgerFormScreenState extends State<PartyLedgerFormScreen> {
       // Net closing balance
       final netBalance = (crTotal + crOp) - (drTotal + drOp);
       if (netBalance >= 0) {
-        creditBalanceController.text = netBalance.toStringAsFixed(2);
+        creditBalanceController.text = netBalance.toStringAsFixed(Dec.amountRs);
         debitBalanceController.text = '0.00';
       } else {
-        debitBalanceController.text = netBalance.abs().toStringAsFixed(2);
+        debitBalanceController.text = netBalance.abs().toStringAsFixed(Dec.amountRs);
         creditBalanceController.text = '0.00';
       }
 
@@ -296,7 +297,7 @@ class _PartyLedgerFormScreenState extends State<PartyLedgerFormScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  '₹ ${balance.abs().toStringAsFixed(2)}',
+                  '₹ ${balance.abs().toStringAsFixed(Dec.amountRs)}',
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 12,
@@ -760,7 +761,7 @@ class _PartyLedgerFormScreenState extends State<PartyLedgerFormScreen> {
 
   Widget _buildClosingBalanceStatCard(double crClosing, double drClosing) {
     final bool isCredit = crClosing > 0 || (crClosing == 0 && drClosing == 0);
-    final String amountStr = isCredit ? '₹ ${crClosing.toStringAsFixed(2)}' : '₹ ${drClosing.toStringAsFixed(2)}';
+    final String amountStr = isCredit ? '₹ ${crClosing.toStringAsFixed(Dec.amountRs)}' : '₹ ${drClosing.toStringAsFixed(Dec.amountRs)}';
     final Color color = isCredit ? AppColors.success : AppColors.danger;
     final String badge = isCredit ? 'Cr' : 'Dr';
 

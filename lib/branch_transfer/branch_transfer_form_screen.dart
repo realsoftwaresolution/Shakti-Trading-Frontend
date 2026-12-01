@@ -19,6 +19,7 @@ import 'package:real_web_rough_entry_system/responsive.dart';
 import 'package:real_web_rough_entry_system/tab-view-dashboard/tab_controller.dart';
 import 'package:real_web_rough_entry_system/user/user_model.dart';
 import 'package:syncfusion_flutter_datagrid/datagrid.dart';
+import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 
 class BranchTransferFormScreen extends StatefulWidget {
   final bool showHeader;
@@ -656,7 +657,7 @@ class BranchTransferFormScreenState extends State<BranchTransferFormScreen> {
         cItem.diffAmt = matched.diffAmt;
         cItem.issuePcController.text = matched.issuePc.toString();
         cItem.issueWtController.text = matched.issueWt > 0.0
-            ? matched.issueWt.toStringAsFixed(3)
+            ? matched.issueWt.toStringAsFixed(Dec.weight)
             : '0.000';
         cItem.updateCalculations();
       } else {
@@ -664,7 +665,7 @@ class BranchTransferFormScreenState extends State<BranchTransferFormScreen> {
         cItem.issuePc = 0;
         cItem.issueWt = 0.0;
         cItem.issuePcController.text = '0';
-        cItem.issueWtController.text = '0.000';
+        cItem.issueWtController.text = Dec.zero(Dec.weight);
         cItem.updateCalculations();
       }
     }
@@ -675,7 +676,7 @@ class BranchTransferFormScreenState extends State<BranchTransferFormScreen> {
         dItem.isSelected = true;
         dItem.issuePcController.text = dItem.issuePc.toString();
         dItem.issueWtController.text = dItem.issueWt > 0.0
-            ? dItem.issueWt.toStringAsFixed(3)
+            ? dItem.issueWt.toStringAsFixed(Dec.weight)
             : '0.000';
         dItem.updateCalculations();
         combinedList.add(dItem);
@@ -770,30 +771,30 @@ class BranchTransferFormScreenState extends State<BranchTransferFormScreen> {
         : 3;
     final totalStockPc = candidateItems.fold<int>(0, (sum, i) => sum + i.stockPc);
     final totalStockWt = double.parse(
-        candidateItems.fold<double>(0.0, (sum, i) => sum + i.stockWt).toStringAsFixed(3));
+        candidateItems.fold<double>(0.0, (sum, i) => sum + i.stockWt).toStringAsFixed(Dec.weight));
     final totalRateDollar = double.parse(
-        candidateItems.fold<double>(0.0, (sum, i) => sum + i.stockRateDollar).toStringAsFixed(2));
+        candidateItems.fold<double>(0.0, (sum, i) => sum + i.stockRateDollar).toStringAsFixed(Dec.rateDollar));
     final totalRateRs = double.parse(
-        candidateItems.fold<double>(0.0, (sum, i) => sum + i.stockRateRs).toStringAsFixed(2));
+        candidateItems.fold<double>(0.0, (sum, i) => sum + i.stockRateRs).toStringAsFixed(Dec.rateRs));
     final totalAmtDollar = double.parse(
-        candidateItems.fold<double>(0.0, (sum, i) => sum + i.stockAmtDollar).toStringAsFixed(2));
+        candidateItems.fold<double>(0.0, (sum, i) => sum + i.stockAmtDollar).toStringAsFixed(Dec.amountDollar));
     final totalAmtRs = double.parse(
-        candidateItems.fold<double>(0.0, (sum, i) => sum + i.stockAmtRs).toStringAsFixed(2));
+        candidateItems.fold<double>(0.0, (sum, i) => sum + i.stockAmtRs).toStringAsFixed(Dec.amountRs));
 
     final totalIssuePc = candidateItems.fold<int>(0, (sum, i) => sum + i.issuePc);
     final totalIssueWt = double.parse(
-        candidateItems.fold<double>(0.0, (sum, i) => sum + i.issueWt).toStringAsFixed(3));
+        candidateItems.fold<double>(0.0, (sum, i) => sum + i.issueWt).toStringAsFixed(Dec.weight));
     final totalIssueRate = double.parse(
-        candidateItems.fold<double>(0.0, (sum, i) => sum + i.issueRate).toStringAsFixed(2));
+        candidateItems.fold<double>(0.0, (sum, i) => sum + i.issueRate).toStringAsFixed(Dec.rateRs));
     final totalIssueAmt = double.parse(
-        candidateItems.fold<double>(0.0, (sum, i) => sum + i.issueAmt).toStringAsFixed(2));
+        candidateItems.fold<double>(0.0, (sum, i) => sum + i.issueAmt).toStringAsFixed(Dec.amountRs));
 
     final totalDiffWt = double.parse(
-        candidateItems.fold<double>(0.0, (sum, i) => sum + i.diffWt).toStringAsFixed(3));
+        candidateItems.fold<double>(0.0, (sum, i) => sum + i.diffWt).toStringAsFixed(Dec.weight));
     final totalDiffRate = double.parse(
-        candidateItems.fold<double>(0.0, (sum, i) => sum + i.diffRate).toStringAsFixed(2));
+        candidateItems.fold<double>(0.0, (sum, i) => sum + i.diffRate).toStringAsFixed(Dec.rateRs));
     final totalDiffAmt = double.parse(
-        candidateItems.fold<double>(0.0, (sum, i) => sum + i.diffAmt).toStringAsFixed(2));
+        candidateItems.fold<double>(0.0, (sum, i) => sum + i.diffAmt).toStringAsFixed(Dec.amountRs));
 
     final String formattedTransferDate = DateFormat('yyyy-MM-dd').format(_selectedDate);
 
@@ -895,7 +896,7 @@ class BranchTransferFormScreenState extends State<BranchTransferFormScreen> {
       if (item.issueWt > maxAllowed) {
         infoDialog(
           messageText:
-              'Issue Wt (${item.issueWt.toStringAsFixed(3)}) cannot exceed max allowed (${maxAllowed.toStringAsFixed(3)}) for $name.',
+              'Issue Wt (${item.issueWt.toStringAsFixed(Dec.weight)}) cannot exceed max allowed (${maxAllowed.toStringAsFixed(Dec.weight)}) for $name.',
         );
         return;
       }
@@ -903,7 +904,7 @@ class BranchTransferFormScreenState extends State<BranchTransferFormScreen> {
       if (minAllowed > 0.0 && item.issueWt < minAllowed) {
         infoDialog(
           messageText:
-              'Issue Wt (${item.issueWt.toStringAsFixed(3)}) cannot be less than min allowed (${minAllowed.toStringAsFixed(3)}) for $name.',
+              'Issue Wt (${item.issueWt.toStringAsFixed(Dec.weight)}) cannot be less than min allowed (${minAllowed.toStringAsFixed(Dec.weight)}) for $name.',
         );
         return;
       }
@@ -1920,11 +1921,11 @@ class BranchTransferFormScreenState extends State<BranchTransferFormScreen> {
                   children: [
                     _buildQuickStat(
                       'Stock',
-                      '$totalStockPc Pc | ${totalStockWt.toStringAsFixed(3)} Wt',
+                      '$totalStockPc Pc | ${totalStockWt.toStringAsFixed(Dec.weight)} Wt',
                     ),
                     _buildQuickStat(
                       'Issue',
-                      '$totalIssuePc Pc | ${totalIssueWt.toStringAsFixed(3)} Wt',
+                      '$totalIssuePc Pc | ${totalIssueWt.toStringAsFixed(Dec.weight)} Wt',
                       highlight: true,
                     ),
                     _buildQuickStat(

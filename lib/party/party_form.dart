@@ -14,6 +14,7 @@ import 'package:real_web_rough_entry_system/party/party_datagrid.dart';
 import 'package:real_web_rough_entry_system/party/party_model.dart';
 import 'package:real_web_rough_entry_system/responsive.dart';
 import 'package:syncfusion_flutter_datagrid/datagrid.dart';
+import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 
 class PartyForm extends StatefulWidget {
   final bool showHeader;
@@ -1088,6 +1089,7 @@ class PartyFormState extends State<PartyForm> {
                         final creditWidget = AppTextField(
                           label: 'Credit Op Bal (₹)',
                           controller: _creditController,
+                          inputFormatters: [Dec.inputFormatter(Dec.amountRs)],
                           focusNode: _creditFocus,
                           nextFocusNode: _creditDollarFocus,
                           enabled: _isEnabled,
@@ -1098,6 +1100,7 @@ class PartyFormState extends State<PartyForm> {
                         final creditDollarWidget = AppTextField(
                           label: 'Credit Op Bal (\$)',
                           controller: _creditControllerDollor,
+                          inputFormatters: [Dec.inputFormatter(Dec.amountDollar)],
                           focusNode: _creditDollarFocus,
                           nextFocusNode: _debitFocus,
                           enabled: _isEnabled,
@@ -1108,6 +1111,7 @@ class PartyFormState extends State<PartyForm> {
                         final debitWidget = AppTextField(
                           label: 'Debit Op Bal (₹)',
                           controller: _debitController,
+                          inputFormatters: [Dec.inputFormatter(Dec.amountRs)],
                           focusNode: _debitFocus,
                           nextFocusNode: _debitDollarFocus,
                           enabled: _isEnabled,
@@ -1118,6 +1122,7 @@ class PartyFormState extends State<PartyForm> {
                         final debitDollarWidget = AppTextField(
                           label: 'Debit Op Bal (\$)',
                           controller: _debitControllerDollor,
+                          inputFormatters: [Dec.inputFormatter(Dec.amountDollar)],
                           focusNode: _debitDollarFocus,
                           nextFocusNode: _sortIdFocus,
                           enabled: _isEnabled,

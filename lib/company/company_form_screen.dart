@@ -7,6 +7,7 @@ import 'package:real_web_rough_entry_system/common/components/app_button.dart';
 import 'package:real_web_rough_entry_system/common/components/app_data_grid.dart';
 import 'package:real_web_rough_entry_system/common/components/app_shortcuts.dart';
 import 'package:real_web_rough_entry_system/common/components/app_text_field.dart';
+import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 import 'package:real_web_rough_entry_system/common/widgets.dart';
 import 'package:real_web_rough_entry_system/company/company_datagrid.dart';
 import 'package:real_web_rough_entry_system/company/company_model.dart';
@@ -67,6 +68,30 @@ class CompanyFormScreenState extends State<CompanyFormScreen> {
   final TextEditingController _memoInvoiceSuffixController = TextEditingController();
   final TextEditingController _invoicePrefixController = TextEditingController();
   final TextEditingController _invoiceSuffixController = TextEditingController();
+  // Decimal places used by all forms (0 - 7, default 7)
+  final TextEditingController _rateRsDecController = TextEditingController(text: '7');
+  final TextEditingController _rateDollarDecController = TextEditingController(text: '7');
+  final TextEditingController _amountRsDecController = TextEditingController(text: '7');
+  final TextEditingController _amountDollarDecController = TextEditingController(text: '7');
+  final TextEditingController _exchangeRateDecController = TextEditingController(text: '7');
+  final TextEditingController _weightDecController = TextEditingController(text: '7');
+  List<TextEditingController> get _decimalControllers => [
+        _rateRsDecController,
+        _rateDollarDecController,
+        _amountRsDecController,
+        _amountDollarDecController,
+        _exchangeRateDecController,
+        _weightDecController,
+      ];
+
+  /// Empty / invalid -> 7 (default), always 0 - 7.
+  int _decimals(TextEditingController c) => Dec.clamp(c.text.trim());
+
+  void _resetDecimals() {
+    for (final c in _decimalControllers) {
+      c.text = '${Dec.defaultDecimals}';
+    }
+  }
   final TextEditingController _fromDateController = TextEditingController();
   final TextEditingController _toDateController = TextEditingController();
   final TextEditingController _sortIdController = TextEditingController();
@@ -178,6 +203,9 @@ class CompanyFormScreenState extends State<CompanyFormScreen> {
     _memoInvoiceSuffixController.dispose();
     _invoicePrefixController.dispose();
     _invoiceSuffixController.dispose();
+    for (final c in _decimalControllers) {
+      c.dispose();
+    }
     _fromDateController.dispose();
     _toDateController.dispose();
     _sortIdController.dispose();
@@ -268,6 +296,7 @@ class CompanyFormScreenState extends State<CompanyFormScreen> {
       _memoInvoiceSuffixController.clear();
       _invoicePrefixController.clear();
       _invoiceSuffixController.clear();
+      _resetDecimals();
       _fromDateController.clear();
       _toDateController.clear();
       _sortIdController.clear();
@@ -331,6 +360,7 @@ class CompanyFormScreenState extends State<CompanyFormScreen> {
     _memoInvoiceSuffixController.clear();
     _invoicePrefixController.clear();
     _invoiceSuffixController.clear();
+    _resetDecimals();
     _fromDateController.clear();
     _toDateController.clear();
     _sortIdController.clear();
@@ -426,6 +456,12 @@ class CompanyFormScreenState extends State<CompanyFormScreen> {
         memoInvoiceSuffix: _memoInvoiceSuffixController.text.trim(),
         invoicePrefix: _invoicePrefixController.text.trim(),
         invoiceSuffix: _invoiceSuffixController.text.trim(),
+        rateRsDecimals: _decimals(_rateRsDecController),
+        rateDollarDecimals: _decimals(_rateDollarDecController),
+        amountRsDecimals: _decimals(_amountRsDecController),
+        amountDollarDecimals: _decimals(_amountDollarDecController),
+        exchangeRateDecimals: _decimals(_exchangeRateDecController),
+        weightDecimals: _decimals(_weightDecController),
         fromDate: _fromDateController.text.trim(),
         toDate: _toDateController.text.trim(),
         sortId: sortId,
@@ -454,6 +490,12 @@ class CompanyFormScreenState extends State<CompanyFormScreen> {
         memoInvoiceSuffix: _memoInvoiceSuffixController.text.trim(),
         invoicePrefix: _invoicePrefixController.text.trim(),
         invoiceSuffix: _invoiceSuffixController.text.trim(),
+        rateRsDecimals: _decimals(_rateRsDecController),
+        rateDollarDecimals: _decimals(_rateDollarDecController),
+        amountRsDecimals: _decimals(_amountRsDecController),
+        amountDollarDecimals: _decimals(_amountDollarDecController),
+        exchangeRateDecimals: _decimals(_exchangeRateDecController),
+        weightDecimals: _decimals(_weightDecController),
         fromDate: _fromDateController.text.trim(),
         toDate: _toDateController.text.trim(),
         sortId: sortId,
@@ -532,6 +574,12 @@ class CompanyFormScreenState extends State<CompanyFormScreen> {
     _memoInvoiceSuffixController.text = item.memoInvoiceSuffix ?? '';
     _invoicePrefixController.text = item.invoicePrefix ?? '';
     _invoiceSuffixController.text = item.invoiceSuffix ?? '';
+    _rateRsDecController.text = '${Dec.clamp(item.rateRsDecimals)}';
+    _rateDollarDecController.text = '${Dec.clamp(item.rateDollarDecimals)}';
+    _amountRsDecController.text = '${Dec.clamp(item.amountRsDecimals)}';
+    _amountDollarDecController.text = '${Dec.clamp(item.amountDollarDecimals)}';
+    _exchangeRateDecController.text = '${Dec.clamp(item.exchangeRateDecimals)}';
+    _weightDecController.text = '${Dec.clamp(item.weightDecimals)}';
     _fromDateController.text = item.fromDate ?? '';
     _toDateController.text = item.toDate ?? '';
     _isActive.value = item.active ?? true;
@@ -569,6 +617,101 @@ class CompanyFormScreenState extends State<CompanyFormScreen> {
   }
 
   // ==================== MAIN FORM VIEW ====================
+  // ==================== CARD 2b: DECIMAL SETTINGS ====================
+  /// Decimal places for Rate ₹, Rate $, Amount ₹, Amount $, Exchange Rate and WT.
+  /// Saved on the company; every form (Purchase, Sale, Memo, Payment,
+  /// Transfers, ...) types, calculates, shows and saves with these places.
+  Widget _buildDecimalSettingsCard() {
+    Widget field(String label, TextEditingController c) {
+      return AppTextField(
+        label: label,
+        controller: c,
+        enabled: _isEnabled,
+        hintText: '7',
+        textAlign: TextAlign.center,
+        keyboardType: TextInputType.number,
+        inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^[0-7]?$'))],
+      );
+    }
+
+    Widget preview(TextEditingController c) {
+      return AnimatedBuilder(
+        animation: c,
+        builder: (context, _) => Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(
+            'e.g. ${(1234.5678912).toStringAsFixed(_decimals(c))}',
+            style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+          ),
+        ),
+      );
+    }
+
+    final items = <(String, TextEditingController)>[
+      ('Rate ₹ (decimals)', _rateRsDecController),
+      ('Rate \$ (decimals)', _rateDollarDecController),
+      ('Amount ₹ (decimals)', _amountRsDecController),
+      ('Amount \$ (decimals)', _amountDollarDecController),
+      ('Exchange Rate (decimals)', _exchangeRateDecController),
+      ('WT (decimals)', _weightDecController),
+    ];
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.pin_outlined, size: 18, color: AppColors.primary),
+                const SizedBox(width: 8),
+                Text(
+                  'Decimal Settings',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Digits after the decimal point (0 - 7) used on all forms for typing, calculation and saving.',
+              style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+            ),
+            const Divider(height: 20),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final int perRow = constraints.maxWidth >= 900
+                    ? 6
+                    : constraints.maxWidth >= 600
+                        ? 3
+                        : 1;
+                final double w = (constraints.maxWidth - 12 * (perRow - 1)) / perRow;
+                return Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  children: [
+                    for (final it in items)
+                      SizedBox(
+                        width: w,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [field(it.$1, it.$2), preview(it.$2)],
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildFormView() {
     return SingleChildScrollView(
       padding: EdgeInsets.all(Responsive.isMobile(context) ? 10.0 : 16.0),
@@ -584,6 +727,11 @@ class CompanyFormScreenState extends State<CompanyFormScreen> {
 
             // Card 2: Tax & Legal Identification
             _buildTaxIdentificationCard(),
+
+            const SizedBox(height: 16),
+
+            // Card 2b: Decimal places used by all forms
+            _buildDecimalSettingsCard(),
 
             const SizedBox(height: 16),
 

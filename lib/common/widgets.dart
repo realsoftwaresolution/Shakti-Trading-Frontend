@@ -22,6 +22,7 @@ import 'package:real_web_rough_entry_system/sale/sale_model.dart';
 import 'package:real_web_rough_entry_system/tab-view-dashboard/tab_controller.dart';
 import 'package:real_web_rough_entry_system/tab-view-dashboard/tab_item.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 
 final DefaultController defaultController = Get.find<DefaultController>();
 final TabControllerX tabController = Get.find<TabControllerX>();
@@ -712,7 +713,7 @@ Widget buildSectionTitle(String title) {
 //             Text("Party Name: ${payment.partyName}"),
 //             Text("Transaction Type: ${payment.trnType}"),
 //             Text("Due Date: ${payment.dueDate}"),
-//             Text("Base Amount: ₹${payment.bAmtRs!.toStringAsFixed(2)}"),
+//             Text("Base Amount: ₹${payment.bAmtRs!.toStringAsFixed(Dec.amountRs)}"),
 //             Text("Overdue: ${getDueStatusText(payment.dueDate!)}"),
 //           ],
 //         ),
@@ -876,7 +877,7 @@ void showPurchaseInvoiceDetails(
                         ),
                         const SizedBox(width: 8),
                         Text(
-                          '₹${payment.bAmtRs!.toStringAsFixed(2)}',
+                          '₹${payment.bAmtRs!.toStringAsFixed(Dec.amountRs)}',
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 16,
@@ -971,8 +972,8 @@ void showPurchaseInvoiceDetails(
                                         isCenterLeft: true),
                                     _buildCell(detail.wt!.toStringAsFixed(2)),
                                     _buildCell(
-                                        detail.rateRs!.toStringAsFixed(2)),
-                                    _buildCell(detail.amtRs!.toStringAsFixed(2),
+                                        detail.rateRs!.toStringAsFixed(Dec.rateRs)),
+                                    _buildCell(detail.amtRs!.toStringAsFixed(Dec.amountRs),
                                         isLastColumn: true),
                                   ],
                                 ),
@@ -1062,8 +1063,8 @@ void showPurchaseInvoiceDetails(
                                                   ),
                                                   Text(
                                                     details.creditRs! > 0.00
-                                                        ? '₹${details.creditRs!.toStringAsFixed(2)} Cr'
-                                                        : '₹${details.debitRs!.toStringAsFixed(2)} Dr',
+                                                        ? '₹${details.creditRs!.toStringAsFixed(Dec.amountRs)} Cr'
+                                                        : '₹${details.debitRs!.toStringAsFixed(Dec.amountRs)} Dr',
                                                     style: TextStyle(
                                                       fontSize: 14,
                                                       fontWeight:
@@ -1325,7 +1326,7 @@ void showSaleInvoiceDetails(
                         ),
                         const SizedBox(width: 8),
                         Text(
-                          '₹${payment.bAmtRs!.toStringAsFixed(2)}',
+                          '₹${payment.bAmtRs!.toStringAsFixed(Dec.amountRs)}',
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 16,
@@ -1421,9 +1422,9 @@ void showSaleInvoiceDetails(
                                     _buildCell(
                                         detail.carats!.toStringAsFixed(2)),
                                     _buildCell(
-                                        detail.rateRs!.toStringAsFixed(2)),
+                                        detail.rateRs!.toStringAsFixed(Dec.rateRs)),
                                     _buildCell(
-                                        detail.amountRs!.toStringAsFixed(2),
+                                        detail.amountRs!.toStringAsFixed(Dec.amountRs),
                                         isLastColumn: true),
                                   ],
                                 ),
@@ -1513,8 +1514,8 @@ void showSaleInvoiceDetails(
                                                   ),
                                                   Text(
                                                     details.creditRs! > 0.00
-                                                        ? '₹${details.creditRs!.toStringAsFixed(2)} Cr'
-                                                        : '₹${details.debitRs!.toStringAsFixed(2)} Dr',
+                                                        ? '₹${details.creditRs!.toStringAsFixed(Dec.amountRs)} Cr'
+                                                        : '₹${details.debitRs!.toStringAsFixed(Dec.amountRs)} Dr',
                                                     style: TextStyle(
                                                       fontSize: 14,
                                                       fontWeight:

@@ -17,6 +17,7 @@ import 'package:real_web_rough_entry_system/purchase/invoice_generator.dart';
 import 'package:real_web_rough_entry_system/purchase/purchase_datagrid.dart';
 import 'package:real_web_rough_entry_system/purchase/purchase_details_model.dart';
 import 'package:syncfusion_flutter_datagrid/datagrid.dart';
+import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 
 class PurchaseFormScreen extends StatefulWidget {
   final bool showHeader;
@@ -329,7 +330,7 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
     final double dollarRate = double.tryParse(dollarRateController.text) ?? 1.0;
     if (dollarRate > 0) {
       final double rateDollar = rateRs / dollarRate;
-      rateDollarController.text = rateDollar > 0 ? rateDollar.toStringAsFixed(2) : '';
+      rateDollarController.text = rateDollar > 0 ? rateDollar.toStringAsFixed(Dec.rateDollar) : '';
     }
     _updateItemAmount();
     _isConvertingRate = false;
@@ -341,7 +342,7 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
     final double rateDollar = double.tryParse(val) ?? 0.0;
     final double dollarRate = double.tryParse(dollarRateController.text) ?? 1.0;
     final double rateRs = rateDollar * dollarRate;
-    rateRsController.text = rateRs > 0 ? rateRs.toStringAsFixed(2) : '';
+    rateRsController.text = rateRs > 0 ? rateRs.toStringAsFixed(Dec.rateRs) : '';
     _updateItemAmount();
     _isConvertingRate = false;
   }
@@ -351,8 +352,8 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
     final double rateRs = double.tryParse(rateRsController.text) ?? 0.0;
     final double rateDollar = double.tryParse(rateDollarController.text) ?? 0.0;
     final amts = _itemAmounts(wt, rateRs, rateDollar);
-    amountRsController.text = amts[0] > 0 ? amts[0].toStringAsFixed(2) : '0.00';
-    amountDollarController.text = amts[1] > 0 ? amts[1].toStringAsFixed(2) : '0.00';
+    amountRsController.text = amts[0] > 0 ? amts[0].toStringAsFixed(Dec.amountRs) : '0.00';
+    amountDollarController.text = amts[1] > 0 ? amts[1].toStringAsFixed(Dec.amountDollar) : '0.00';
   }
 
   /// [amount Rs, amount $] of an item. The rate of the other currency is shown
@@ -411,12 +412,12 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
           final double amtD = wt * rateD;
           final double amtR = wt * rateR;
 
-          entry['rateDollar'] = rateD.toStringAsFixed(2);
-          entry['amtDollar'] = amtD.toStringAsFixed(2);
-          entry['rateRs'] = rateR.toStringAsFixed(2);
-          entry['amtRs'] = amtR.toStringAsFixed(2);
-          entry['rate'] = rateR.toStringAsFixed(2);
-          entry['amount'] = amtR.toStringAsFixed(2);
+          entry['rateDollar'] = rateD.toStringAsFixed(Dec.rateDollar);
+          entry['amtDollar'] = amtD.toStringAsFixed(Dec.amountDollar);
+          entry['rateRs'] = rateR.toStringAsFixed(Dec.rateRs);
+          entry['amtRs'] = amtR.toStringAsFixed(Dec.amountRs);
+          entry['rate'] = rateR.toStringAsFixed(Dec.rateRs);
+          entry['amount'] = amtR.toStringAsFixed(Dec.amountRs);
         } else {
           double rateR = double.tryParse(entry['rateRs']?.toString() ?? entry['rate']?.toString() ?? '0') ?? 0.0;
           if (rateR == 0.0) {
@@ -429,12 +430,12 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
           final double amtR = wt * rateR;
           final double amtD = amtR / exchangeRate; // exact, not from the rounded $ rate
 
-          entry['rateRs'] = rateR.toStringAsFixed(2);
-          entry['amtRs'] = amtR.toStringAsFixed(2);
-          entry['rateDollar'] = rateD.toStringAsFixed(2);
-          entry['amtDollar'] = amtD.toStringAsFixed(2);
-          entry['rate'] = rateR.toStringAsFixed(2);
-          entry['amount'] = amtR.toStringAsFixed(2);
+          entry['rateRs'] = rateR.toStringAsFixed(Dec.rateRs);
+          entry['amtRs'] = amtR.toStringAsFixed(Dec.amountRs);
+          entry['rateDollar'] = rateD.toStringAsFixed(Dec.rateDollar);
+          entry['amtDollar'] = amtD.toStringAsFixed(Dec.amountDollar);
+          entry['rate'] = rateR.toStringAsFixed(Dec.rateRs);
+          entry['amount'] = amtR.toStringAsFixed(Dec.amountRs);
         }
       }
 
@@ -443,14 +444,14 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
           final double rateD = double.tryParse(rateDollarController.text) ?? 0.0;
           if (rateD > 0) {
             final double rateR = rateD * exchangeRate;
-            rateRsController.text = rateR.toStringAsFixed(2);
+            rateRsController.text = rateR.toStringAsFixed(Dec.rateRs);
             _updateItemAmount();
           }
         } else {
           final double rateR = double.tryParse(rateRsController.text) ?? 0.0;
           if (rateR > 0) {
             final double rateD = rateR / exchangeRate;
-            rateDollarController.text = rateD.toStringAsFixed(2);
+            rateDollarController.text = rateD.toStringAsFixed(Dec.rateDollar);
             _updateItemAmount();
           }
         }
@@ -483,12 +484,12 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
         if (isUsd) {
           d = double.tryParse(fixDCtrl.text) ?? 0.0;
           r = dollarRate > 0 ? d * dollarRate : 0.0;
-          fixRCtrl.text = r.toStringAsFixed(3);
+          fixRCtrl.text = r.toStringAsFixed(Dec.amountRs);
           p = (baseAmtD > 0 && d > 0) ? (d / baseAmtD) * 100 : 0.0;
         } else {
           r = double.tryParse(fixRCtrl.text) ?? 0.0;
           d = dollarRate > 0 ? r / dollarRate : 0.0;
-          fixDCtrl.text = d.toStringAsFixed(3);
+          fixDCtrl.text = d.toStringAsFixed(Dec.amountDollar);
           p = (baseAmtRs > 0 && r > 0) ? (r / baseAmtRs) * 100 : 0.0;
         }
         perCtrl.text = p.toStringAsFixed(4);
@@ -496,8 +497,8 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
         if (p > 0) {
           d = baseAmtD * p / 100;
           r = baseAmtRs * p / 100;
-          fixDCtrl.text = d.toStringAsFixed(3);
-          fixRCtrl.text = r.toStringAsFixed(3);
+          fixDCtrl.text = d.toStringAsFixed(Dec.amountDollar);
+          fixRCtrl.text = r.toStringAsFixed(Dec.amountRs);
         } else {
           fixDCtrl.text = '0.000';
           fixRCtrl.text = '0.000';
@@ -528,21 +529,21 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
     // 2. Total Amt ($ & Rs) = Grid Amount + Inv Charge + Comm.
     final double totAmtD = gridAmtD + invD + comD;
     final double totAmtRs = gridAmtRs + invR + comR;
-    totAmtDollarController.text = totAmtD.toStringAsFixed(3);
-    totAmtRsController.text = totAmtRs.toStringAsFixed(3);
+    totAmtDollarController.text = totAmtD.toStringAsFixed(Dec.amountDollar);
+    totAmtRsController.text = totAmtRs.toStringAsFixed(Dec.amountRs);
 
     // 3. GST % (calculated on Total Amt)
     double gstP = double.tryParse(gstPerController.text) ?? 0.25;
     double gstD = totAmtD * gstP / 100;
     double gstR = totAmtRs * gstP / 100;
-    gstAmtDollarController.text = gstD.toStringAsFixed(3);
-    gstAmtRsController.text = gstR.toStringAsFixed(3);
+    gstAmtDollarController.text = gstD.toStringAsFixed(Dec.amountDollar);
+    gstAmtRsController.text = gstR.toStringAsFixed(Dec.amountRs);
 
     // 4. Net Amount ($ & Rs) = Total Amt + GST
     double netD = totAmtD + gstD;
     double netR = totAmtRs + gstR;
-    netAmtDollarController.text = netD.toStringAsFixed(3);
-    netAmtRsController.text = netR.toStringAsFixed(3);
+    netAmtDollarController.text = netD.toStringAsFixed(Dec.amountDollar);
+    netAmtRsController.text = netR.toStringAsFixed(Dec.amountRs);
 
     // 5. Left side: Expense, License, Total Expense, Brokerage, Add (+), Less (-)
     // All calculated on Net Amount (netD, netR)
@@ -565,8 +566,8 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
     );
 
     totExpPerController.text = (expP + linP).toStringAsFixed(4);
-    totExpFixDollarController.text = (expD + linD).toStringAsFixed(3);
-    totExpFixRsController.text = (expR + linR).toStringAsFixed(3);
+    totExpFixDollarController.text = (expD + linD).toStringAsFixed(Dec.amountDollar);
+    totExpFixRsController.text = (expR + linR).toStringAsFixed(Dec.amountRs);
 
     final (broP, broD, broR) = calcRow(
       isFix: _chkBro.value,
@@ -601,30 +602,30 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
     if (isUsd) {
       rndD = double.tryParse(roundOfDollarController.text) ?? 0.0;
       rndR = dollarRate > 0 ? rndD * dollarRate : 0.0;
-      roundOfRsController.text = rndR.toStringAsFixed(3);
+      roundOfRsController.text = rndR.toStringAsFixed(Dec.amountRs);
     } else {
       rndR = double.tryParse(roundOfRsController.text) ?? 0.0;
       rndD = dollarRate > 0 ? rndR / dollarRate : 0.0;
-      roundOfDollarController.text = rndD.toStringAsFixed(3);
+      roundOfDollarController.text = rndD.toStringAsFixed(Dec.amountDollar);
     }
 
     // 7. Final Amount
     double finD = netD - rndD;
     double finR = netR - rndR;
-    finalAmtDollarController.text = finD.toStringAsFixed(3);
-    finalAmtRsController.text = finR.toStringAsFixed(3);
+    finalAmtDollarController.text = finD.toStringAsFixed(Dec.amountDollar);
+    finalAmtRsController.text = finR.toStringAsFixed(Dec.amountRs);
 
     // 8. Exp / Br Net Amount = Net Amt + Total Expense (exp + lin) + Brokerage
     double expBrD = netD + (expD + linD) + broD;
     double expBrR = netR + (expR + linR) + broR;
-    expBrNetDollarController.text = expBrD.toStringAsFixed(3);
-    expBrNetRsController.text = expBrR.toStringAsFixed(3);
+    expBrNetDollarController.text = expBrD.toStringAsFixed(Dec.amountDollar);
+    expBrNetRsController.text = expBrR.toStringAsFixed(Dec.amountRs);
 
     // 9. Tot Net Amt = Exp / Br Net Amount + Add (+) - Less (-)
     double totNetD = expBrD + addD - lessD;
     double totNetR = expBrR + addR - lessR;
-    totNetAmtDollarController.text = totNetD.toStringAsFixed(3);
-    totNetAmtRsController.text = totNetR.toStringAsFixed(3);
+    totNetAmtDollarController.text = totNetD.toStringAsFixed(Dec.amountDollar);
+    totNetAmtRsController.text = totNetR.toStringAsFixed(Dec.amountRs);
 
     if (mounted) setState(() {});
   }
@@ -846,13 +847,13 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
       'quality': _selectedQuality.value,
       'charni': _selectedCharni.value,
       'pc': pcsController.text.trim().isEmpty ? '0' : pcsController.text.trim(),
-      'wt': wt.toStringAsFixed(3),
-      'rateRs': rateRs.toStringAsFixed(2),
-      'amtRs': amtRs.toStringAsFixed(2),
-      'rateDollar': rateDollar.toStringAsFixed(2),
-      'amtDollar': amtDollar.toStringAsFixed(2),
-      'rate': rateRs.toStringAsFixed(2),
-      'amount': amtRs.toStringAsFixed(2),
+      'wt': wt.toStringAsFixed(Dec.weight),
+      'rateRs': rateRs.toStringAsFixed(Dec.rateRs),
+      'amtRs': amtRs.toStringAsFixed(Dec.amountRs),
+      'rateDollar': rateDollar.toStringAsFixed(Dec.rateDollar),
+      'amtDollar': amtDollar.toStringAsFixed(Dec.amountDollar),
+      'rate': rateRs.toStringAsFixed(Dec.rateRs),
+      'amount': amtRs.toStringAsFixed(Dec.amountRs),
       'description': descripController.text.trim(),
     };
 
@@ -1894,13 +1895,13 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
           'quality': r.roughQualityCode?.toString() ?? '',
           'charni': r.roughCharniCode?.toString() ?? '',
           'pc': r.pc?.toString() ?? '0',
-          'wt': wtVal.toStringAsFixed(3),
-          'rateRs': rateR.toStringAsFixed(2),
-          'amtRs': amtR.toStringAsFixed(2),
-          'rateDollar': rateD.toStringAsFixed(2),
-          'amtDollar': amtD.toStringAsFixed(2),
-          'rate': rateR.toStringAsFixed(2),
-          'amount': amtR.toStringAsFixed(2),
+          'wt': wtVal.toStringAsFixed(Dec.weight),
+          'rateRs': rateR.toStringAsFixed(Dec.rateRs),
+          'amtRs': amtR.toStringAsFixed(Dec.amountRs),
+          'rateDollar': rateD.toStringAsFixed(Dec.rateDollar),
+          'amtDollar': amtD.toStringAsFixed(Dec.amountDollar),
+          'rate': rateR.toStringAsFixed(Dec.rateRs),
+          'amount': amtR.toStringAsFixed(Dec.amountRs),
           'description': r.description ?? '',
         });
       }
@@ -2150,7 +2151,7 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
                           enabled: _isEnabled,
                           keyboardType: const TextInputType.numberWithOptions(decimal: true),
                           inputFormatters: [
-                            FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,3}')),
+                            Dec.inputFormatter(Dec.exchangeRate),
                           ],
                           hintText: '71.000',
                           onChanged: (_) {
@@ -2359,7 +2360,7 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
                         enabled: _isEnabled,
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
                         inputFormatters: [
-                          FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,3}')),
+                          Dec.inputFormatter(Dec.weight),
                         ],
                         hintText: '0.000',
                         onChanged: (_) => _updateItemAmount(),
@@ -2374,7 +2375,7 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
                         enabled: isRateRsEnabled,
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
                         inputFormatters: [
-                          FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,2}')),
+                          Dec.inputFormatter(Dec.rateRs),
                         ],
                         hintText: '0.00',
                         onChanged: _onRateRsChanged,
@@ -2395,7 +2396,7 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
                         enabled: isRateDollarEnabled,
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
                         inputFormatters: [
-                          FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,2}')),
+                          Dec.inputFormatter(Dec.rateDollar),
                         ],
                         hintText: '0.00',
                         onChanged: _onRateDollarChanged,
@@ -2656,7 +2657,7 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
                       _buildTableCell(getQualityName(entries[i]['quality'])),
                       _buildTableCell(getCharniName(entries[i]['charni'])),
                       _buildTableCell(entries[i]['pc']?.toString() ?? '0', align: TextAlign.right),
-                      _buildTableCell(entries[i]['wt']?.toString() ?? '0.000', align: TextAlign.right),
+                      _buildTableCell(entries[i]['wt']?.toString() ?? Dec.zero(Dec.weight), align: TextAlign.right),
                       _buildTableCell(entries[i]['rateRs']?.toString() ?? '0.00', align: TextAlign.right),
                       _buildTableCell(entries[i]['amtRs']?.toString() ?? '0.00', align: TextAlign.right),
                       _buildTableCell(entries[i]['rateDollar']?.toString() ?? '0.00', align: TextAlign.right),
@@ -2741,10 +2742,10 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
                     _buildTableCell('', isHeader: true),
                     _buildTableCell(totalPc.toString(), isHeader: true, align: TextAlign.right),
                     _buildTableCell(totalWt.toStringAsFixed(4), isHeader: true, align: TextAlign.right),
-                    _buildTableCell(totalRateRs.toStringAsFixed(3), isHeader: true, align: TextAlign.right),
-                    _buildTableCell(totalAmountRs.toStringAsFixed(3), isHeader: true, align: TextAlign.right),
-                    _buildTableCell(totalRateDollar.toStringAsFixed(6), isHeader: true, align: TextAlign.right),
-                    _buildTableCell(totalAmountDollar.toStringAsFixed(3), isHeader: true, align: TextAlign.right),
+                    _buildTableCell(totalRateRs.toStringAsFixed(Dec.rateRs), isHeader: true, align: TextAlign.right),
+                    _buildTableCell(totalAmountRs.toStringAsFixed(Dec.amountRs), isHeader: true, align: TextAlign.right),
+                    _buildTableCell(totalRateDollar.toStringAsFixed(Dec.rateDollar), isHeader: true, align: TextAlign.right),
+                    _buildTableCell(totalAmountDollar.toStringAsFixed(Dec.amountDollar), isHeader: true, align: TextAlign.right),
                     _buildTableCell('', isHeader: true),
                   ],
                 ),
@@ -3080,6 +3081,7 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
               flex: 2,
               child: AppTextField(
                 controller: fixDollarController,
+                inputFormatters: [Dec.inputFormatter(Dec.amountDollar)],
                 enabled: _isEnabled && isFix && isUsd,
                 contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
                 hintText: '0.000',
@@ -3092,6 +3094,7 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
               flex: 2,
               child: AppTextField(
                 controller: fixRsController,
+                inputFormatters: [Dec.inputFormatter(Dec.amountRs)],
                 enabled: _isEnabled && isFix && !isUsd,
                 contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
                 hintText: '0.000',
@@ -3285,6 +3288,7 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
             Expanded(
               child: AppTextField(
                 controller: roundOfDollarController,
+                inputFormatters: [Dec.inputFormatter(Dec.amountDollar, allowNegative: true)],
                 enabled: _isEnabled && isUsd,
                 contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
                 hintText: '0.000',
@@ -3301,6 +3305,7 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
             Expanded(
               child: AppTextField(
                 controller: roundOfRsController,
+                inputFormatters: [Dec.inputFormatter(Dec.amountRs, allowNegative: true)],
                 enabled: _isEnabled && !isUsd,
                 contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
                 hintText: '0.000',

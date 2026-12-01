@@ -18,6 +18,7 @@ import 'package:real_web_rough_entry_system/sale/sale_details_model.dart';
 import 'package:real_web_rough_entry_system/sale/sale_model.dart';
 import 'package:real_web_rough_entry_system/responsive.dart';
 import 'package:real_web_rough_entry_system/user/user_model.dart';
+import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 
 class SaleFormScreen extends StatefulWidget {
   final bool showHeader;
@@ -296,7 +297,7 @@ class SaleFormScreenState extends State<SaleFormScreen> {
   /// the dollar rate change; a Net Rs typed by the user stays until then.
   void _recalcSummary() {
     // The summary card listens to these controllers, so no setState is needed.
-    final String net = grossRs.toStringAsFixed(2);
+    final String net = grossRs.toStringAsFixed(Dec.amountRs);
     if (netRsController.text != net) netRsController.text = net;
   }
 
@@ -315,23 +316,23 @@ class SaleFormScreenState extends State<SaleFormScreen> {
         'SGstPer': _r(sgstPer, 3),
         'CGstPer': _r(cgstPer, 3),
         'IGstPer': _r(igstPer, 3),
-        'SGstAmont': _r(sgstRs, 2),
-        'CGstAmont': _r(cgstRs, 2),
-        'IGstAmont': _r(igstRs, 2),
-        'SGstUsdAmont': _r(sgstDollar, 3),
-        'CGstUsdAmont': _r(cgstDollar, 3),
-        'IGstUsdAmont': _r(igstDollar, 3),
-        'TotRsAmt': _r(totalAmountRs, 2),
-        'TotUsdAmt': _r(totalAmountDollar, 3),
-        'RoundRs': _r(roundRs, 2),
-        'RoundUsd': _r(roundDollar, 3),
-        'NetRsAmount': _r(netRs, 2),
-        'NetUsdAmount': _r(netDollar, 3),
+        'SGstAmont': _r(sgstRs, Dec.amountRs),
+        'CGstAmont': _r(cgstRs, Dec.amountRs),
+        'IGstAmont': _r(igstRs, Dec.amountRs),
+        'SGstUsdAmont': _r(sgstDollar, Dec.amountDollar),
+        'CGstUsdAmont': _r(cgstDollar, Dec.amountDollar),
+        'IGstUsdAmont': _r(igstDollar, Dec.amountDollar),
+        'TotRsAmt': _r(totalAmountRs, Dec.amountRs),
+        'TotUsdAmt': _r(totalAmountDollar, Dec.amountDollar),
+        'RoundRs': _r(roundRs, Dec.amountRs),
+        'RoundUsd': _r(roundDollar, Dec.amountDollar),
+        'NetRsAmount': _r(netRs, Dec.amountRs),
+        'NetUsdAmount': _r(netDollar, Dec.amountDollar),
         'BroPer': _r(broPer, 3),
-        'BroRsAmount': _r(broRs, 2),
-        'BroUSDAmount': _r(broDollar, 3),
-        'FinalRsAmount': _r(finalRs, 2),
-        'FinalUsdAmount': _r(finalDollar, 3),
+        'BroRsAmount': _r(broRs, Dec.amountRs),
+        'BroUSDAmount': _r(broDollar, Dec.amountDollar),
+        'FinalRsAmount': _r(finalRs, Dec.amountRs),
+        'FinalUsdAmount': _r(finalDollar, Dec.amountDollar),
       };
 
   // Backwards compatibility aliases
@@ -558,13 +559,13 @@ class SaleFormScreenState extends State<SaleFormScreen> {
       final double dollarRate = double.tryParse(dollarRateController.text) ?? 100.0;
 
       final double amtRs = wt * rateRs;
-      amountRsController.text = amtRs.toStringAsFixed(4);
+      amountRsController.text = amtRs.toStringAsFixed(Dec.amountRs);
 
       if (dollarRate > 0) {
         final double rateD = rateRs / dollarRate;
         final double amtD = wt * rateD;
-        rateDollarController.text = rateD.toStringAsFixed(4);
-        amountDollarController.text = amtD.toStringAsFixed(4);
+        rateDollarController.text = rateD.toStringAsFixed(Dec.rateDollar);
+        amountDollarController.text = amtD.toStringAsFixed(Dec.amountDollar);
       }
     } finally {
       _isConvertingRate = false;
@@ -580,12 +581,12 @@ class SaleFormScreenState extends State<SaleFormScreen> {
       final double dollarRate = double.tryParse(dollarRateController.text) ?? 100.0;
 
       final double amtD = wt * rateD;
-      amountDollarController.text = amtD.toStringAsFixed(4);
+      amountDollarController.text = amtD.toStringAsFixed(Dec.amountDollar);
 
       final double rateRs = rateD * dollarRate;
       final double amtRs = wt * rateRs;
-      rateRsController.text = rateRs.toStringAsFixed(2);
-      amountRsController.text = amtRs.toStringAsFixed(4);
+      rateRsController.text = rateRs.toStringAsFixed(Dec.rateRs);
+      amountRsController.text = amtRs.toStringAsFixed(Dec.amountRs);
     } finally {
       _isConvertingRate = false;
     }
@@ -794,7 +795,7 @@ class SaleFormScreenState extends State<SaleFormScreen> {
       totalWt += w;
     }
 
-    penWtController.text = totalWt > 0 ? totalWt.toStringAsFixed(3) : '0.000';
+    penWtController.text = totalWt > 0 ? totalWt.toStringAsFixed(Dec.weight) : Dec.zero(Dec.weight);
   }
 
   void _addOrUpdateEntry() {
@@ -857,7 +858,7 @@ class SaleFormScreenState extends State<SaleFormScreen> {
     if (penWt != null && wt > penWt) {
       infoDialog(
         messageText:
-            'Weight (${wt.toStringAsFixed(3)}) cannot be greater than Pending Weight (${penWt.toStringAsFixed(3)})',
+            'Weight (${wt.toStringAsFixed(Dec.weight)}) cannot be greater than Pending Weight (${penWt.toStringAsFixed(Dec.weight)})',
       );
       _wtFocus.requestFocus();
       return;
@@ -906,17 +907,17 @@ class SaleFormScreenState extends State<SaleFormScreen> {
       'charni': _selectedCharni.value.trim(),
       'charniCode': _resolveCharniCode(_selectedCharni.value),
       'pcs': pcsController.text.trim().isEmpty ? '1' : pcsController.text.trim(),
-      'wt': wt.toStringAsFixed(3),
-      'rateRs': rateRs.toStringAsFixed(2),
-      'amountRs': amtRs.toStringAsFixed(4),
-      'rateDollar': rateD.toStringAsFixed(4),
-      'amountDollar': amtD.toStringAsFixed(4),
+      'wt': wt.toStringAsFixed(Dec.weight),
+      'rateRs': rateRs.toStringAsFixed(Dec.rateRs),
+      'amountRs': amtRs.toStringAsFixed(Dec.amountRs),
+      'rateDollar': rateD.toStringAsFixed(Dec.rateDollar),
+      'amountDollar': amtD.toStringAsFixed(Dec.amountDollar),
       'penWt': penWtController.text.trim(),
       'description': descripController.text.trim(),
       // Backwards-compatible aliases:
       'rough': _selectedItemType.value,
-      'rate': rateRs.toStringAsFixed(2),
-      'amount': amtRs.toStringAsFixed(2),
+      'rate': rateRs.toStringAsFixed(Dec.rateRs),
+      'amount': amtRs.toStringAsFixed(Dec.amountRs),
     };
 
     setState(() {
@@ -1005,7 +1006,7 @@ class SaleFormScreenState extends State<SaleFormScreen> {
     if (left == null) {
       penWtController.clear(); // not loaded - the server still checks on save
     } else {
-      penWtController.text = left.toStringAsFixed(3);
+      penWtController.text = left.toStringAsFixed(Dec.weight);
     }
   }
 
@@ -1277,17 +1278,17 @@ class SaleFormScreenState extends State<SaleFormScreen> {
         'charni': roughEntry.charniCode?.toString() ?? '',
         'charniCode': roughEntry.charniCode,
         'pcs': (roughEntry.pcs ?? 1).toString(),
-        'wt': carats.toStringAsFixed(3),
-        'rateRs': rateRs.toStringAsFixed(2),
-        'amountRs': amtRs.toStringAsFixed(4),
-        'rateDollar': rateD.toStringAsFixed(4),
-        'amountDollar': amtD.toStringAsFixed(4),
+        'wt': carats.toStringAsFixed(Dec.weight),
+        'rateRs': rateRs.toStringAsFixed(Dec.rateRs),
+        'amountRs': amtRs.toStringAsFixed(Dec.amountRs),
+        'rateDollar': rateD.toStringAsFixed(Dec.rateDollar),
+        'amountDollar': amtD.toStringAsFixed(Dec.amountDollar),
         'penWt': (roughEntry.penCarats ?? 0.0).toString(),
         'description': roughEntry.description?.toString() ?? '',
         'rough': roughEntry.roughTypeCode?.toString() ?? '1',
         'roughTypeCode': roughEntry.roughTypeCode,
-        'rate': rateRs.toStringAsFixed(2),
-        'amount': amtRs.toStringAsFixed(2),
+        'rate': rateRs.toStringAsFixed(Dec.rateRs),
+        'amount': amtRs.toStringAsFixed(Dec.amountRs),
       });
     }
 
@@ -1301,7 +1302,7 @@ class SaleFormScreenState extends State<SaleFormScreen> {
     _recalcSummary();
     final double? savedNet = toD(partyEntry.netRsAmount);
     if (savedNet != null && savedNet != 0) {
-      netRsController.text = savedNet.toStringAsFixed(2);
+      netRsController.text = savedNet.toStringAsFixed(Dec.amountRs);
     }
 
     setState(() {
@@ -1379,7 +1380,7 @@ class SaleFormScreenState extends State<SaleFormScreen> {
       if (seen.add(inv)) {
         final double tWt =
             double.tryParse(p.tWeight?.toString() ?? '0') ?? 0.0;
-        final wtStr = tWt > 0 ? ' (Wt: ${tWt.toStringAsFixed(3)})' : '';
+        final wtStr = tWt > 0 ? ' (Wt: ${tWt.toStringAsFixed(Dec.weight)})' : '';
         items.add(DropdownMenuItem<String>(
           value: inv,
           child: Text(
@@ -1431,7 +1432,7 @@ class SaleFormScreenState extends State<SaleFormScreen> {
               borderRadius: BorderRadius.circular(4),
             ),
             child: Text(
-              'Wt: ${tWt.toStringAsFixed(3)} Ct',
+              'Wt: ${tWt.toStringAsFixed(Dec.weight)} Ct',
               style: TextStyle(
                 fontSize: 11,
                 color: AppColors.primaryDark,
@@ -2192,7 +2193,7 @@ class SaleFormScreenState extends State<SaleFormScreen> {
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
                   inputFormatters: [
-                    FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,3}')),
+                    Dec.inputFormatter(Dec.exchangeRate),
                   ],
                   prefixIcon: const Icon(Icons.attach_money_rounded, size: 16),
                 );
@@ -2671,7 +2672,7 @@ class SaleFormScreenState extends State<SaleFormScreen> {
                     if (penWt != null && wt > penWt) {
                       infoDialog(
                         messageText:
-                            'Weight (${wt.toStringAsFixed(3)}) cannot be greater than Pending Weight (${penWt.toStringAsFixed(3)})',
+                            'Weight (${wt.toStringAsFixed(Dec.weight)}) cannot be greater than Pending Weight (${penWt.toStringAsFixed(Dec.weight)})',
                       );
                       _wtFocus.requestFocus();
                       return;
@@ -2682,7 +2683,7 @@ class SaleFormScreenState extends State<SaleFormScreen> {
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
                   inputFormatters: [
-                    FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,3}')),
+                    Dec.inputFormatter(Dec.weight),
                   ],
                 );
 
@@ -2697,7 +2698,7 @@ class SaleFormScreenState extends State<SaleFormScreen> {
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
                   inputFormatters: [
-                    FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,3}')),
+                    Dec.inputFormatter(Dec.rateRs),
                   ],
                 );
 
@@ -2719,7 +2720,7 @@ class SaleFormScreenState extends State<SaleFormScreen> {
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
                   inputFormatters: [
-                    FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,4}')),
+                    Dec.inputFormatter(Dec.rateDollar),
                   ],
                 );
 
@@ -2740,7 +2741,7 @@ class SaleFormScreenState extends State<SaleFormScreen> {
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
                   inputFormatters: [
-                    FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,3}')),
+                    Dec.inputFormatter(Dec.weight),
                   ],
                   onFieldSubmitted: (_) => _addOrUpdateEntry(),
                 );
@@ -2903,15 +2904,15 @@ class SaleFormScreenState extends State<SaleFormScreen> {
                   children: [
                     _buildSummaryPill('Packets: ', '$totalPacket', AppColors.textSecondary),
                     _buildSummaryPill(
-                        'Total Wt: ', '${totalWt.toStringAsFixed(3)} Cts', AppColors.primary),
+                        'Total Wt: ', '${totalWt.toStringAsFixed(Dec.weight)} Cts', AppColors.primary),
                     _buildSummaryPill('Avg Rate (Rs): ',
-                        '₹ ${totalRateRs.toStringAsFixed(2)}', AppColors.textPrimary),
+                        '₹ ${totalRateRs.toStringAsFixed(Dec.rateRs)}', AppColors.textPrimary),
                     _buildSummaryPill('Total Amt (Rs): ',
-                        '₹ ${totalAmountRs.toStringAsFixed(2)}', AppColors.success),
+                        '₹ ${totalAmountRs.toStringAsFixed(Dec.amountRs)}', AppColors.success),
                     _buildSummaryPill('Avg Rate (\$): ',
-                        '\$ ${totalRateDollar.toStringAsFixed(4)}', AppColors.textPrimary),
+                        '\$ ${totalRateDollar.toStringAsFixed(Dec.rateDollar)}', AppColors.textPrimary),
                     _buildSummaryPill('Total Amt (\$): ',
-                        '\$ ${totalAmountDollar.toStringAsFixed(2)}', AppColors.warning),
+                        '\$ ${totalAmountDollar.toStringAsFixed(Dec.amountDollar)}', AppColors.warning),
                   ],
                 );
 
@@ -3039,7 +3040,7 @@ class SaleFormScreenState extends State<SaleFormScreen> {
                                 _buildTableCell((entries[i]['shape'] != null && entries[i]['shape'].toString().isNotEmpty) ? getShapeName(entries[i]['shape']) : '-'),
                                 _buildTableCell(entries[i]['pcs']?.toString() ?? '1',
                                     align: TextAlign.right),
-                                _buildTableCell(entries[i]['wt']?.toString() ?? '0.000',
+                                _buildTableCell(entries[i]['wt']?.toString() ?? Dec.zero(Dec.weight),
                                     align: TextAlign.right),
                                 _buildTableCell('₹ ${entries[i]['rateRs'] ?? entries[i]['rate'] ?? '0.00'}',
                                     align: TextAlign.right),
@@ -3106,17 +3107,17 @@ class SaleFormScreenState extends State<SaleFormScreen> {
                               _buildTableCell('', isBold: true),
                               _buildTableCell('$totalPacket',
                                   align: TextAlign.right, isBold: true),
-                              _buildTableCell(totalWt.toStringAsFixed(3),
+                              _buildTableCell(totalWt.toStringAsFixed(Dec.weight),
                                   align: TextAlign.right, isBold: true),
-                              _buildTableCell('₹ ${totalRateRs.toStringAsFixed(2)}',
+                              _buildTableCell('₹ ${totalRateRs.toStringAsFixed(Dec.rateRs)}',
                                   align: TextAlign.right, isBold: true),
-                              _buildTableCell('₹ ${totalAmountRs.toStringAsFixed(2)}',
+                              _buildTableCell('₹ ${totalAmountRs.toStringAsFixed(Dec.amountRs)}',
                                   align: TextAlign.right,
                                   isBold: true,
                                   color: AppColors.primary),
-                              _buildTableCell('\$ ${totalRateDollar.toStringAsFixed(4)}',
+                              _buildTableCell('\$ ${totalRateDollar.toStringAsFixed(Dec.rateDollar)}',
                                   align: TextAlign.right, isBold: true),
-                              _buildTableCell('\$ ${totalAmountDollar.toStringAsFixed(2)}',
+                              _buildTableCell('\$ ${totalAmountDollar.toStringAsFixed(Dec.amountDollar)}',
                                   align: TextAlign.right,
                                   isBold: true,
                                   color: AppColors.primary),
@@ -3148,10 +3149,10 @@ class SaleFormScreenState extends State<SaleFormScreen> {
           builder: (context, constraints) {
             final packetBox = _buildStatField('Packet', '$totalPacket');
             final wtBox = _buildStatField('Wt', totalWt.toStringAsFixed(4));
-            final rateRsBox = _buildStatField('Rate (Rs)', totalRateRs.toStringAsFixed(4));
-            final amtRsBox = _buildStatField('Amount (Rs)', totalAmountRs.toStringAsFixed(4));
-            final rateDBox = _buildStatField('Rate (\$)', totalRateDollar.toStringAsFixed(4));
-            final amtDBox = _buildStatField('Amount (\$)', totalAmountDollar.toStringAsFixed(4));
+            final rateRsBox = _buildStatField('Rate (Rs)', totalRateRs.toStringAsFixed(Dec.rateRs));
+            final amtRsBox = _buildStatField('Amount (Rs)', totalAmountRs.toStringAsFixed(Dec.amountRs));
+            final rateDBox = _buildStatField('Rate (\$)', totalRateDollar.toStringAsFixed(Dec.rateDollar));
+            final amtDBox = _buildStatField('Amount (\$)', totalAmountDollar.toStringAsFixed(Dec.amountDollar));
 
             if (constraints.maxWidth >= 800) {
               return Row(
@@ -3220,23 +3221,23 @@ class SaleFormScreenState extends State<SaleFormScreen> {
                 ]),
                 _summaryRow('SGST :', [
                   _summaryInput(sgstPerController),
-                  _summaryValue(sgstRs.toStringAsFixed(2)),
-                  _summaryValue(sgstDollar.toStringAsFixed(2)),
+                  _summaryValue(sgstRs.toStringAsFixed(Dec.amountRs)),
+                  _summaryValue(sgstDollar.toStringAsFixed(Dec.amountDollar)),
                 ]),
                 _summaryRow('CGST :', [
                   _summaryInput(cgstPerController),
-                  _summaryValue(cgstRs.toStringAsFixed(2)),
-                  _summaryValue(cgstDollar.toStringAsFixed(2)),
+                  _summaryValue(cgstRs.toStringAsFixed(Dec.amountRs)),
+                  _summaryValue(cgstDollar.toStringAsFixed(Dec.amountDollar)),
                 ]),
                 _summaryRow('IGST :', [
                   _summaryInput(igstPerController),
-                  _summaryValue(igstRs.toStringAsFixed(2)),
-                  _summaryValue(igstDollar.toStringAsFixed(2)),
+                  _summaryValue(igstRs.toStringAsFixed(Dec.amountRs)),
+                  _summaryValue(igstDollar.toStringAsFixed(Dec.amountDollar)),
                 ]),
                 _summaryRow('Tot Rs Amount :', [
-                  _summaryValue(totalAmountRs.toStringAsFixed(2)),
+                  _summaryValue(totalAmountRs.toStringAsFixed(Dec.amountRs)),
                   _summaryLabel('Tot \$ Amount :'),
-                  _summaryValue(totalAmountDollar.toStringAsFixed(3)),
+                  _summaryValue(totalAmountDollar.toStringAsFixed(Dec.amountDollar)),
                 ]),
               ],
             );
@@ -3246,24 +3247,24 @@ class SaleFormScreenState extends State<SaleFormScreen> {
               children: [
                 _summaryRow('', [_summaryHeader(''), _summaryHeader(''), _summaryHeader('')]),
                 _summaryRow('Net Rs Amount :', [
-                  _summaryInput(netRsController, decimals: 2),
+                  _summaryInput(netRsController, decimals: Dec.amountRs),
                   _summaryLabel('Net \$ Amount :'),
-                  _summaryValue(netDollar.toStringAsFixed(3)),
+                  _summaryValue(netDollar.toStringAsFixed(Dec.amountDollar)),
                 ]),
                 _summaryRow('Round Amt :', [
-                  _summaryValue(roundRs.abs() < 0.005 ? '' : roundRs.toStringAsFixed(2)),
+                  _summaryValue(roundRs.abs() < 0.005 ? '' : roundRs.toStringAsFixed(Dec.amountRs)),
                   _summaryLabel('Round \$ :'),
-                  _summaryValue(roundDollar.abs() < 0.0005 ? '' : roundDollar.toStringAsFixed(3)),
+                  _summaryValue(roundDollar.abs() < 0.0005 ? '' : roundDollar.toStringAsFixed(Dec.amountDollar)),
                 ]),
                 _summaryRow('Brokerage(%) :', [
                   _summaryInput(broPerController, hint: '0.000'),
-                  _summaryValue(broPer == 0 ? '' : broRs.toStringAsFixed(2)),
-                  _summaryValue(broPer == 0 ? '' : broDollar.toStringAsFixed(3)),
+                  _summaryValue(broPer == 0 ? '' : broRs.toStringAsFixed(Dec.amountRs)),
+                  _summaryValue(broPer == 0 ? '' : broDollar.toStringAsFixed(Dec.amountDollar)),
                 ]),
                 _summaryRow('Final Rs Amount :', [
-                  _summaryValue(finalRs.toStringAsFixed(2), bold: true),
+                  _summaryValue(finalRs.toStringAsFixed(Dec.amountRs), bold: true),
                   _summaryLabel('Final \$ Amount :'),
-                  _summaryValue(finalDollar.toStringAsFixed(3), bold: true),
+                  _summaryValue(finalDollar.toStringAsFixed(Dec.amountDollar), bold: true),
                 ]),
               ],
             );

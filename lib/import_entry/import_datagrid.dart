@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:real_web_rough_entry_system/app_theme.dart';
 import 'package:real_web_rough_entry_system/import_entry/import_model.dart';
 import 'package:syncfusion_flutter_datagrid/datagrid.dart';
+import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 
 /// Search list of the Import screen.
 class ImportDataGridSource extends DataGridSource {
@@ -85,7 +86,7 @@ class ImportDataGridSource extends DataGridSource {
             text = v?.toString() ?? '0';
             break;
           case 'Wt':
-            text = ((v as num?) ?? 0).toStringAsFixed(3);
+            text = ((v as num?) ?? 0).toStringAsFixed(Dec.weight);
             break;
           default:
             text = ((v as num?) ?? 0).toStringAsFixed(2);

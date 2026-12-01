@@ -6,6 +6,7 @@ import 'package:real_web_rough_entry_system/common/widgets.dart';
 import 'package:real_web_rough_entry_system/controllers/default_controller.dart';
 import 'package:real_web_rough_entry_system/import_entry/import_model.dart';
 import 'package:real_web_rough_entry_system/services/api_service.dart';
+import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 
 /// API calls of the Import screen (single-save pattern, same as the other
 /// transaction screens):
@@ -91,13 +92,13 @@ class ImportApi {
         'ManagerId': m.managerId,
         'KapanNo': m.kapanNo,
         'TotPcs': m.totPcs,
-        'TotWt': double.parse(m.totWt.toStringAsFixed(3)),
-        'TotLessRate': double.parse(m.totLessRate.toStringAsFixed(2)),
-        'TotLessAmt': double.parse(m.totLessAmt.toStringAsFixed(2)),
-        'TotRate': double.parse(m.totRate.toStringAsFixed(2)),
-        'TotAmount': double.parse(m.totAmount.toStringAsFixed(2)),
-        'TotFinalAmt': double.parse(m.totFinalAmt.toStringAsFixed(2)),
-        'TotRoundOf': double.parse(m.totRoundOf.toStringAsFixed(2)),
+        'TotWt': double.parse(m.totWt.toStringAsFixed(Dec.weight)),
+        'TotLessRate': double.parse(m.totLessRate.toStringAsFixed(Dec.rateRs)),
+        'TotLessAmt': double.parse(m.totLessAmt.toStringAsFixed(Dec.amountRs)),
+        'TotRate': double.parse(m.totRate.toStringAsFixed(Dec.rateRs)),
+        'TotAmount': double.parse(m.totAmount.toStringAsFixed(Dec.amountRs)),
+        'TotFinalAmt': double.parse(m.totFinalAmt.toStringAsFixed(Dec.amountRs)),
+        'TotRoundOf': double.parse(m.totRoundOf.toStringAsFixed(Dec.amountRs)),
         'CompanyCode': _dc.companyCode.value,
         'LogID': _dc.currentUserId.value,
         'PcID': _dc.currentPcId.value.trim().isNotEmpty ? _dc.currentPcId.value.trim() : 'WEB',
@@ -113,13 +114,13 @@ class ImportApi {
         'CharniCode': d.charniCode,
         'ColorCode': d.colorCode,
         'Pcs': d.pcs,
-        'Wt': double.parse(d.wt.toStringAsFixed(3)),
-        'LessRate': double.parse(d.lessRate.toStringAsFixed(2)),
-        'LessAmount': double.parse(d.lessAmount.toStringAsFixed(2)),
-        'Rate': double.parse(d.rate.toStringAsFixed(2)),
-        'Amount': double.parse(d.amount.toStringAsFixed(2)),
-        'FinalAmount': double.parse(d.finalAmount.toStringAsFixed(2)),
-        'RoundOf': double.parse(d.roundOf.toStringAsFixed(2)),
+        'Wt': double.parse(d.wt.toStringAsFixed(Dec.weight)),
+        'LessRate': double.parse(d.lessRate.toStringAsFixed(Dec.rateRs)),
+        'LessAmount': double.parse(d.lessAmount.toStringAsFixed(Dec.amountRs)),
+        'Rate': double.parse(d.rate.toStringAsFixed(Dec.rateRs)),
+        'Amount': double.parse(d.amount.toStringAsFixed(Dec.amountRs)),
+        'FinalAmount': double.parse(d.finalAmount.toStringAsFixed(Dec.amountRs)),
+        'RoundOf': double.parse(d.roundOf.toStringAsFixed(Dec.amountRs)),
       };
 
   /// Save (add when id is empty, else update) master + items in one request.

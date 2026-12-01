@@ -4,6 +4,7 @@ import 'package:real_web_rough_entry_system/app_theme.dart';
 import 'package:real_web_rough_entry_system/branch_transfer_confirm/branch_transfer_confirm_item_model.dart';
 import 'package:real_web_rough_entry_system/branch_transfer_confirm/branch_transfer_confirm_mst_model.dart';
 import 'package:syncfusion_flutter_datagrid/datagrid.dart';
+import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 
 /// DataGridSource for Branch Transfer Confirm detail items
 class BranchTransferConfirmDataGridSource extends DataGridSource {
@@ -192,7 +193,7 @@ class BranchTransferConfirmDataGridSource extends DataGridSource {
           case 'issueWt':
           case 'diffWt':
             final d = value is num ? value.toDouble() : 0.0;
-            text = d.toStringAsFixed(3);
+            text = d.toStringAsFixed(Dec.weight);
             alignment = Alignment.centerRight;
             break;
         }

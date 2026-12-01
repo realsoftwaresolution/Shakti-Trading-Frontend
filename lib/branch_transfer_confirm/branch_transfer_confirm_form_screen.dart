@@ -16,6 +16,7 @@ import 'package:real_web_rough_entry_system/responsive.dart';
 import 'package:real_web_rough_entry_system/tab-view-dashboard/tab_controller.dart';
 import 'package:real_web_rough_entry_system/user/user_model.dart';
 import 'package:syncfusion_flutter_datagrid/datagrid.dart';
+import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 
 class BranchTransferConfirmFormScreen extends StatefulWidget {
   final bool showHeader;
@@ -1190,11 +1191,11 @@ class BranchTransferConfirmFormScreenState
                   children: [
                     _buildQuickStat(
                       'Stock',
-                      '$totalStockPc Pc | ${totalStockWt.toStringAsFixed(3)} Wt',
+                      '$totalStockPc Pc | ${totalStockWt.toStringAsFixed(Dec.weight)} Wt',
                     ),
                     _buildQuickStat(
                       'Issue',
-                      '$totalIssuePc Pc | ${totalIssueWt.toStringAsFixed(3)} Wt',
+                      '$totalIssuePc Pc | ${totalIssueWt.toStringAsFixed(Dec.weight)} Wt',
                       highlight: true,
                     ),
                     _buildQuickStat(

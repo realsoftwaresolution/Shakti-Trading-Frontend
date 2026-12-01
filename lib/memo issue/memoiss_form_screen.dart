@@ -22,6 +22,7 @@ import 'package:real_web_rough_entry_system/memo%20issue/memo_issue_details_mode
 import 'package:real_web_rough_entry_system/memo%20issue/memo_issue_model.dart';
 import 'package:real_web_rough_entry_system/responsive.dart';
 import 'package:real_web_rough_entry_system/user/user_model.dart';
+import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 
 class MemoIssFormScreen extends StatefulWidget {
   final bool showHeader;
@@ -458,13 +459,13 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
       final double dollarRate = double.tryParse(dollarRateController.text) ?? 100.0;
 
       final double amtRs = wt * rateRs;
-      amountRsController.text = amtRs.toStringAsFixed(4);
+      amountRsController.text = amtRs.toStringAsFixed(Dec.amountRs);
 
       if (dollarRate > 0) {
         final double rateD = rateRs / dollarRate;
         final double amtD = wt * rateD;
-        rateDollarController.text = rateD.toStringAsFixed(4);
-        amountDollarController.text = amtD.toStringAsFixed(4);
+        rateDollarController.text = rateD.toStringAsFixed(Dec.rateDollar);
+        amountDollarController.text = amtD.toStringAsFixed(Dec.amountDollar);
       }
     } finally {
       _isConvertingRate = false;
@@ -480,12 +481,12 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
       final double dollarRate = double.tryParse(dollarRateController.text) ?? 100.0;
 
       final double amtD = wt * rateD;
-      amountDollarController.text = amtD.toStringAsFixed(4);
+      amountDollarController.text = amtD.toStringAsFixed(Dec.amountDollar);
 
       final double rateRs = rateD * dollarRate;
       final double amtRs = wt * rateRs;
-      rateRsController.text = rateRs.toStringAsFixed(2);
-      amountRsController.text = amtRs.toStringAsFixed(4);
+      rateRsController.text = rateRs.toStringAsFixed(Dec.rateRs);
+      amountRsController.text = amtRs.toStringAsFixed(Dec.amountRs);
     } finally {
       _isConvertingRate = false;
     }
@@ -694,7 +695,7 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
       totalWt += w;
     }
 
-    penWtController.text = totalWt > 0 ? totalWt.toStringAsFixed(3) : '0.000';
+    penWtController.text = totalWt > 0 ? totalWt.toStringAsFixed(Dec.weight) : Dec.zero(Dec.weight);
   }
 
   void _addOrUpdateEntry() {
@@ -757,7 +758,7 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
     if (penWt != null && wt > penWt) {
       infoDialog(
         messageText:
-            'Weight (${wt.toStringAsFixed(3)}) cannot be greater than Pending Weight (${penWt.toStringAsFixed(3)})',
+            'Weight (${wt.toStringAsFixed(Dec.weight)}) cannot be greater than Pending Weight (${penWt.toStringAsFixed(Dec.weight)})',
       );
       _wtFocus.requestFocus();
       return;
@@ -798,17 +799,17 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
       'charni': _selectedCharni.value.trim(),
       'charniCode': _resolveCharniCode(_selectedCharni.value),
       'pcs': pcsController.text.trim().isEmpty ? '1' : pcsController.text.trim(),
-      'wt': wt.toStringAsFixed(3),
-      'rateRs': rateRs.toStringAsFixed(2),
-      'amountRs': amtRs.toStringAsFixed(4),
-      'rateDollar': rateD.toStringAsFixed(4),
-      'amountDollar': amtD.toStringAsFixed(4),
+      'wt': wt.toStringAsFixed(Dec.weight),
+      'rateRs': rateRs.toStringAsFixed(Dec.rateRs),
+      'amountRs': amtRs.toStringAsFixed(Dec.amountRs),
+      'rateDollar': rateD.toStringAsFixed(Dec.rateDollar),
+      'amountDollar': amtD.toStringAsFixed(Dec.amountDollar),
       'penWt': penWtController.text.trim(),
       'description': descripController.text.trim(),
       // Backwards-compatible aliases:
       'rough': _selectedItemType.value,
-      'rate': rateRs.toStringAsFixed(2),
-      'amount': amtRs.toStringAsFixed(2),
+      'rate': rateRs.toStringAsFixed(Dec.rateRs),
+      'amount': amtRs.toStringAsFixed(Dec.amountRs),
     };
 
     setState(() {
@@ -894,7 +895,7 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
     if (left == null) {
       penWtController.clear(); // not loaded - the server still checks on save
     } else {
-      penWtController.text = left.toStringAsFixed(3);
+      penWtController.text = left.toStringAsFixed(Dec.weight);
     }
   }
 
@@ -1143,16 +1144,16 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
         'charni': roughEntry.charniCode?.toString() ?? '',
         'charniCode': roughEntry.charniCode,
         'pcs': (roughEntry.pcs ?? 1).toString(),
-        'wt': carats.toStringAsFixed(3),
-        'rateRs': rateRs.toStringAsFixed(2),
-        'amountRs': amtRs.toStringAsFixed(4),
-        'rateDollar': rateD.toStringAsFixed(4),
-        'amountDollar': amtD.toStringAsFixed(4),
+        'wt': carats.toStringAsFixed(Dec.weight),
+        'rateRs': rateRs.toStringAsFixed(Dec.rateRs),
+        'amountRs': amtRs.toStringAsFixed(Dec.amountRs),
+        'rateDollar': rateD.toStringAsFixed(Dec.rateDollar),
+        'amountDollar': amtD.toStringAsFixed(Dec.amountDollar),
         'penWt': (roughEntry.penCarats ?? 0.0).toString(),
         'description': roughEntry.description?.toString() ?? '',
         'rough': roughEntry.roughTypeCode?.toString() ?? '1',
-        'rate': rateRs.toStringAsFixed(2),
-        'amount': amtRs.toStringAsFixed(2),
+        'rate': rateRs.toStringAsFixed(Dec.rateRs),
+        'amount': amtRs.toStringAsFixed(Dec.amountRs),
       });
     }
 
@@ -1231,7 +1232,7 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
       if (seen.add(inv)) {
         final double tWt =
             double.tryParse(p.tWeight?.toString() ?? '0') ?? 0.0;
-        final wtStr = tWt > 0 ? ' (Wt: ${tWt.toStringAsFixed(3)})' : '';
+        final wtStr = tWt > 0 ? ' (Wt: ${tWt.toStringAsFixed(Dec.weight)})' : '';
         items.add(DropdownMenuItem<String>(
           value: inv,
           child: Text(
@@ -1283,7 +1284,7 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
               borderRadius: BorderRadius.circular(4),
             ),
             child: Text(
-              'Wt: ${tWt.toStringAsFixed(3)} Ct',
+              'Wt: ${tWt.toStringAsFixed(Dec.weight)} Ct',
               style: TextStyle(
                 fontSize: 11,
                 color: AppColors.primaryDark,
@@ -2040,7 +2041,7 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
                   inputFormatters: [
-                    FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,3}')),
+                    Dec.inputFormatter(Dec.exchangeRate),
                   ],
                   prefixIcon: const Icon(Icons.attach_money_rounded, size: 16),
                 );
@@ -2514,7 +2515,7 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
                     if (penWt != null && wt > penWt) {
                       infoDialog(
                         messageText:
-                            'Weight (${wt.toStringAsFixed(3)}) cannot be greater than Pending Weight (${penWt.toStringAsFixed(3)})',
+                            'Weight (${wt.toStringAsFixed(Dec.weight)}) cannot be greater than Pending Weight (${penWt.toStringAsFixed(Dec.weight)})',
                       );
                       _wtFocus.requestFocus();
                       return;
@@ -2525,7 +2526,7 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
                   inputFormatters: [
-                    FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,3}')),
+                    Dec.inputFormatter(Dec.weight),
                   ],
                 );
 
@@ -2540,7 +2541,7 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
                   inputFormatters: [
-                    FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,3}')),
+                    Dec.inputFormatter(Dec.rateRs),
                   ],
                 );
 
@@ -2562,7 +2563,7 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
                   inputFormatters: [
-                    FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,4}')),
+                    Dec.inputFormatter(Dec.rateDollar),
                   ],
                 );
 
@@ -2583,7 +2584,7 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
                   inputFormatters: [
-                    FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,3}')),
+                    Dec.inputFormatter(Dec.weight),
                   ],
                   onFieldSubmitted: (_) => _addOrUpdateEntry(),
                 );
@@ -2744,15 +2745,15 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
                   children: [
                     _buildSummaryPill('Packets: ', '$totalPacket', AppColors.textSecondary),
                     _buildSummaryPill(
-                        'Total Wt: ', '${totalWt.toStringAsFixed(3)} Cts', AppColors.primary),
+                        'Total Wt: ', '${totalWt.toStringAsFixed(Dec.weight)} Cts', AppColors.primary),
                     _buildSummaryPill('Avg Rate (Rs): ',
-                        '₹ ${totalRateRs.toStringAsFixed(2)}', AppColors.textPrimary),
+                        '₹ ${totalRateRs.toStringAsFixed(Dec.rateRs)}', AppColors.textPrimary),
                     _buildSummaryPill('Total Amt (Rs): ',
-                        '₹ ${totalAmountRs.toStringAsFixed(2)}', AppColors.success),
+                        '₹ ${totalAmountRs.toStringAsFixed(Dec.amountRs)}', AppColors.success),
                     _buildSummaryPill('Avg Rate (\$): ',
-                        '\$ ${totalRateDollar.toStringAsFixed(4)}', AppColors.textPrimary),
+                        '\$ ${totalRateDollar.toStringAsFixed(Dec.rateDollar)}', AppColors.textPrimary),
                     _buildSummaryPill('Total Amt (\$): ',
-                        '\$ ${totalAmountDollar.toStringAsFixed(2)}', AppColors.warning),
+                        '\$ ${totalAmountDollar.toStringAsFixed(Dec.amountDollar)}', AppColors.warning),
                   ],
                 );
 
@@ -2869,7 +2870,7 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
                                 _buildTableCell((entries[i]['shape'] != null && entries[i]['shape'].toString().isNotEmpty) ? getShapeName(entries[i]['shape']) : '-'),
                                 _buildTableCell(entries[i]['pcs']?.toString() ?? '1',
                                     align: TextAlign.right),
-                                _buildTableCell(entries[i]['wt']?.toString() ?? '0.000',
+                                _buildTableCell(entries[i]['wt']?.toString() ?? Dec.zero(Dec.weight),
                                     align: TextAlign.right),
                                 _buildTableCell('₹ ${entries[i]['rateRs'] ?? entries[i]['rate'] ?? '0.00'}',
                                     align: TextAlign.right),
@@ -2936,17 +2937,17 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
                               _buildTableCell('', isBold: true),
                               _buildTableCell('$totalPacket',
                                   align: TextAlign.right, isBold: true),
-                              _buildTableCell(totalWt.toStringAsFixed(3),
+                              _buildTableCell(totalWt.toStringAsFixed(Dec.weight),
                                   align: TextAlign.right, isBold: true),
-                              _buildTableCell('₹ ${totalRateRs.toStringAsFixed(2)}',
+                              _buildTableCell('₹ ${totalRateRs.toStringAsFixed(Dec.rateRs)}',
                                   align: TextAlign.right, isBold: true),
-                              _buildTableCell('₹ ${totalAmountRs.toStringAsFixed(2)}',
+                              _buildTableCell('₹ ${totalAmountRs.toStringAsFixed(Dec.amountRs)}',
                                   align: TextAlign.right,
                                   isBold: true,
                                   color: AppColors.primary),
-                              _buildTableCell('\$ ${totalRateDollar.toStringAsFixed(4)}',
+                              _buildTableCell('\$ ${totalRateDollar.toStringAsFixed(Dec.rateDollar)}',
                                   align: TextAlign.right, isBold: true),
-                              _buildTableCell('\$ ${totalAmountDollar.toStringAsFixed(2)}',
+                              _buildTableCell('\$ ${totalAmountDollar.toStringAsFixed(Dec.amountDollar)}',
                                   align: TextAlign.right,
                                   isBold: true,
                                   color: AppColors.primary),
@@ -2978,10 +2979,10 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
           builder: (context, constraints) {
             final packetBox = _buildStatField('Packet', '$totalPacket');
             final wtBox = _buildStatField('Wt', totalWt.toStringAsFixed(4));
-            final rateRsBox = _buildStatField('Rate (Rs)', totalRateRs.toStringAsFixed(4));
-            final amtRsBox = _buildStatField('Amount (Rs)', totalAmountRs.toStringAsFixed(4));
-            final rateDBox = _buildStatField('Rate (\$)', totalRateDollar.toStringAsFixed(4));
-            final amtDBox = _buildStatField('Amount (\$)', totalAmountDollar.toStringAsFixed(4));
+            final rateRsBox = _buildStatField('Rate (Rs)', totalRateRs.toStringAsFixed(Dec.rateRs));
+            final amtRsBox = _buildStatField('Amount (Rs)', totalAmountRs.toStringAsFixed(Dec.amountRs));
+            final rateDBox = _buildStatField('Rate (\$)', totalRateDollar.toStringAsFixed(Dec.rateDollar));
+            final amtDBox = _buildStatField('Amount (\$)', totalAmountDollar.toStringAsFixed(Dec.amountDollar));
 
             if (constraints.maxWidth >= 800) {
               return Row(

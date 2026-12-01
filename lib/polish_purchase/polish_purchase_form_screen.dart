@@ -14,6 +14,7 @@ import 'package:real_web_rough_entry_system/header.dart';
 import 'package:real_web_rough_entry_system/polish_purchase/polish_purchase_datagrid.dart';
 import 'package:real_web_rough_entry_system/polish_purchase/polish_purchase_model.dart';
 import 'package:syncfusion_flutter_datagrid/datagrid.dart';
+import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 
 class PolishPurchaseFormScreen extends StatefulWidget {
   final bool showHeader;
@@ -529,8 +530,8 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
     final double rateRs = double.tryParse(rateRsController.text) ?? 0.0;
     final double rateDollar = double.tryParse(rateDollarController.text) ?? 0.0;
 
-    amountRsController.text = (wt * rateRs).toStringAsFixed(3);
-    amountDollarController.text = (wt * rateDollar).toStringAsFixed(3);
+    amountRsController.text = (wt * rateRs).toStringAsFixed(Dec.amountRs);
+    amountDollarController.text = (wt * rateDollar).toStringAsFixed(Dec.amountDollar);
   }
 
   void _onRateRsChanged(String val) {
@@ -540,7 +541,7 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
     final double dollarRate =
         double.tryParse(dollarRateController.text) ?? 100.0;
     if (dollarRate > 0) {
-      rateDollarController.text = (rateRs / dollarRate).toStringAsFixed(3);
+      rateDollarController.text = (rateRs / dollarRate).toStringAsFixed(Dec.rateDollar);
     }
     _updateItemAmount();
     _isConvertingRate = false;
@@ -552,7 +553,7 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
     final double rateDollar = double.tryParse(val) ?? 0.0;
     final double dollarRate =
         double.tryParse(dollarRateController.text) ?? 100.0;
-    rateRsController.text = (rateDollar * dollarRate).toStringAsFixed(3);
+    rateRsController.text = (rateDollar * dollarRate).toStringAsFixed(Dec.rateRs);
     _updateItemAmount();
     _isConvertingRate = false;
   }
@@ -569,16 +570,16 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
         final double rRs = rD * dollarRate;
         final double wt =
             double.tryParse(entry['wt']?.toString() ?? '0') ?? 0.0;
-        entry['rateRs'] = rRs.toStringAsFixed(3);
-        entry['amountRs'] = (wt * rRs).toStringAsFixed(3);
+        entry['rateRs'] = rRs.toStringAsFixed(Dec.rateRs);
+        entry['amountRs'] = (wt * rRs).toStringAsFixed(Dec.amountRs);
       } else {
         final double rRs =
             double.tryParse(entry['rateRs']?.toString() ?? '0') ?? 0.0;
         final double rD = dollarRate > 0 ? rRs / dollarRate : 0.0;
         final double wt =
             double.tryParse(entry['wt']?.toString() ?? '0') ?? 0.0;
-        entry['rateDollar'] = rD.toStringAsFixed(3);
-        entry['amountDollar'] = (wt * rD).toStringAsFixed(3);
+        entry['rateDollar'] = rD.toStringAsFixed(Dec.rateDollar);
+        entry['amountDollar'] = (wt * rD).toStringAsFixed(Dec.amountDollar);
       }
     }
     _updateCalculations();
@@ -607,12 +608,12 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
         if (isUsdMode) {
           d = double.tryParse(fixDCtrl.text) ?? 0.0;
           r = dollarRate > 0 ? d * dollarRate : 0.0;
-          fixRCtrl.text = r.toStringAsFixed(3);
+          fixRCtrl.text = r.toStringAsFixed(Dec.amountRs);
           p = (baseAmtD > 0 && d > 0) ? (d / baseAmtD) * 100 : 0.0;
         } else {
           r = double.tryParse(fixRCtrl.text) ?? 0.0;
           d = dollarRate > 0 ? r / dollarRate : 0.0;
-          fixDCtrl.text = d.toStringAsFixed(3);
+          fixDCtrl.text = d.toStringAsFixed(Dec.amountDollar);
           p = (baseAmtRs > 0 && r > 0) ? (r / baseAmtRs) * 100 : 0.0;
         }
         perCtrl.text = p.toStringAsFixed(4);
@@ -620,8 +621,8 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
         if (p > 0) {
           d = baseAmtD * p / 100;
           r = baseAmtRs * p / 100;
-          fixDCtrl.text = d.toStringAsFixed(3);
-          fixRCtrl.text = r.toStringAsFixed(3);
+          fixDCtrl.text = d.toStringAsFixed(Dec.amountDollar);
+          fixRCtrl.text = r.toStringAsFixed(Dec.amountRs);
         } else {
           fixDCtrl.text = '0.000';
           fixRCtrl.text = '0.000';
@@ -660,8 +661,8 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
     // Final Amount = Total Grid Amount
     final double finD = gridAmtD;
     final double finR = gridAmtRs;
-    finalAmtDollarController.text = finD.toStringAsFixed(3);
-    finalAmtRsController.text = finR.toStringAsFixed(3);
+    finalAmtDollarController.text = finD.toStringAsFixed(Dec.amountDollar);
+    finalAmtRsController.text = finR.toStringAsFixed(Dec.amountRs);
 
     // Round Off
     double rndD = 0.0;
@@ -669,7 +670,7 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
     if (isUsdMode) {
       rndD = double.tryParse(roundOfDollarController.text) ?? 0.0;
       rndR = dollarRate > 0 ? rndD * dollarRate : 0.0;
-      roundOfRsController.text = rndR.toStringAsFixed(3);
+      roundOfRsController.text = rndR.toStringAsFixed(Dec.amountRs);
     } else {
       rndR = double.tryParse(roundOfRsController.text) ?? 0.0;
       rndD = 0.0;
@@ -679,8 +680,8 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
     // Net Amount = Final Amount + Add - Less - Brokerage - Round Of
     final double netD = finD + addD - lessD - broD - rndD;
     final double netR = finR + addR - lessR - broR - rndR;
-    netAmtDollarController.text = netD.toStringAsFixed(3);
-    netAmtRsController.text = netR.toStringAsFixed(3);
+    netAmtDollarController.text = netD.toStringAsFixed(Dec.amountDollar);
+    netAmtRsController.text = netR.toStringAsFixed(Dec.amountRs);
 
     if (mounted) setState(() {});
   }
@@ -774,11 +775,11 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
       'colorCode': int.tryParse(_selectedColor.value) ??
           _resolveColorCode(_selectedColor.value),
       'pcs': int.tryParse(pcsController.text.trim()) ?? 0,
-      'wt': wt.toStringAsFixed(3),
-      'rateRs': rateRs.toStringAsFixed(3),
-      'amountRs': (wt * rateRs).toStringAsFixed(3),
-      'rateDollar': rateD.toStringAsFixed(3),
-      'amountDollar': (wt * rateD).toStringAsFixed(3),
+      'wt': wt.toStringAsFixed(Dec.weight),
+      'rateRs': rateRs.toStringAsFixed(Dec.rateRs),
+      'amountRs': (wt * rateRs).toStringAsFixed(Dec.amountRs),
+      'rateDollar': rateD.toStringAsFixed(Dec.rateDollar),
+      'amountDollar': (wt * rateD).toStringAsFixed(Dec.amountDollar),
     };
 
     setState(() {
@@ -1320,9 +1321,9 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
         remarksController.text = item.remarks ?? '';
 
         roundOfDollarController.text =
-            item.roundOfD != null ? item.roundOfD!.toStringAsFixed(3) : '0.000';
+            item.roundOfD != null ? item.roundOfD!.toStringAsFixed(Dec.amountDollar) : '0.000';
         roundOfRsController.text = item.roundOfRs != null
-            ? item.roundOfRs!.toStringAsFixed(3)
+            ? item.roundOfRs!.toStringAsFixed(Dec.amountRs)
             : '0.000';
 
         entries.clear();
@@ -1340,7 +1341,7 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
             'charniCode': d.charniCode,
             'charni': d.charni ?? 'MIX',
             'pcs': d.pcs ?? 0,
-            'wt': d.wt?.toString() ?? '0.000',
+            'wt': d.wt?.toString() ?? Dec.zero(Dec.weight),
             'rateRs': d.rateRs?.toString() ?? '0.00',
             'amountRs': d.amountRs?.toString() ?? '0.00',
             'rateDollar': d.rateDollar?.toString() ?? '0.00',
@@ -2013,7 +2014,7 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
                                         0.0;
                                 if (dollarRate > 0 && r > 0) {
                                   roundOfDollarController.text =
-                                      (r / dollarRate).toStringAsFixed(3);
+                                      (r / dollarRate).toStringAsFixed(Dec.amountDollar);
                                 }
                               }
                               _recalculateEntriesForExchangeRate();
@@ -2030,8 +2031,7 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
                           keyboardType: const TextInputType.numberWithOptions(
                               decimal: true),
                           inputFormatters: [
-                            FilteringTextInputFormatter.allow(
-                                RegExp(r'^\d+\.?\d{0,3}')),
+                            Dec.inputFormatter(Dec.exchangeRate),
                           ],
                           hintText: '71.000',
                           onChanged: (_) {
@@ -2248,8 +2248,7 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
                         keyboardType: const TextInputType.numberWithOptions(
                             decimal: true),
                         inputFormatters: [
-                          FilteringTextInputFormatter.allow(
-                                RegExp(r'^\d+\.?\d{0,3}')),
+                          Dec.inputFormatter(Dec.weight),
                         ],
                         hintText: '0.000',
                         onChanged: (_) => _updateItemAmount(),
@@ -2267,8 +2266,7 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
                         keyboardType: const TextInputType.numberWithOptions(
                             decimal: true),
                         inputFormatters: [
-                          FilteringTextInputFormatter.allow(
-                              RegExp(r'^\d+\.?\d{0,3}')),
+                          Dec.inputFormatter(Dec.rateRs),
                         ],
                         hintText: '0.000',
                         onChanged: _onRateRsChanged,
@@ -2291,8 +2289,7 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
                         keyboardType: const TextInputType.numberWithOptions(
                             decimal: true),
                         inputFormatters: [
-                          FilteringTextInputFormatter.allow(
-                              RegExp(r'^\d+\.?\d{0,3}')),
+                          Dec.inputFormatter(Dec.rateDollar),
                         ],
                         hintText: '0.000',
                         onChanged: _onRateDollarChanged,
@@ -2603,7 +2600,7 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
                           _buildTableCell(entries[i]['pcs']?.toString() ?? '0',
                               align: TextAlign.right),
                           _buildTableCell(
-                              entries[i]['wt']?.toString() ?? '0.000',
+                              entries[i]['wt']?.toString() ?? Dec.zero(Dec.weight),
                               align: TextAlign.right),
                           _buildTableCell(
                               entries[i]['rateRs']?.toString() ?? '0.000',
@@ -2679,13 +2676,13 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
                             isHeader: true, align: TextAlign.right),
                         _buildTableCell(totalWt.toStringAsFixed(4),
                             isHeader: true, align: TextAlign.right),
-                        _buildTableCell(avgRateRs.toStringAsFixed(3),
+                        _buildTableCell(avgRateRs.toStringAsFixed(Dec.rateRs),
                             isHeader: true, align: TextAlign.right),
-                        _buildTableCell(totalAmountRs.toStringAsFixed(3),
+                        _buildTableCell(totalAmountRs.toStringAsFixed(Dec.amountRs),
                             isHeader: true, align: TextAlign.right),
-                        _buildTableCell(avgRateDollar.toStringAsFixed(3),
+                        _buildTableCell(avgRateDollar.toStringAsFixed(Dec.rateDollar),
                             isHeader: true, align: TextAlign.right),
-                        _buildTableCell(totalAmountDollar.toStringAsFixed(3),
+                        _buildTableCell(totalAmountDollar.toStringAsFixed(Dec.amountDollar),
                             isHeader: true, align: TextAlign.right),
                         _buildTableCell('', isHeader: true),
                       ],
@@ -2958,6 +2955,7 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
               flex: 2,
               child: AppTextField(
                 controller: fixDollarController,
+                inputFormatters: [Dec.inputFormatter(Dec.amountDollar)],
                 enabled: _isEnabled && isFix && isUsdMode,
                 contentPadding:
                     const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
@@ -2972,6 +2970,7 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
               flex: 2,
               child: AppTextField(
                 controller: fixRsController,
+                inputFormatters: [Dec.inputFormatter(Dec.amountRs)],
                 enabled: _isEnabled && isFix && !isUsdMode,
                 contentPadding:
                     const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
@@ -3011,6 +3010,7 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
             Expanded(
               child: AppTextField(
                 controller: roundOfDollarController,
+                inputFormatters: [Dec.inputFormatter(Dec.amountDollar, allowNegative: true)],
                 enabled: _isEnabled && isUsdMode,
                 contentPadding:
                     const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
@@ -3037,6 +3037,7 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
             Expanded(
               child: AppTextField(
                 controller: roundOfRsController,
+                inputFormatters: [Dec.inputFormatter(Dec.amountRs, allowNegative: true)],
                 enabled: _isEnabled && !isUsdMode,
                 contentPadding:
                     const EdgeInsets.symmetric(horizontal: 6, vertical: 4),

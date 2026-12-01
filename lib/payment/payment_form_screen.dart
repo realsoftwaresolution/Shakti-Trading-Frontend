@@ -22,6 +22,7 @@ import 'package:real_web_rough_entry_system/payment/payment_datagrid.dart';
 import 'package:real_web_rough_entry_system/payment/payment_details_model.dart';
 import 'package:real_web_rough_entry_system/payment/payment_mst_model.dart';
 import 'package:real_web_rough_entry_system/payment/pending_payment_model.dart';
+import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 
 class PaymentFormScreen extends StatefulWidget {
   final bool showHeader;
@@ -187,8 +188,8 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
       }
       final double val = double.tryParse(jamaCreditController.text) ?? 0.00;
       if (_isFromEdit) {
-        bookUdharController.text = (val - totalUAmtRsBook).toStringAsFixed(2);
-        accountCreditController.text = (val - totalJAmtRsAccount).toStringAsFixed(2);
+        bookUdharController.text = (val - totalUAmtRsBook).toStringAsFixed(Dec.amountRs);
+        accountCreditController.text = (val - totalJAmtRsAccount).toStringAsFixed(Dec.amountRs);
       } else {
         bookUdharController.text = jamaCreditController.text;
         accountCreditController.text = jamaCreditController.text;
@@ -211,8 +212,8 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
       }
       final double val = double.tryParse(udharDebitController.text) ?? 0.00;
       if (_isFromEdit) {
-        bookCreditController.text = (val - totalJAmtRsBook).toStringAsFixed(2);
-        accountUdharController.text = (val - totalUAmtRsAccount).toStringAsFixed(2);
+        bookCreditController.text = (val - totalJAmtRsBook).toStringAsFixed(Dec.amountRs);
+        accountUdharController.text = (val - totalUAmtRsAccount).toStringAsFixed(Dec.amountRs);
       } else {
         bookCreditController.text = udharDebitController.text;
         accountUdharController.text = udharDebitController.text;
@@ -461,17 +462,17 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
     balance1Controller.text = getSelectedPartyBalance(
       partyCode: selectedPaymentData.partyCode,
       isFromEdit: true,
-    ).toStringAsFixed(2);
+    ).toStringAsFixed(Dec.amountRs);
     balance2Controller.text = getSelectedPartyBalance(
       partyCode: selectedPaymentData.accountCode,
       isFromEdit: true,
-    ).toStringAsFixed(2);
+    ).toStringAsFixed(Dec.amountRs);
     checkNoController.text = selectedPaymentData.chequeNo ?? '';
     dateController.text = formatDate(selectedPaymentData.paymentDate!, showDayOfWeek: true);
     selectedDate = dateFormat(selectedPaymentData.paymentDate!);
     paymentDay = selectedPaymentData.paymentDay;
-    jamaCreditController.text = (selectedPaymentData.jAmtRs ?? 0.00).toStringAsFixed(2);
-    udharDebitController.text = (selectedPaymentData.uAmtRs ?? 0.00).toStringAsFixed(2);
+    jamaCreditController.text = (selectedPaymentData.jAmtRs ?? 0.00).toStringAsFixed(Dec.amountRs);
+    udharDebitController.text = (selectedPaymentData.uAmtRs ?? 0.00).toStringAsFixed(Dec.amountRs);
     remarks1Controller.text = selectedPaymentData.remarks1 ?? '';
     selectedTypeBookParty.value = selectedPaymentData.partyCode.toString();
     selectedTypeAccountParty.value = selectedPaymentData.accountCode.toString();
@@ -479,13 +480,13 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
     if ((selectedPaymentData.jAmtRs ?? 0.00) > 0.00) {
       _isDebitEnabled = false;
       _isCreditEnabled = true;
-      bookUdharController.text = ((double.tryParse(jamaCreditController.text) ?? 0.00) - totalUAmtRsBook).toStringAsFixed(2);
-      accountCreditController.text = ((double.tryParse(jamaCreditController.text) ?? 0.00) - totalJAmtRsAccount).toStringAsFixed(2);
+      bookUdharController.text = ((double.tryParse(jamaCreditController.text) ?? 0.00) - totalUAmtRsBook).toStringAsFixed(Dec.amountRs);
+      accountCreditController.text = ((double.tryParse(jamaCreditController.text) ?? 0.00) - totalJAmtRsAccount).toStringAsFixed(Dec.amountRs);
     } else if ((selectedPaymentData.uAmtRs ?? 0.00) > 0.00) {
       _isCreditEnabled = false;
       _isDebitEnabled = true;
-      bookCreditController.text = ((double.tryParse(udharDebitController.text) ?? 0.00) - totalJAmtRsBook).toStringAsFixed(2);
-      accountUdharController.text = ((double.tryParse(udharDebitController.text) ?? 0.00) - totalUAmtRsAccount).toStringAsFixed(2);
+      bookCreditController.text = ((double.tryParse(udharDebitController.text) ?? 0.00) - totalJAmtRsBook).toStringAsFixed(Dec.amountRs);
+      accountUdharController.text = ((double.tryParse(udharDebitController.text) ?? 0.00) - totalUAmtRsAccount).toStringAsFixed(Dec.amountRs);
     }
 
     setState(() {
@@ -703,7 +704,7 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
       if (selectedParty != null) {
         balance1Controller.text = getSelectedPartyBalance(
           selectedParty: selectedParty,
-        ).toStringAsFixed(2);
+        ).toStringAsFixed(Dec.amountRs);
       }
       onSelectBookParty();
     } else {
@@ -752,7 +753,7 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
       if (selectedParty != null) {
         balance2Controller.text = getSelectedPartyBalance(
           selectedParty: selectedParty,
-        ).toStringAsFixed(2);
+        ).toStringAsFixed(Dec.amountRs);
       }
       onSelectAccountParty();
     } else {
@@ -823,7 +824,7 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  '₹ ${balance.abs().toStringAsFixed(2)}',
+                  '₹ ${balance.abs().toStringAsFixed(Dec.amountRs)}',
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 12,
@@ -1518,6 +1519,7 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
                 final jamaField = AppTextField(
                   label: 'JAMA (CREDIT / RECEIPT)',
                   controller: jamaCreditController,
+                  inputFormatters: [Dec.inputFormatter(Dec.amountRs)],
                   focusNode: _jamaCreditFocus,
                   enabled: _isEnabled && _isCreditEnabled,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -1534,6 +1536,7 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
                 final udharField = AppTextField(
                   label: 'UDHAR (DEBIT / PAYMENT)',
                   controller: udharDebitController,
+                  inputFormatters: [Dec.inputFormatter(Dec.amountRs)],
                   focusNode: _udharDebitFocus,
                   enabled: _isEnabled && _isDebitEnabled,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),

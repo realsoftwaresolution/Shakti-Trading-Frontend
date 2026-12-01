@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:real_web_rough_entry_system/common/widgets.dart';
 import 'package:real_web_rough_entry_system/controllers/default_controller.dart';
+import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 
 class InternalStockTransferItemModel {
   final int? internalStockTransferDetID;
@@ -86,7 +87,7 @@ class InternalStockTransferItemModel {
       text: this.issuePc > 0 ? this.issuePc.toString() : '0',
     );
     issueWtController = TextEditingController(
-      text: this.issueWt > 0.0 ? this.issueWt.toStringAsFixed(3) : '0.000',
+      text: this.issueWt > 0.0 ? this.issueWt.toStringAsFixed(Dec.weight) : Dec.zero(Dec.weight),
     );
     issuePcFocusNode = FocusNode();
     issueWtFocusNode = FocusNode();
@@ -121,12 +122,12 @@ class InternalStockTransferItemModel {
       issuePc = stockPc;
       issuePcController.text = issuePc.toString();
       issueWt = stockWt;
-      issueWtController.text = issueWt.toStringAsFixed(3);
+      issueWtController.text = issueWt.toStringAsFixed(Dec.weight);
     } else {
       issuePc = 0;
       issueWt = 0.0;
       issuePcController.text = '0';
-      issueWtController.text = '0.000';
+      issueWtController.text = Dec.zero(Dec.weight);
     }
     updateCalculations();
   }
@@ -412,18 +413,18 @@ class InternalStockTransferItemModel {
       'Color': color ?? resolveColorName(),
       'Clarity': clarity ?? resolveClarityName(),
       'StockPc': stockPc,
-      'StockWt': double.parse(stockWt.toStringAsFixed(3)),
-      'StockRateRs': double.parse(stockRateRs.toStringAsFixed(2)),
-      'StockRateDollar': double.parse(stockRateDollar.toStringAsFixed(2)),
-      'StockAmtRs': double.parse(stockAmtRs.toStringAsFixed(2)),
-      'StockAmtDollar': double.parse(stockAmtDollar.toStringAsFixed(2)),
+      'StockWt': double.parse(stockWt.toStringAsFixed(Dec.weight)),
+      'StockRateRs': double.parse(stockRateRs.toStringAsFixed(Dec.rateRs)),
+      'StockRateDollar': double.parse(stockRateDollar.toStringAsFixed(Dec.rateDollar)),
+      'StockAmtRs': double.parse(stockAmtRs.toStringAsFixed(Dec.amountRs)),
+      'StockAmtDollar': double.parse(stockAmtDollar.toStringAsFixed(Dec.amountDollar)),
       'IssuePc': issuePc,
-      'IssueWt': double.parse(issueWt.toStringAsFixed(3)),
-      'IssueRate': double.parse(issueRate.toStringAsFixed(2)),
-      'IssueAmt': double.parse(issueAmt.toStringAsFixed(2)),
-      'DiffWt': double.parse(diffWt.toStringAsFixed(3)),
-      'DiffRate': double.parse(diffRate.toStringAsFixed(2)),
-      'DiffAmt': double.parse(diffAmt.toStringAsFixed(2)),
+      'IssueWt': double.parse(issueWt.toStringAsFixed(Dec.weight)),
+      'IssueRate': double.parse(issueRate.toStringAsFixed(Dec.rateRs)),
+      'IssueAmt': double.parse(issueAmt.toStringAsFixed(Dec.amountRs)),
+      'DiffWt': double.parse(diffWt.toStringAsFixed(Dec.weight)),
+      'DiffRate': double.parse(diffRate.toStringAsFixed(Dec.rateRs)),
+      'DiffAmt': double.parse(diffAmt.toStringAsFixed(Dec.amountRs)),
     };
   }
 }

@@ -67,6 +67,7 @@ import 'package:syncfusion_flutter_datagrid/datagrid.dart';
 import '../assort/rough_assort_det_mst_model.dart';
 import '../main/menu_model.dart';
 import 'package:real_web_rough_entry_system/services/master_crud_service.dart';
+import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 
 class DefaultController extends GetxController {
   static DefaultController get to => Get.find<DefaultController>();
@@ -164,6 +165,66 @@ class DefaultController extends GetxController {
   // User's own company from the login response - only used to pre-select it
   // in the Company Selection dialog. Never used as the working company.
   RxInt loginCompanyCode = 0.obs;
+
+  // ==================== DECIMAL SETTINGS (selected company) ====================
+  // Decimal places from Company Master, used by every form through `Dec`
+  // (common/decimal_settings.dart). Default 7, allowed 0 - 7.
+  RxInt rateRsDecimals = Dec.defaultDecimals.obs;
+  RxInt rateDollarDecimals = Dec.defaultDecimals.obs;
+  RxInt amountRsDecimals = Dec.defaultDecimals.obs;
+  RxInt amountDollarDecimals = Dec.defaultDecimals.obs;
+  RxInt exchangeRateDecimals = Dec.defaultDecimals.obs;
+  RxInt weightDecimals = Dec.defaultDecimals.obs; // Wt / Weight / Carats
+
+  /// Copies the decimal settings of [company] (or of the selected company)
+  /// into the reactive values above and remembers them for the next start.
+  Future<void> applyCompanyDecimals([CompanyMstModel? company]) async {
+    final CompanyMstModel? c = company ??
+        companyModelList.firstWhereOrNull((x) => x.companyCode == companyCode.value);
+    if (c == null) return;
+    rateRsDecimals.value = Dec.clamp(c.rateRsDecimals);
+    rateDollarDecimals.value = Dec.clamp(c.rateDollarDecimals);
+    amountRsDecimals.value = Dec.clamp(c.amountRsDecimals);
+    amountDollarDecimals.value = Dec.clamp(c.amountDollarDecimals);
+    exchangeRateDecimals.value = Dec.clamp(c.exchangeRateDecimals);
+    weightDecimals.value = Dec.clamp(c.weightDecimals);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('decimalSettings', jsonEncode({
+        'companyCode': companyCode.value,
+        'RateRsDecimals': rateRsDecimals.value,
+        'RateDollarDecimals': rateDollarDecimals.value,
+        'AmountRsDecimals': amountRsDecimals.value,
+        'AmountDollarDecimals': amountDollarDecimals.value,
+        'ExchangeRateDecimals': exchangeRateDecimals.value,
+        'WeightDecimals': weightDecimals.value,
+      }));
+    } catch (_) {}
+  }
+
+  /// Loads the selected company from the API and applies its decimal settings.
+  Future<void> loadCompanyDecimals() async {
+    if (companyCode.value <= 0 || authToken.value.isEmpty) return;
+    final CompanyMstModel? c = await getCompanyById(companyCode.value);
+    if (c != null) await applyCompanyDecimals(c);
+  }
+
+  /// Settings saved on this device last time (used until the API answers).
+  Future<void> _restoreCompanyDecimals() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final String? raw = prefs.getString('decimalSettings');
+      if (raw == null || raw.isEmpty) return;
+      final Map<String, dynamic> m = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+      if ((m['companyCode'] ?? 0) != companyCode.value) return;
+      rateRsDecimals.value = Dec.clamp(m['RateRsDecimals']);
+      rateDollarDecimals.value = Dec.clamp(m['RateDollarDecimals']);
+      amountRsDecimals.value = Dec.clamp(m['AmountRsDecimals']);
+      amountDollarDecimals.value = Dec.clamp(m['AmountDollarDecimals']);
+      exchangeRateDecimals.value = Dec.clamp(m['ExchangeRateDecimals']);
+      weightDecimals.value = Dec.clamp(m['WeightDecimals']);
+    } catch (_) {}
+  }
   RxString companyPartyCode = '21'.obs;
   RxString deviceInfo = 'No IP Found'.obs;
   RxBool enabledAdvancedDashboard = true.obs;
@@ -2799,6 +2860,8 @@ class DefaultController extends GetxController {
     if (data != null) {
       companyModelList.value = data;
       companyModelList.refresh();
+      // a company saved in Company Master -> all forms use its new decimals
+      await applyCompanyDecimals();
     }
   }
 
@@ -2839,6 +2902,12 @@ class DefaultController extends GetxController {
     String? memoInvoiceSuffix,
     String? invoicePrefix,
     String? invoiceSuffix,
+    int? rateRsDecimals,
+    int? rateDollarDecimals,
+    int? amountRsDecimals,
+    int? amountDollarDecimals,
+    int? exchangeRateDecimals,
+    int? weightDecimals,
     String? fromDate,
     String? toDate,
     int? sortId,
@@ -2869,6 +2938,13 @@ class DefaultController extends GetxController {
         'MemoInvoiceSuffix': memoInvoiceSuffix ?? '',
         'InvoicePrefix': invoicePrefix ?? '',
         'InvoiceSuffix': invoiceSuffix ?? '',
+        // Decimal places used by all forms (0 - 7, default 7)
+        'RateRsDecimals': Dec.clamp(rateRsDecimals),
+        'RateDollarDecimals': Dec.clamp(rateDollarDecimals),
+        'AmountRsDecimals': Dec.clamp(amountRsDecimals),
+        'AmountDollarDecimals': Dec.clamp(amountDollarDecimals),
+        'ExchangeRateDecimals': Dec.clamp(exchangeRateDecimals),
+        'WeightDecimals': Dec.clamp(weightDecimals),
         if (fromDate != null && fromDate.isNotEmpty) 'FromDate': fromDate,
         if (toDate != null && toDate.isNotEmpty) 'ToDate': toDate,
         if (sortId != null) 'SortID': sortId,
@@ -2904,6 +2980,12 @@ class DefaultController extends GetxController {
     String? memoInvoiceSuffix,
     String? invoicePrefix,
     String? invoiceSuffix,
+    int? rateRsDecimals,
+    int? rateDollarDecimals,
+    int? amountRsDecimals,
+    int? amountDollarDecimals,
+    int? exchangeRateDecimals,
+    int? weightDecimals,
     String? fromDate,
     String? toDate,
     int? sortId,
@@ -2934,6 +3016,13 @@ class DefaultController extends GetxController {
         'MemoInvoiceSuffix': memoInvoiceSuffix ?? '',
         'InvoicePrefix': invoicePrefix ?? '',
         'InvoiceSuffix': invoiceSuffix ?? '',
+        // Decimal places used by all forms (0 - 7, default 7)
+        'RateRsDecimals': Dec.clamp(rateRsDecimals),
+        'RateDollarDecimals': Dec.clamp(rateDollarDecimals),
+        'AmountRsDecimals': Dec.clamp(amountRsDecimals),
+        'AmountDollarDecimals': Dec.clamp(amountDollarDecimals),
+        'ExchangeRateDecimals': Dec.clamp(exchangeRateDecimals),
+        'WeightDecimals': Dec.clamp(weightDecimals),
         if (fromDate != null && fromDate.isNotEmpty) 'FromDate': fromDate,
         if (toDate != null && toDate.isNotEmpty) 'ToDate': toDate,
         if (sortId != null) 'SortID': sortId,
@@ -3541,30 +3630,30 @@ class DefaultController extends GetxController {
           companyCode.value;
       final totalStockPc = items.fold<int>(0, (sum, i) => sum + i.stockPc);
       final totalStockWt = double.parse(
-          items.fold<double>(0.0, (sum, i) => sum + i.stockWt).toStringAsFixed(3));
+          items.fold<double>(0.0, (sum, i) => sum + i.stockWt).toStringAsFixed(Dec.weight));
       final totalRateDollar = double.parse(
-          items.fold<double>(0.0, (sum, i) => sum + i.stockRateDollar).toStringAsFixed(2));
+          items.fold<double>(0.0, (sum, i) => sum + i.stockRateDollar).toStringAsFixed(Dec.rateDollar));
       final totalRateRs = double.parse(
-          items.fold<double>(0.0, (sum, i) => sum + i.stockRateRs).toStringAsFixed(2));
+          items.fold<double>(0.0, (sum, i) => sum + i.stockRateRs).toStringAsFixed(Dec.rateRs));
       final totalAmtDollar = double.parse(
-          items.fold<double>(0.0, (sum, i) => sum + i.stockAmtDollar).toStringAsFixed(2));
+          items.fold<double>(0.0, (sum, i) => sum + i.stockAmtDollar).toStringAsFixed(Dec.amountDollar));
       final totalAmtRs = double.parse(
-          items.fold<double>(0.0, (sum, i) => sum + i.stockAmtRs).toStringAsFixed(2));
+          items.fold<double>(0.0, (sum, i) => sum + i.stockAmtRs).toStringAsFixed(Dec.amountRs));
 
       final totalIssuePc = items.fold<int>(0, (sum, i) => sum + i.issuePc);
       final totalIssueWt = double.parse(
-          items.fold<double>(0.0, (sum, i) => sum + i.issueWt).toStringAsFixed(3));
+          items.fold<double>(0.0, (sum, i) => sum + i.issueWt).toStringAsFixed(Dec.weight));
       final totalIssueRate = double.parse(
-          items.fold<double>(0.0, (sum, i) => sum + i.issueRate).toStringAsFixed(2));
+          items.fold<double>(0.0, (sum, i) => sum + i.issueRate).toStringAsFixed(Dec.rateRs));
       final totalIssueAmt = double.parse(
-          items.fold<double>(0.0, (sum, i) => sum + i.issueAmt).toStringAsFixed(2));
+          items.fold<double>(0.0, (sum, i) => sum + i.issueAmt).toStringAsFixed(Dec.amountRs));
 
       final totalDiffWt = double.parse(
-          items.fold<double>(0.0, (sum, i) => sum + i.diffWt).toStringAsFixed(3));
+          items.fold<double>(0.0, (sum, i) => sum + i.diffWt).toStringAsFixed(Dec.weight));
       final totalDiffRate = double.parse(
-          items.fold<double>(0.0, (sum, i) => sum + i.diffRate).toStringAsFixed(2));
+          items.fold<double>(0.0, (sum, i) => sum + i.diffRate).toStringAsFixed(Dec.rateRs));
       final totalDiffAmt = double.parse(
-          items.fold<double>(0.0, (sum, i) => sum + i.diffAmt).toStringAsFixed(2));
+          items.fold<double>(0.0, (sum, i) => sum + i.diffAmt).toStringAsFixed(Dec.amountRs));
 
       final formattedDate = (transferDate != null && transferDate.isNotEmpty)
           ? transferDate
@@ -3634,7 +3723,7 @@ class DefaultController extends GetxController {
                 isLoading.value = false;
                 await successDialog(
                   messageText:
-                      'Branch Transfer payload generated and printed to console.\n(Server endpoint not yet deployed - 404)\nItems: ${items.length} | Iss Pc: $totalIssuePc | Iss Wt: ${totalIssueWt.toStringAsFixed(3)} | Iss Amt: ₹${NumberFormat('#,##0.00').format(totalIssueAmt)}',
+                      'Branch Transfer payload generated and printed to console.\n(Server endpoint not yet deployed - 404)\nItems: ${items.length} | Iss Pc: $totalIssuePc | Iss Wt: ${totalIssueWt.toStringAsFixed(Dec.weight)} | Iss Amt: ₹${NumberFormat('#,##0.00').format(totalIssueAmt)}',
                 );
                 return true;
               }
@@ -3847,30 +3936,30 @@ class DefaultController extends GetxController {
 
       final totalStockPc = items.fold<int>(0, (sum, i) => sum + i.stockPc);
       final totalStockWt = double.parse(
-          items.fold<double>(0.0, (sum, i) => sum + i.stockWt).toStringAsFixed(3));
+          items.fold<double>(0.0, (sum, i) => sum + i.stockWt).toStringAsFixed(Dec.weight));
       final totalRateDollar = double.parse(
-          items.fold<double>(0.0, (sum, i) => sum + i.stockRateDollar).toStringAsFixed(2));
+          items.fold<double>(0.0, (sum, i) => sum + i.stockRateDollar).toStringAsFixed(Dec.rateDollar));
       final totalRateRs = double.parse(
-          items.fold<double>(0.0, (sum, i) => sum + i.stockRateRs).toStringAsFixed(2));
+          items.fold<double>(0.0, (sum, i) => sum + i.stockRateRs).toStringAsFixed(Dec.rateRs));
       final totalAmtDollar = double.parse(
-          items.fold<double>(0.0, (sum, i) => sum + i.stockAmtDollar).toStringAsFixed(2));
+          items.fold<double>(0.0, (sum, i) => sum + i.stockAmtDollar).toStringAsFixed(Dec.amountDollar));
       final totalAmtRs = double.parse(
-          items.fold<double>(0.0, (sum, i) => sum + i.stockAmtRs).toStringAsFixed(2));
+          items.fold<double>(0.0, (sum, i) => sum + i.stockAmtRs).toStringAsFixed(Dec.amountRs));
 
       final totalIssuePc = items.fold<int>(0, (sum, i) => sum + i.issuePc);
       final totalIssueWt = double.parse(
-          items.fold<double>(0.0, (sum, i) => sum + i.issueWt).toStringAsFixed(3));
+          items.fold<double>(0.0, (sum, i) => sum + i.issueWt).toStringAsFixed(Dec.weight));
       final totalIssueRate = double.parse(
-          items.fold<double>(0.0, (sum, i) => sum + i.issueRate).toStringAsFixed(2));
+          items.fold<double>(0.0, (sum, i) => sum + i.issueRate).toStringAsFixed(Dec.rateRs));
       final totalIssueAmt = double.parse(
-          items.fold<double>(0.0, (sum, i) => sum + i.issueAmt).toStringAsFixed(2));
+          items.fold<double>(0.0, (sum, i) => sum + i.issueAmt).toStringAsFixed(Dec.amountRs));
 
       final totalDiffWt = double.parse(
-          items.fold<double>(0.0, (sum, i) => sum + i.diffWt).toStringAsFixed(3));
+          items.fold<double>(0.0, (sum, i) => sum + i.diffWt).toStringAsFixed(Dec.weight));
       final totalDiffRate = double.parse(
-          items.fold<double>(0.0, (sum, i) => sum + i.diffRate).toStringAsFixed(2));
+          items.fold<double>(0.0, (sum, i) => sum + i.diffRate).toStringAsFixed(Dec.rateRs));
       final totalDiffAmt = double.parse(
-          items.fold<double>(0.0, (sum, i) => sum + i.diffAmt).toStringAsFixed(2));
+          items.fold<double>(0.0, (sum, i) => sum + i.diffAmt).toStringAsFixed(Dec.amountRs));
 
       final formattedDate = (transferDate != null && transferDate.isNotEmpty)
           ? transferDate
@@ -4382,30 +4471,30 @@ class DefaultController extends GetxController {
 
       final totalStockPc = items.fold<int>(0, (sum, i) => sum + i.stockPc);
       final totalStockWt = double.parse(
-          items.fold<double>(0.0, (sum, i) => sum + i.stockWt).toStringAsFixed(3));
+          items.fold<double>(0.0, (sum, i) => sum + i.stockWt).toStringAsFixed(Dec.weight));
       final totalRateDollar = double.parse(
-          items.fold<double>(0.0, (sum, i) => sum + i.stockRateDollar).toStringAsFixed(2));
+          items.fold<double>(0.0, (sum, i) => sum + i.stockRateDollar).toStringAsFixed(Dec.rateDollar));
       final totalRateRs = double.parse(
-          items.fold<double>(0.0, (sum, i) => sum + i.stockRateRs).toStringAsFixed(2));
+          items.fold<double>(0.0, (sum, i) => sum + i.stockRateRs).toStringAsFixed(Dec.rateRs));
       final totalAmtDollar = double.parse(
-          items.fold<double>(0.0, (sum, i) => sum + i.stockAmtDollar).toStringAsFixed(2));
+          items.fold<double>(0.0, (sum, i) => sum + i.stockAmtDollar).toStringAsFixed(Dec.amountDollar));
       final totalAmtRs = double.parse(
-          items.fold<double>(0.0, (sum, i) => sum + i.stockAmtRs).toStringAsFixed(2));
+          items.fold<double>(0.0, (sum, i) => sum + i.stockAmtRs).toStringAsFixed(Dec.amountRs));
 
       final totalIssuePc = items.fold<int>(0, (sum, i) => sum + i.issuePc);
       final totalIssueWt = double.parse(
-          items.fold<double>(0.0, (sum, i) => sum + i.issueWt).toStringAsFixed(3));
+          items.fold<double>(0.0, (sum, i) => sum + i.issueWt).toStringAsFixed(Dec.weight));
       final totalIssueRate = double.parse(
-          items.fold<double>(0.0, (sum, i) => sum + i.issueRate).toStringAsFixed(2));
+          items.fold<double>(0.0, (sum, i) => sum + i.issueRate).toStringAsFixed(Dec.rateRs));
       final totalIssueAmt = double.parse(
-          items.fold<double>(0.0, (sum, i) => sum + i.issueAmt).toStringAsFixed(2));
+          items.fold<double>(0.0, (sum, i) => sum + i.issueAmt).toStringAsFixed(Dec.amountRs));
 
       final totalDiffWt = double.parse(
-          items.fold<double>(0.0, (sum, i) => sum + i.diffWt).toStringAsFixed(3));
+          items.fold<double>(0.0, (sum, i) => sum + i.diffWt).toStringAsFixed(Dec.weight));
       final totalDiffRate = double.parse(
-          items.fold<double>(0.0, (sum, i) => sum + i.diffRate).toStringAsFixed(2));
+          items.fold<double>(0.0, (sum, i) => sum + i.diffRate).toStringAsFixed(Dec.rateRs));
       final totalDiffAmt = double.parse(
-          items.fold<double>(0.0, (sum, i) => sum + i.diffAmt).toStringAsFixed(2));
+          items.fold<double>(0.0, (sum, i) => sum + i.diffAmt).toStringAsFixed(Dec.amountRs));
 
       final formattedDate = (transferDate != null && transferDate.isNotEmpty)
           ? transferDate
@@ -4475,7 +4564,7 @@ class DefaultController extends GetxController {
                 isLoading.value = false;
                 await successDialog(
                   messageText:
-                      'Internal Stock Transfer payload generated and printed to console.\n(Server endpoint not yet deployed - 404)\nItems: ${items.length} | Iss Pc: $totalIssuePc | Iss Wt: ${totalIssueWt.toStringAsFixed(3)} | Iss Amt: ₹${NumberFormat('#,##0.00').format(totalIssueAmt)}',
+                      'Internal Stock Transfer payload generated and printed to console.\n(Server endpoint not yet deployed - 404)\nItems: ${items.length} | Iss Pc: $totalIssuePc | Iss Wt: ${totalIssueWt.toStringAsFixed(Dec.weight)} | Iss Amt: ₹${NumberFormat('#,##0.00').format(totalIssueAmt)}',
                 );
                 return true;
               }
@@ -4725,30 +4814,30 @@ class DefaultController extends GetxController {
 
       final totalStockPc = items.fold<int>(0, (sum, i) => sum + i.stockPc);
       final totalStockWt = double.parse(
-          items.fold<double>(0.0, (sum, i) => sum + i.stockWt).toStringAsFixed(3));
+          items.fold<double>(0.0, (sum, i) => sum + i.stockWt).toStringAsFixed(Dec.weight));
       final totalRateDollar = double.parse(
-          items.fold<double>(0.0, (sum, i) => sum + i.stockRateDollar).toStringAsFixed(2));
+          items.fold<double>(0.0, (sum, i) => sum + i.stockRateDollar).toStringAsFixed(Dec.rateDollar));
       final totalRateRs = double.parse(
-          items.fold<double>(0.0, (sum, i) => sum + i.stockRateRs).toStringAsFixed(2));
+          items.fold<double>(0.0, (sum, i) => sum + i.stockRateRs).toStringAsFixed(Dec.rateRs));
       final totalAmtDollar = double.parse(
-          items.fold<double>(0.0, (sum, i) => sum + i.stockAmtDollar).toStringAsFixed(2));
+          items.fold<double>(0.0, (sum, i) => sum + i.stockAmtDollar).toStringAsFixed(Dec.amountDollar));
       final totalAmtRs = double.parse(
-          items.fold<double>(0.0, (sum, i) => sum + i.stockAmtRs).toStringAsFixed(2));
+          items.fold<double>(0.0, (sum, i) => sum + i.stockAmtRs).toStringAsFixed(Dec.amountRs));
 
       final totalIssuePc = items.fold<int>(0, (sum, i) => sum + i.issuePc);
       final totalIssueWt = double.parse(
-          items.fold<double>(0.0, (sum, i) => sum + i.issueWt).toStringAsFixed(3));
+          items.fold<double>(0.0, (sum, i) => sum + i.issueWt).toStringAsFixed(Dec.weight));
       final totalIssueRate = double.parse(
-          items.fold<double>(0.0, (sum, i) => sum + i.issueRate).toStringAsFixed(2));
+          items.fold<double>(0.0, (sum, i) => sum + i.issueRate).toStringAsFixed(Dec.rateRs));
       final totalIssueAmt = double.parse(
-          items.fold<double>(0.0, (sum, i) => sum + i.issueAmt).toStringAsFixed(2));
+          items.fold<double>(0.0, (sum, i) => sum + i.issueAmt).toStringAsFixed(Dec.amountRs));
 
       final totalDiffWt = double.parse(
-          items.fold<double>(0.0, (sum, i) => sum + i.diffWt).toStringAsFixed(3));
+          items.fold<double>(0.0, (sum, i) => sum + i.diffWt).toStringAsFixed(Dec.weight));
       final totalDiffRate = double.parse(
-          items.fold<double>(0.0, (sum, i) => sum + i.diffRate).toStringAsFixed(2));
+          items.fold<double>(0.0, (sum, i) => sum + i.diffRate).toStringAsFixed(Dec.rateRs));
       final totalDiffAmt = double.parse(
-          items.fold<double>(0.0, (sum, i) => sum + i.diffAmt).toStringAsFixed(2));
+          items.fold<double>(0.0, (sum, i) => sum + i.diffAmt).toStringAsFixed(Dec.amountRs));
 
       final formattedDate = (transferDate != null && transferDate.isNotEmpty)
           ? transferDate
@@ -8499,6 +8588,13 @@ class DefaultController extends GetxController {
     if (authToken.value.isNotEmpty && refreshToken.value.isNotEmpty) {
       ApiClient().startAutoRefreshTimer();
     }
+    // Decimal settings follow the selected company (login, switch company, refresh)
+    ever<int>(companyCode, (_) async {
+      await _restoreCompanyDecimals();
+      await loadCompanyDecimals();
+    });
+    await _restoreCompanyDecimals();
+    await loadCompanyDecimals();
     // Do not bulk-fetch all 35+ APIs on init/login.
     // Each screen loads its required data lazily on mount.
     if (authToken.value.isNotEmpty && companyCode.value > 0) {

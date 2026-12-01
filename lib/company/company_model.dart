@@ -23,6 +23,13 @@ class CompanyMstModel {
   String? memoInvoiceSuffix; // Memo Issue No suffix e.g. '/AK2000'
   String? invoicePrefix; // Polish Sale Invoice No prefix
   String? invoiceSuffix; // Polish Sale Invoice No suffix
+  // Decimal places used by all forms (0 - 7, default 7)
+  int? rateRsDecimals; // Rate ₹
+  int? rateDollarDecimals; // Rate $
+  int? amountRsDecimals; // Amount ₹
+  int? amountDollarDecimals; // Amount $
+  int? exchangeRateDecimals; // Exchange Rate
+  int? weightDecimals; // Wt / Weight / Carats
   String? fromDate; // FromYear / FromDate
   String? toDate; // ToYear / ToDate
   dynamic sortID;
@@ -57,6 +64,12 @@ class CompanyMstModel {
     this.memoInvoiceSuffix,
     this.invoicePrefix,
     this.invoiceSuffix,
+    this.rateRsDecimals,
+    this.rateDollarDecimals,
+    this.amountRsDecimals,
+    this.amountDollarDecimals,
+    this.exchangeRateDecimals,
+    this.weightDecimals,
     this.fromDate,
     this.toDate,
     this.sortID,
@@ -153,6 +166,12 @@ class CompanyMstModel {
           json['invoicePrefix']?.toString(),
       invoiceSuffix: json['InvoiceSuffix']?.toString() ??
           json['invoiceSuffix']?.toString(),
+      rateRsDecimals: parseInt(json['RateRsDecimals']) ?? 7,
+      rateDollarDecimals: parseInt(json['RateDollarDecimals']) ?? 7,
+      amountRsDecimals: parseInt(json['AmountRsDecimals']) ?? 7,
+      amountDollarDecimals: parseInt(json['AmountDollarDecimals']) ?? 7,
+      exchangeRateDecimals: parseInt(json['ExchangeRateDecimals']) ?? 7,
+      weightDecimals: parseInt(json['WeightDecimals']) ?? 7,
       fromDate: json['FromDate']?.toString() ??
           json['FromYear']?.toString() ??
           json['fromDate']?.toString() ??
@@ -196,6 +215,12 @@ class CompanyMstModel {
       'MemoInvoiceSuffix': memoInvoiceSuffix,
       'InvoicePrefix': invoicePrefix,
       'InvoiceSuffix': invoiceSuffix,
+      'RateRsDecimals': rateRsDecimals,
+      'RateDollarDecimals': rateDollarDecimals,
+      'AmountRsDecimals': amountRsDecimals,
+      'AmountDollarDecimals': amountDollarDecimals,
+      'ExchangeRateDecimals': exchangeRateDecimals,
+      'WeightDecimals': weightDecimals,
       'FromDate': fromDate,
       'ToDate': toDate,
       'SortID': sortID,

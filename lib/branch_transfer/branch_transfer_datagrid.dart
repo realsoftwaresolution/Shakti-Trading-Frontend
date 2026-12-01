@@ -8,6 +8,7 @@ import 'package:real_web_rough_entry_system/branch_transfer/branch_transfer_mst_
 import 'package:real_web_rough_entry_system/common/widgets.dart';
 import 'package:real_web_rough_entry_system/controllers/default_controller.dart';
 import 'package:syncfusion_flutter_datagrid/datagrid.dart';
+import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 
 class BranchTransferDataGridSource extends DataGridSource {
   final DefaultController defaultController = Get.find<DefaultController>();
@@ -295,9 +296,9 @@ class BranchTransferDataGridSource extends DataGridSource {
                   final minAllowed = getMinAllowedIssueWt?.call(item) ?? 0.0;
                   if (item.isSelected && minAllowed > 0.0 && parsed < minAllowed) {
                     item.issueWt = minAllowed;
-                    item.issueWtController.text = minAllowed.toStringAsFixed(3);
+                    item.issueWtController.text = minAllowed.toStringAsFixed(Dec.weight);
                     onValidationWarning?.call(
-                      'Issue Wt cannot be less than ${minAllowed.toStringAsFixed(3)} (Min allowed: ${minAllowed.toStringAsFixed(3)})',
+                      'Issue Wt cannot be less than ${minAllowed.toStringAsFixed(Dec.weight)} (Min allowed: ${minAllowed.toStringAsFixed(Dec.weight)})',
                     );
                     updateRowCalculations(item);
                     onRowChanged?.call(item);
@@ -331,9 +332,9 @@ class BranchTransferDataGridSource extends DataGridSource {
                   final minAllowed = getMinAllowedIssueWt?.call(item) ?? 0.0;
                   if (item.isSelected && minAllowed > 0.0 && parsed < minAllowed) {
                     item.issueWt = minAllowed;
-                    item.issueWtController.text = minAllowed.toStringAsFixed(3);
+                    item.issueWtController.text = minAllowed.toStringAsFixed(Dec.weight);
                     onValidationWarning?.call(
-                      'Issue Wt cannot be less than ${minAllowed.toStringAsFixed(3)} (Min allowed: ${minAllowed.toStringAsFixed(3)})',
+                      'Issue Wt cannot be less than ${minAllowed.toStringAsFixed(Dec.weight)} (Min allowed: ${minAllowed.toStringAsFixed(Dec.weight)})',
                     );
                     updateRowCalculations(item);
                     onRowChanged?.call(item);
@@ -345,12 +346,12 @@ class BranchTransferDataGridSource extends DataGridSource {
 
                   if (parsed > maxAllowed) {
                     item.issueWt = maxAllowed;
-                    item.issueWtController.text = maxAllowed.toStringAsFixed(3);
+                    item.issueWtController.text = maxAllowed.toStringAsFixed(Dec.weight);
                     item.issueWtController.selection = TextSelection.fromPosition(
                       TextPosition(offset: item.issueWtController.text.length),
                     );
                     onValidationWarning?.call(
-                      'Issue Wt cannot exceed ${maxAllowed.toStringAsFixed(3)} (Stock: ${item.stockWt.toStringAsFixed(3)})',
+                      'Issue Wt cannot exceed ${maxAllowed.toStringAsFixed(Dec.weight)} (Stock: ${item.stockWt.toStringAsFixed(Dec.weight)})',
                     );
                   } else {
                     item.issueWt = parsed;
@@ -526,7 +527,7 @@ class BranchTransferSearchDataGridSource extends DataGridSource {
 
         String displayVal = cell.value?.toString() ?? '-';
         if (cell.columnName == 'StockWt' || cell.columnName == 'IssueWt') {
-          displayVal = (cell.value as double? ?? 0.0).toStringAsFixed(3);
+          displayVal = (cell.value as double? ?? 0.0).toStringAsFixed(Dec.weight);
         } else if (cell.columnName == 'IssueAmt') {
           displayVal =
               NumberFormat('#,##0.00').format(cell.value as double? ?? 0.0);

@@ -16,6 +16,7 @@ import 'package:real_web_rough_entry_system/import_entry/import_datagrid.dart';
 import 'package:real_web_rough_entry_system/import_entry/import_model.dart';
 import 'package:real_web_rough_entry_system/user/user_model.dart';
 import 'package:syncfusion_flutter_datagrid/datagrid.dart';
+import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 
 /// Import entry (Transaction menu).
 ///
@@ -108,10 +109,6 @@ class ImportFormScreenState extends State<ImportFormScreen> {
   final TextEditingController fromDateController = TextEditingController();
   final TextEditingController toDateController = TextEditingController();
   final RxBool _isFiltered = false.obs;
-
-  static final RegExp _dec3 = RegExp(r'^\d*\.?\d{0,3}');
-  static final RegExp _dec2 = RegExp(r'^\d*\.?\d{0,2}');
-  static final RegExp _signedDec2 = RegExp(r'^-?\d*\.?\d{0,2}');
 
   double _num(dynamic v) => double.tryParse(v?.toString() ?? '') ?? 0.0;
 
@@ -302,10 +299,10 @@ class ImportFormScreenState extends State<ImportFormScreen> {
     final double wt = _num(wtController.text);
     final double lessRate = _num(lessRateController.text);
     final double lessAmount = wt * lessRate;
-    lessAmountController.text = lessAmount.toStringAsFixed(2);
-    rateController.text = lessRate.toStringAsFixed(2);
-    amountController.text = lessAmount.toStringAsFixed(2);
-    if (!keepFinal) finalAmountController.text = lessAmount.toStringAsFixed(2);
+    lessAmountController.text = lessAmount.toStringAsFixed(Dec.amountRs);
+    rateController.text = lessRate.toStringAsFixed(Dec.rateRs);
+    amountController.text = lessAmount.toStringAsFixed(Dec.amountRs);
+    if (!keepFinal) finalAmountController.text = lessAmount.toStringAsFixed(Dec.amountRs);
     _recalcRoundOf();
   }
 
@@ -313,7 +310,7 @@ class ImportFormScreenState extends State<ImportFormScreen> {
     final double amount = _num(amountController.text);
     final double finalAmount =
         finalAmountController.text.trim().isEmpty ? amount : _num(finalAmountController.text);
-    roundOfController.text = (amount - finalAmount).toStringAsFixed(2);
+    roundOfController.text = (amount - finalAmount).toStringAsFixed(Dec.amountRs);
   }
 
   void _clearEntryInputs() {
@@ -368,13 +365,13 @@ class ImportFormScreenState extends State<ImportFormScreen> {
       'charniCode': int.tryParse(_selectedCharni.value),
       'colorCode': int.tryParse(_selectedColor.value),
       'pcs': int.tryParse(pcsController.text.trim()) ?? 0,
-      'wt': wt.toStringAsFixed(3),
-      'lessRate': lessRate.toStringAsFixed(2),
-      'lessAmount': lessAmount.toStringAsFixed(2),
-      'rate': lessRate.toStringAsFixed(2),
-      'amount': amount.toStringAsFixed(2),
-      'finalAmount': finalAmount.toStringAsFixed(2),
-      'roundOf': (amount - finalAmount).toStringAsFixed(2),
+      'wt': wt.toStringAsFixed(Dec.weight),
+      'lessRate': lessRate.toStringAsFixed(Dec.rateRs),
+      'lessAmount': lessAmount.toStringAsFixed(Dec.amountRs),
+      'rate': lessRate.toStringAsFixed(Dec.rateRs),
+      'amount': amount.toStringAsFixed(Dec.amountRs),
+      'finalAmount': finalAmount.toStringAsFixed(Dec.amountRs),
+      'roundOf': (amount - finalAmount).toStringAsFixed(Dec.amountRs),
     };
 
     setState(() {
@@ -625,13 +622,13 @@ class ImportFormScreenState extends State<ImportFormScreen> {
               'charniCode': d.charniCode,
               'colorCode': d.colorCode,
               'pcs': d.pcs,
-              'wt': d.wt.toStringAsFixed(3),
-              'lessRate': d.lessRate.toStringAsFixed(2),
-              'lessAmount': d.lessAmount.toStringAsFixed(2),
-              'rate': d.rate.toStringAsFixed(2),
-              'amount': d.amount.toStringAsFixed(2),
-              'finalAmount': d.finalAmount.toStringAsFixed(2),
-              'roundOf': d.roundOf.toStringAsFixed(2),
+              'wt': d.wt.toStringAsFixed(Dec.weight),
+              'lessRate': d.lessRate.toStringAsFixed(Dec.rateRs),
+              'lessAmount': d.lessAmount.toStringAsFixed(Dec.amountRs),
+              'rate': d.rate.toStringAsFixed(Dec.rateRs),
+              'amount': d.amount.toStringAsFixed(Dec.amountRs),
+              'finalAmount': d.finalAmount.toStringAsFixed(Dec.amountRs),
+              'roundOf': d.roundOf.toStringAsFixed(Dec.amountRs),
             },
         ];
       });
@@ -913,7 +910,7 @@ class ImportFormScreenState extends State<ImportFormScreen> {
       nextFocusNode: _lessRateFocus,
       enabled: _isEnabled,
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
-      inputFormatters: [FilteringTextInputFormatter.allow(_dec3)],
+      inputFormatters: [Dec.inputFormatter(Dec.weight)],
       hintText: '0.000',
       onChanged: (_) => setState(() => _recalcItem()),
       onFieldSubmitted: (_) => _lessRateFocus.requestFocus(),
@@ -925,7 +922,7 @@ class ImportFormScreenState extends State<ImportFormScreen> {
       nextFocusNode: _finalAmountFocus,
       enabled: _isEnabled,
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
-      inputFormatters: [FilteringTextInputFormatter.allow(_dec2)],
+      inputFormatters: [Dec.inputFormatter(Dec.rateRs)],
       hintText: '0.00',
       onChanged: (_) => setState(() => _recalcItem()),
       onFieldSubmitted: (_) => _finalAmountFocus.requestFocus(),
@@ -938,7 +935,7 @@ class ImportFormScreenState extends State<ImportFormScreen> {
       focusNode: _finalAmountFocus,
       enabled: _isEnabled,
       keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
-      inputFormatters: [FilteringTextInputFormatter.allow(_signedDec2)],
+      inputFormatters: [Dec.inputFormatter(Dec.amountRs, allowNegative: true)],
       hintText: '0.00',
       onChanged: (_) => setState(_recalcRoundOf),
       onFieldSubmitted: (_) => _addEntry(),
@@ -1152,7 +1149,7 @@ class ImportFormScreenState extends State<ImportFormScreen> {
                         _cell(_name(getCharniName, entries[i]['charniCode'])),
                         _cell(_name(getColorName, entries[i]['colorCode'])),
                         _cell(entries[i]['pcs']?.toString() ?? '0', align: r),
-                        _cell(entries[i]['wt']?.toString() ?? '0.000', align: r),
+                        _cell(entries[i]['wt']?.toString() ?? Dec.zero(Dec.weight), align: r),
                         _cell(entries[i]['lessRate']?.toString() ?? '0.00', align: r),
                         _cell(entries[i]['lessAmount']?.toString() ?? '0.00', align: r),
                         _cell(entries[i]['rate']?.toString() ?? '0.00', align: r),
@@ -1192,13 +1189,13 @@ class ImportFormScreenState extends State<ImportFormScreen> {
                       _cell('Total', header: true, align: c),
                       for (int k = 0; k < 6; k++) _cell('', header: true),
                       _cell('$totalPcs', header: true, align: r),
-                      _cell(totalWt.toStringAsFixed(3), header: true, align: r),
-                      _cell(avgLessRate.toStringAsFixed(2), header: true, align: r),
-                      _cell(totalLessAmount.toStringAsFixed(2), header: true, align: r),
-                      _cell(avgRate.toStringAsFixed(2), header: true, align: r),
-                      _cell(totalAmount.toStringAsFixed(2), header: true, align: r),
-                      _cell(totalFinalAmount.toStringAsFixed(2), header: true, align: r),
-                      _cell(totalRoundOf.toStringAsFixed(2), header: true, align: r),
+                      _cell(totalWt.toStringAsFixed(Dec.weight), header: true, align: r),
+                      _cell(avgLessRate.toStringAsFixed(Dec.rateRs), header: true, align: r),
+                      _cell(totalLessAmount.toStringAsFixed(Dec.amountRs), header: true, align: r),
+                      _cell(avgRate.toStringAsFixed(Dec.rateRs), header: true, align: r),
+                      _cell(totalAmount.toStringAsFixed(Dec.amountRs), header: true, align: r),
+                      _cell(totalFinalAmount.toStringAsFixed(Dec.amountRs), header: true, align: r),
+                      _cell(totalRoundOf.toStringAsFixed(Dec.amountRs), header: true, align: r),
                       _cell('', header: true),
                     ],
                   ),

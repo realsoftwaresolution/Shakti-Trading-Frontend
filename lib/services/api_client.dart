@@ -5,6 +5,7 @@ import 'package:get/get.dart' hide Response, FormData, MultipartFile;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:real_web_rough_entry_system/common/widgets.dart';
 import 'package:real_web_rough_entry_system/controllers/default_controller.dart';
+import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 
 /// Centralized ApiClient implementing Dio QueuedInterceptorsWrapper for 401
 /// auto-retries, along with a proactive 28-minute background refresh timer.
@@ -17,8 +18,12 @@ class ApiClient {
   late Dio dio;
   Timer? _refreshTimer;
 
-  // String baseUrl = 'http://localhost:8080/';
-  String baseUrl = 'http:///50.62.183.116:302/';
+  /// API server. Local by default (the API runs with `npm start` on port 8080).
+  /// To use another server without editing code, build / run with e.g.
+  ///   flutter run -d chrome --dart-define=API_BASE_URL=http://50.62.183.116:302/
+  static const String defaultBaseUrl =
+      String.fromEnvironment('API_BASE_URL', defaultValue: 'http://localhost:8080/');
+  String baseUrl = defaultBaseUrl;
 
   ApiClient._internal() {
     dio = Dio(
@@ -37,6 +42,13 @@ class ApiClient {
           final String path = options.path.toLowerCase();
           final bool isAuthPath = path.contains('user/login') ||
               path.contains('user/refresh-token');
+
+          // Rates / amounts / exchange rates / weights are saved with the
+          // company's decimal places (Company Master -> Decimal Settings).
+          final String method = options.method.toUpperCase();
+          if ((method == 'POST' || method == 'PUT') && !path.contains('/company')) {
+            options.data = _roundMoneyFields(options.data);
+          }
 
           if (!isAuthPath) {
             String token = '';
@@ -89,6 +101,56 @@ class ApiClient {
         },
       ),
     );
+  }
+
+  // --------------------------------------------------------------------------
+  // DECIMAL PLACES OF SAVED VALUES
+  // --------------------------------------------------------------------------
+  /// Rounds every rate / amount / exchange-rate / weight number in a request
+  /// body to the decimal places of the selected company, so the database always
+  /// holds the same value the form shows. Pieces, percents, days, codes and ids
+  /// are never changed. Whole numbers are left as they are.
+  static dynamic _roundMoneyFields(dynamic data) {
+    if (data is Map) {
+      return data.map((key, value) {
+        final int? places = value is double ? _decimalsForKey(key.toString()) : null;
+        return MapEntry(
+          key,
+          places != null ? Dec.round(value as double, places) : _roundMoneyFields(value),
+        );
+      });
+    }
+    if (data is List) return data.map(_roundMoneyFields).toList();
+    return data;
+  }
+
+  static final RegExp _notMoney = RegExp(
+      r'(Wt|Weight|Carat|Ct$|Pcs?$|Pc[A-Z]|Per$|Percent|Days?$|Code$|ID$|Id$|SrNo|No$|Decimals$)',
+      caseSensitive: true);
+  static final RegExp _exchangeKey =
+      RegExp(r'(DollarRate|ExRate|Exchange|UsdRate)', caseSensitive: false);
+  static final RegExp _dollarKey = RegExp(r'(Dollar|Usd|USD|TD[A-Z]|[a-z]D$)');
+
+  // Wt / Weight / Carats / Ct (carat weight) - but not CaratRate, WtPer, ...
+  static final RegExp _weightKey = RegExp(r'(Wt|Weight|Carat|(^|[a-z])Ct$)');
+  static final RegExp _notWeight = RegExp(r'(Rate|Amt|Amount|Per$|Percent|Decimals$)');
+
+  /// Decimal places for a field name, or null when it is not a rate / amount /
+  /// exchange rate / weight.
+  static int? _decimalsForKey(String key) {
+    if (_weightKey.hasMatch(key) && !_notWeight.hasMatch(key)) return Dec.weight;
+    if (_notMoney.hasMatch(key)) return null;
+    if (_exchangeKey.hasMatch(key)) return Dec.exchangeRate;
+    final bool dollar = _dollarKey.hasMatch(key);
+    if (RegExp(r'Rate', caseSensitive: false).hasMatch(key)) {
+      return dollar ? Dec.rateDollar : Dec.rateRs;
+    }
+    if (RegExp(r'(Amt|Amount|Amont|Rs$|Dollar|Credit|Debit|Bal|Round|Net|Final|Bro.*(Rs|Dollar|USD))',
+            caseSensitive: false)
+        .hasMatch(key)) {
+      return dollar ? Dec.amountDollar : Dec.amountRs;
+    }
+    return null;
   }
 
   /// Resolve path properly regardless of baseUrl format
