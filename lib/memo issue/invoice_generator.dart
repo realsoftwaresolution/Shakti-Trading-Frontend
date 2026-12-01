@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:real_web_rough_entry_system/common/widgets.dart';
+import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 
 class MemoIssueInvoiceGenerator {
   Future<Uint8List> generateInvoice({
@@ -438,7 +439,7 @@ class MemoIssueInvoiceGenerator {
                                         fontWeight: pw.FontWeight.bold))),
                             pw.Padding(
                                 padding: const pw.EdgeInsets.all(2),
-                                child: pw.Text(totalWt.toStringAsFixed(2),
+                                child: pw.Text(totalWt.toStringAsFixed(Dec.weight),
                                     textAlign: pw.TextAlign.right,
                                     style: pw.TextStyle(
                                         fontSize: 9,
@@ -446,7 +447,7 @@ class MemoIssueInvoiceGenerator {
                             pw.Text(""),
                             pw.Padding(
                                 padding: const pw.EdgeInsets.all(2),
-                                child: pw.Text(totalAmt.toStringAsFixed(2),
+                                child: pw.Text(totalAmt.toStringAsFixed(Dec.amountRs),
                                     textAlign: pw.TextAlign.right,
                                     style: pw.TextStyle(
                                         fontSize: 9,
@@ -892,7 +893,7 @@ class MemoIssueInvoiceGenerator {
                                         fontWeight: pw.FontWeight.bold))),
                             pw.Padding(
                                 padding: const pw.EdgeInsets.all(2),
-                                child: pw.Text(totalWt.toStringAsFixed(2),
+                                child: pw.Text(totalWt.toStringAsFixed(Dec.weight),
                                     textAlign: pw.TextAlign.right,
                                     style: pw.TextStyle(
                                         fontSize: 9,
@@ -900,7 +901,7 @@ class MemoIssueInvoiceGenerator {
                             pw.Text(""),
                             pw.Padding(
                                 padding: const pw.EdgeInsets.all(2),
-                                child: pw.Text(totalAmt.toStringAsFixed(2),
+                                child: pw.Text(totalAmt.toStringAsFixed(Dec.amountRs),
                                     textAlign: pw.TextAlign.right,
                                     style: pw.TextStyle(
                                         fontSize: 9,
