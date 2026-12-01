@@ -44,7 +44,7 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
   final TextEditingController dueDateController = TextEditingController();
   final RxString _selectedCurrency = 'RS'.obs;
   final TextEditingController dollarRateController =
-      TextEditingController(text: '71.000');
+      TextEditingController(text: 71.0.toStringAsFixed(Dec.exchangeRate));
   final RxString _selectedType = 'LOOSE'.obs;
 
   // ==================== SUB-DETAILS (POLISH ITEM) CONTROLLERS ====================
@@ -1128,7 +1128,7 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
       dueDaysController.text = '0';
       dueDateController.clear();
       _selectedCurrency.value = 'RS';
-      dollarRateController.text = '71.000';
+      dollarRateController.text = 71.0.toStringAsFixed(Dec.exchangeRate);
       _selectedType.value = 'LOOSE';
 
       _chkBro.value = false;
@@ -1294,7 +1294,7 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
         _selectedCurrency.value = (rdt == '\$' || rdt == 'USD') ? 'USD' : 'RS';
         dollarRateController.text = (item.exchange != null && item.exchange > 0)
             ? item.exchange.toString()
-            : '71.000';
+            : 71.0.toStringAsFixed(Dec.exchangeRate);
         final t = item.type?.trim().toUpperCase();
         _selectedType.value = (t == 'SINGLE') ? 'SINGLE' : 'LOOSE';
 

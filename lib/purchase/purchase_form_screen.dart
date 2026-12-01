@@ -47,7 +47,7 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
   final TextEditingController dueDaysController = TextEditingController(text: '0');
   final TextEditingController dueDateController = TextEditingController();
   final RxString _selectedCurrency = 'RS'.obs;
-  final TextEditingController dollarRateController = TextEditingController(text: '71.000');
+  final TextEditingController dollarRateController = TextEditingController(text: 71.0.toStringAsFixed(Dec.exchangeRate));
 
   // ==================== SUB-DETAILS (ROUGH ITEM) CONTROLLERS ====================
   final RxString _selectedType = ''.obs;
@@ -1108,7 +1108,7 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
     siteController.clear();
     dueDaysController.text = '0';
     dueDateController.clear();
-    dollarRateController.text = '71.000';
+    dollarRateController.text = 71.0.toStringAsFixed(Dec.exchangeRate);
 
     itemSiteController.clear();
     pcsController.clear();
@@ -1871,7 +1871,7 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
     _selectedTypeParty.value = partyEntry.partyCode?.toString() ?? '';
     _selectedTypeBroker.value = partyEntry.brokerCode?.toString() ?? '22';
     _selectedCurrency.value = partyEntry.rDType ?? 'RS';
-    dollarRateController.text = partyEntry.exchange?.toString() ?? '71.000';
+    dollarRateController.text = partyEntry.exchange?.toString() ?? 71.0.toStringAsFixed(Dec.exchangeRate);
     _clearEntryInputs();
 
     setState(() {
