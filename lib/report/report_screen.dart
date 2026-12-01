@@ -10,9 +10,10 @@ import 'package:real_web_rough_entry_system/common/components/app_text_field.dar
 import 'package:real_web_rough_entry_system/common/widgets.dart';
 import 'package:real_web_rough_entry_system/header.dart';
 import 'package:real_web_rough_entry_system/report/memo_pending_report_datagrid.dart';
-import 'package:real_web_rough_entry_system/report/outstanding_purchase_details_datagrid.dart';
-import 'package:real_web_rough_entry_system/report/outstanding_sale_details_datagrid.dart';
+import 'package:real_web_rough_entry_system/report/party_outstanding_report.dart';
+import 'package:real_web_rough_entry_system/report/report_master.dart';
 import 'package:real_web_rough_entry_system/report/stock_report_datagrid.dart';
+import 'package:real_web_rough_entry_system/report/trade_details_report.dart';
 import 'package:syncfusion_flutter_datagrid/datagrid.dart';
 
 class ReportScreen extends StatefulWidget {
@@ -30,7 +31,15 @@ class _ReportScreenState extends State<ReportScreen> {
   final TextEditingController fromDateController = TextEditingController();
   final TextEditingController toDateController = TextEditingController();
 
+  /// Screen key of the selected report (from ReportMst.WebKey, e.g.
+  /// 'PARTY PAYABLE'); empty when nothing is selected or the report is not
+  /// built in the web app.
   final RxString _selectedTypeReport = ''.obs;
+
+  // Type + Report dropdowns (ReportTypeMst / ReportMst from the database)
+  final ReportMasterApi _reportMaster = ReportMasterApi.to;
+  final RxnInt _selectedReportTypeCode = RxnInt();
+  final Rxn<ReportItem> _selectedReport = Rxn<ReportItem>();
   final RxList<String> _selectedTypeParties = <String>[].obs;
   final RxList<String> _selectedTypeBrokers = <String>[].obs;
   final RxList<String> _selectedTypeRoughs = <String>[].obs;
@@ -38,19 +47,66 @@ class _ReportScreenState extends State<ReportScreen> {
   final DataGridController _dataGridController = DataGridController();
 
   late MemoPendingReportDataGridSource memoPendingDataGridSource;
-  late OutstandingPurchaseReportDataGridSource outstandingPurchaseDataGridSource;
-  late OutstandingSaleReportDataGridSource outstandingSaleDataGridSource;
   late StockReportDataGrid stockDataGridSource;
+
+  // Reports worked out on the server, by screen key (ReportMst.WebKey):
+  //  outstanding (Party Payable / Receivable, Purchase / Sale OutStanding [As On Date])
+  final Map<String, PartyOutstandingDataGridSource> _partySources = {
+    'PARTY PAYABLE': PartyOutstandingDataGridSource(PartyOutstandingKind.payable, title: 'Party Payable'),
+    'PARTY RECEIVABLE': PartyOutstandingDataGridSource(PartyOutstandingKind.receivable, title: 'Party Receivable'),
+    // Purchase: Rough and Polish separately
+    'ROUGH PURCHASE OUTSTANDING': PartyOutstandingDataGridSource(PartyOutstandingKind.payable,
+        title: 'Rough Purchase Outstanding', allowAllInvoices: false, purchaseType: 'ROUGH'),
+    'POLISH PURCHASE OUTSTANDING': PartyOutstandingDataGridSource(PartyOutstandingKind.payable,
+        title: 'Polish Purchase Outstanding', allowAllInvoices: false, purchaseType: 'POLISH'),
+    'ROUGH PURCHASE OUTSTANDING AS ON': PartyOutstandingDataGridSource(PartyOutstandingKind.payable,
+        title: 'Rough Purchase Outstanding As On Date', asOn: true, allowAllInvoices: false, purchaseType: 'ROUGH'),
+    'POLISH PURCHASE OUTSTANDING AS ON': PartyOutstandingDataGridSource(PartyOutstandingKind.payable,
+        title: 'Polish Purchase Outstanding As On Date', asOn: true, allowAllInvoices: false, purchaseType: 'POLISH'),
+    // Sales
+    'SALE OUTSTANDING': PartyOutstandingDataGridSource(PartyOutstandingKind.receivable,
+        title: 'Sale Outstanding', allowAllInvoices: false),
+    'SALE OUTSTANDING AS ON': PartyOutstandingDataGridSource(PartyOutstandingKind.receivable,
+        title: 'Sale Outstanding As On Date', asOn: true, allowAllInvoices: false),
+  };
+  //  summary (one line per invoice) / details (one line per item)
+  final Map<String, TradeDetailsDataGridSource> _detailSources = {
+    'ROUGH PURCHASE SUMMARY': TradeDetailsDataGridSource(TradeDetailsKind.purchase, 'Rough Purchase Summary',
+        purchaseType: 'ROUGH', fixedInvoiceWise: true),
+    'POLISH PURCHASE SUMMARY': TradeDetailsDataGridSource(TradeDetailsKind.purchase, 'Polish Purchase Summary',
+        purchaseType: 'POLISH', fixedInvoiceWise: true),
+    'ROUGH PURCHASE DETAILS': TradeDetailsDataGridSource(TradeDetailsKind.purchase, 'Rough Purchase Details',
+        purchaseType: 'ROUGH', fixedInvoiceWise: false),
+    'POLISH PURCHASE DETAILS': TradeDetailsDataGridSource(TradeDetailsKind.purchase, 'Polish Purchase Details',
+        purchaseType: 'POLISH', fixedInvoiceWise: false),
+    // Sales Details: Item Wise / Invoice Wise switch
+    'SALES DETAILS': TradeDetailsDataGridSource(TradeDetailsKind.sale, 'Sales Details'),
+    // Import Details (Import type): Item Wise / Entry Wise switch
+    'IMPORT DETAILS': TradeDetailsDataGridSource(TradeDetailsKind.importEntry, 'Import Details'),
+  };
+
+  // view options of those reports
+  final RxBool _partyWise = false.obs;
+  final RxBool _pendingOnly = true.obs;
+  final RxBool _invoiceWise = false.obs;
+  final PartyOutstandingApi _partyApi = PartyOutstandingApi.to;
+  final TradeDetailsApi _detailsApi = TradeDetailsApi.to;
+
+  PartyOutstandingDataGridSource? get _partySource => _partySources[_selectedTypeReport.value];
+  TradeDetailsDataGridSource? get _detailSource => _detailSources[_selectedTypeReport.value];
+  bool get _isPartyReport => _partySource != null;
+  bool get _isDetailsReport => _detailSource != null;
+  bool get _isServerReport => _isPartyReport || _isDetailsReport;
+  bool get _isAsOnReport => _partySource?.asOn ?? false;
 
   @override
   void initState() {
     super.initState();
     memoPendingDataGridSource = MemoPendingReportDataGridSource();
-    outstandingPurchaseDataGridSource = OutstandingPurchaseReportDataGridSource();
-    outstandingSaleDataGridSource = OutstandingSaleReportDataGridSource();
     stockDataGridSource = StockReportDataGrid();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadReportMaster();
       if (defaultController.partyMstList.isEmpty) {
         defaultController.getPartyData();
       }
@@ -80,31 +136,128 @@ class _ReportScreenState extends State<ReportScreen> {
       memoPendingDataGridSource.setSelectedRoughs(roughsInt);
     }
 
-    outstandingPurchaseDataGridSource.setFromDate(fromDate);
-    outstandingPurchaseDataGridSource.setToDate(toDate);
-    outstandingPurchaseDataGridSource.setSelectedParties(partiesInt.isNotEmpty ? partiesInt : null);
-    outstandingPurchaseDataGridSource.setSelectedBrokers(brokersInt.isNotEmpty ? brokersInt : null);
-    if (roughsInt.isNotEmpty) {
-      outstandingPurchaseDataGridSource.setSelectedRoughs(roughsInt);
+    for (final src in _partySources.values) {
+      src.fromDate = fromDate;
+      src.toDate = toDate;
+      src.selectedParties = partiesInt.isNotEmpty ? partiesInt : null;
+      src.selectedBrokers = brokersInt.isNotEmpty ? brokersInt : null;
+      src.pendingOnly = _pendingOnly.value;
+      src.partyWise = _partyWise.value;
+      src.refresh();
     }
-
-    outstandingSaleDataGridSource.setFromDate(fromDate);
-    outstandingSaleDataGridSource.setToDate(toDate);
-    outstandingSaleDataGridSource.setSelectedParties(partiesInt.isNotEmpty ? partiesInt : null);
-    outstandingSaleDataGridSource.setSelectedBrokers(brokersInt.isNotEmpty ? brokersInt : null);
-    if (roughsInt.isNotEmpty) {
-      outstandingSaleDataGridSource.setSelectedRoughs(roughsInt);
+    for (final src in _detailSources.values) {
+      src.fromDate = fromDate;
+      src.toDate = toDate;
+      src.selectedParties = partiesInt.isNotEmpty ? partiesInt : null;
+      src.selectedBrokers = brokersInt.isNotEmpty ? brokersInt : null;
+      src.invoiceWise = _invoiceWise.value;
+      src.refresh();
     }
 
     stockDataGridSource = StockReportDataGrid();
     setState(() {});
   }
 
+  /// Outstanding / details reports come from the server: load fresh data,
+  /// then the filters are applied on screen. As On Date reports are loaded
+  /// for the To Date (today when empty).
+  Future<void> _loadServerReport() async {
+    final party = _partySource;
+    if (party != null) {
+      final asOnDate = party.asOn ? (toDate ?? DateTime.now()) : null;
+      final rows = await _partyApi.fetch(party.kind, asOnDate: asOnDate, purchaseType: party.purchaseType);
+      if (!mounted) return;
+      if (rows != null) party.setData(rows, asOnDate: asOnDate);
+      setState(() {});
+      return;
+    }
+    final details = _detailSource;
+    if (details != null) {
+      final data = await _detailsApi.fetch(details.kind, purchaseType: details.purchaseType);
+      if (!mounted) return;
+      if (data != null) details.setData(data);
+      setState(() {});
+    }
+  }
+
+  // ==================== TYPE / REPORT ====================
+
+  Future<void> _loadReportMaster() async {
+    await _reportMaster.load();
+    if (!mounted) return;
+    // keep the selection if it is still there, else pick the first type that has reports
+    final sel = _selectedReport.value;
+    if (sel != null && !_reportMaster.reports.any((r) => r.code == sel.code)) {
+      _onReportChanged(null);
+    }
+    if (_selectedReportTypeCode.value == null ||
+        !_reportMaster.types.any((t) => t.code == _selectedReportTypeCode.value)) {
+      final firstWithReports = _reportMaster.types
+          .firstWhereOrNull((t) => _reportMaster.reports.any((r) => r.typeCode == t.code));
+      _selectedReportTypeCode.value =
+          firstWithReports?.code ?? (_reportMaster.types.isEmpty ? null : _reportMaster.types.first.code);
+    }
+    setState(() {});
+  }
+
+  void _onTypeChanged(int? code) {
+    if (code == _selectedReportTypeCode.value) return;
+    _selectedReportTypeCode.value = code;
+    _onReportChanged(null); // reports of the new type are shown, pick again
+  }
+
+  void _onReportChanged(ReportItem? report) {
+    final wasAsOn = _isAsOnReport;
+    _selectedReport.value = report;
+    _selectedTypeReport.value = report?.screenKey ?? '';
+    // leaving an As On Date report: its date is not a To Date for other reports
+    if (wasAsOn && !_isAsOnReport) {
+      toDate = null;
+      toDateController.clear();
+    }
+    // As On Date reports: the To Date is the "as on" date, today by default
+    if (_isAsOnReport && toDate == null) {
+      toDate = DateTime.now();
+      toDateController.text = DateFormat('dd-MM-yyyy').format(toDate!);
+    }
+    _applyFilters();
+    if (_isServerReport) _loadServerReport();
+  }
+
+  List<AppDropdownItem<int>> get _typeDropdownItems => _reportMaster.types.map((t) {
+        final n = _reportMaster.reports.where((r) => r.typeCode == t.code).length;
+        return AppDropdownItem<int>(
+          value: t.code,
+          label: t.name,
+          subtitle: n == 0 ? 'No reports' : '$n report${n == 1 ? '' : 's'}',
+        );
+      }).toList();
+
+  List<AppDropdownItem<int>> get _reportDropdownItems =>
+      _reportMaster.reportsOfType(_selectedReportTypeCode.value).map((r) {
+        String? sub;
+        if (!r.isAvailable) {
+          sub = 'Not available in web yet';
+        } else if (r.heading.isNotEmpty && r.heading.toLowerCase() != r.name.toLowerCase()) {
+          sub = r.heading;
+        }
+        return AppDropdownItem<int>(value: r.code, label: r.name, subtitle: sub);
+      }).toList();
+
+  void _showReport() {
+    _applyFilters();
+    if (_isServerReport) _loadServerReport();
+  }
+
   void _resetFilters() {
     memoPendingDataGridSource.clearFilter();
-    outstandingPurchaseDataGridSource.clearFilter();
-    outstandingSaleDataGridSource.clearFilter();
     stockDataGridSource = StockReportDataGrid();
+    for (final src in _partySources.values) {
+      src.clearFilter();
+    }
+    for (final src in _detailSources.values) {
+      src.clearFilter();
+    }
 
     fromDate = null;
     toDate = null;
@@ -116,15 +269,17 @@ class _ReportScreenState extends State<ReportScreen> {
     _selectedTypeRoughs.clear();
 
     setState(() {});
+    // As On Date report: back to today
+    if (_isAsOnReport) _onReportChanged(_selectedReport.value);
   }
 
   void _printPdf() {
-    if (_selectedTypeReport.value == 'PURCHASE OUTSTANDING') {
-      outstandingPurchaseDataGridSource.exportToPdf();
-    } else if (_selectedTypeReport.value == 'SALE OUTSTANDING') {
-      outstandingSaleDataGridSource.exportToPdf(context);
+    if (_partySource != null) {
+      _partySource!.exportToPdf();
+    } else if (_detailSource != null) {
+      _detailSource!.exportToPdf();
     } else {
-      infoDialog(messageText: 'PDF Print is available for Purchase Outstanding and Sale Outstanding reports.');
+      infoDialog(messageText: 'PDF Print is available for the Outstanding, Details and Party reports.');
     }
   }
 
@@ -161,6 +316,8 @@ class _ReportScreenState extends State<ReportScreen> {
         toDateController.text = DateFormat('dd-MM-yyyy').format(picked);
       });
       _applyFilters();
+      // As On Date report: balances are worked out again for the new date
+      if (_isAsOnReport) _loadServerReport();
     }
   }
 
@@ -170,12 +327,8 @@ class _ReportScreenState extends State<ReportScreen> {
         return stockDataGridSource.rows.length;
       case 'MEMO PENDING':
         return memoPendingDataGridSource.rows.length;
-      case 'PURCHASE OUTSTANDING':
-        return outstandingPurchaseDataGridSource.rows.length;
-      case 'SALE OUTSTANDING':
-        return outstandingSaleDataGridSource.rows.length;
       default:
-        return 0;
+        return _partySource?.rows.length ?? _detailSource?.rows.length ?? 0;
     }
   }
 
@@ -218,7 +371,7 @@ class _ReportScreenState extends State<ReportScreen> {
   Widget build(BuildContext context) {
     return Obx(
       () => AppKeyboardShortcutHandler(
-        onSave: _applyFilters,
+        onSave: _showReport,
         onCancel: _resetFilters,
         onPrint: _printPdf,
         onExit: _exitScreen,
@@ -280,7 +433,7 @@ class _ReportScreenState extends State<ReportScreen> {
                 ),
               ),
               const Spacer(),
-              Obx(() => _selectedTypeReport.value.isNotEmpty
+              Obx(() => _selectedReport.value != null
                   ? Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                       decoration: BoxDecoration(
@@ -288,7 +441,7 @@ class _ReportScreenState extends State<ReportScreen> {
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Text(
-                        _selectedTypeReport.value,
+                        _selectedReport.value!.name,
                         style: const TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
@@ -302,26 +455,49 @@ class _ReportScreenState extends State<ReportScreen> {
           const SizedBox(height: 10),
           LayoutBuilder(
             builder: (context, constraints) {
-              final reportTypeField = Obx(
-                () => AppDropdown<String>(
-                  key: ValueKey(_selectedTypeReport.value),
-                  label: 'Report Type *',
-                  value: _selectedTypeReport.value.isEmpty ? null : _selectedTypeReport.value,
-                  hintText: 'Select Report...',
-                  prefixIcon: Icon(Icons.analytics_outlined, size: 16, color: AppColors.primary),
-                  items: reportList.map((r) => DropdownMenuItem(value: r, child: Text(r))).toList(),
-                  onChanged: (val) {
-                    _selectedTypeReport.value = val ?? '';
-                    _applyFilters();
-                  },
+              final typeField = Obx(
+                () => AppDropdown<int>(
+                  key: ValueKey('type-${_selectedReportTypeCode.value}-${_reportMaster.types.length}'),
+                  label: 'Type *',
+                  value: _selectedReportTypeCode.value,
+                  hintText: _reportMaster.isLoading.value ? 'Loading...' : 'Select Type...',
+                  prefixIcon: Icon(Icons.category_outlined, size: 16, color: AppColors.primary),
+                  dropdownItems: _typeDropdownItems,
+                  onChanged: _onTypeChanged,
                 ),
               );
 
+              final reportField = Obx(() {
+                final items = _reportDropdownItems;
+                final typeChosen = _selectedReportTypeCode.value != null;
+                return AppDropdown<int>(
+                  key: ValueKey('report-${_selectedReportTypeCode.value}-${_selectedReport.value?.code}-${items.length}'),
+                  label: 'Report *',
+                  value: _selectedReport.value?.code,
+                  hintText: _reportMaster.isLoading.value
+                      ? 'Loading...'
+                      : !typeChosen
+                          ? 'Select Type first'
+                          : items.isEmpty
+                              ? 'No reports in this type'
+                              : 'Select Report...',
+                  isEnabled: typeChosen && items.isNotEmpty,
+                  prefixIcon: Icon(Icons.analytics_outlined, size: 16, color: AppColors.primary),
+                  dropdownItems: items,
+                  onChanged: (code) =>
+                      _onReportChanged(_reportMaster.reports.firstWhereOrNull((r) => r.code == code)),
+                );
+              });
+
+              final bool asOn = _isAsOnReport;
               final fromDateField = AppTextField(
                 label: 'From Date',
                 controller: fromDateController,
                 readOnly: true,
-                onTap: _pickFromDate,
+                // As On Date reports use only the To Date ("As On Date")
+                enabled: !asOn,
+                hintText: asOn ? 'Not used' : null,
+                onTap: asOn ? null : _pickFromDate,
                 prefixIcon: Icon(Icons.calendar_today_rounded, size: 15, color: AppColors.textMuted),
                 suffixIcon: fromDate != null
                     ? IconButton(
@@ -338,12 +514,12 @@ class _ReportScreenState extends State<ReportScreen> {
               );
 
               final toDateField = AppTextField(
-                label: 'To Date',
+                label: asOn ? 'As On Date' : 'To Date',
                 controller: toDateController,
                 readOnly: true,
                 onTap: _pickToDate,
                 prefixIcon: Icon(Icons.calendar_today_rounded, size: 15, color: AppColors.textMuted),
-                suffixIcon: toDate != null
+                suffixIcon: toDate != null && !asOn
                     ? IconButton(
                         icon: const Icon(Icons.clear, size: 15),
                         onPressed: () {
@@ -368,8 +544,13 @@ class _ReportScreenState extends State<ReportScreen> {
                     _selectedTypeParties.assignAll(values);
                     final selectedInt = _selectedTypeParties.map((p) => int.parse(p)).toList();
                     memoPendingDataGridSource.setSelectedParties(selectedInt.isNotEmpty ? selectedInt : null);
-                    outstandingPurchaseDataGridSource.setSelectedParties(selectedInt.isNotEmpty ? selectedInt : null);
-                    outstandingSaleDataGridSource.setSelectedParties(selectedInt.isNotEmpty ? selectedInt : null);
+                    for (final src in _partySources.values) {
+                      src.setSelectedParties(selectedInt.isNotEmpty ? selectedInt : null);
+                    }
+                    for (final src in _detailSources.values) {
+                      src.selectedParties = selectedInt.isNotEmpty ? selectedInt : null;
+                      src.refresh();
+                    }
                     setState(() {});
                   },
                 ),
@@ -386,8 +567,13 @@ class _ReportScreenState extends State<ReportScreen> {
                     _selectedTypeBrokers.assignAll(values);
                     final selectedInt = _selectedTypeBrokers.map((b) => int.parse(b)).toList();
                     memoPendingDataGridSource.setSelectedBrokers(selectedInt.isNotEmpty ? selectedInt : null);
-                    outstandingPurchaseDataGridSource.setSelectedBrokers(selectedInt.isNotEmpty ? selectedInt : null);
-                    outstandingSaleDataGridSource.setSelectedBrokers(selectedInt.isNotEmpty ? selectedInt : null);
+                    for (final src in _partySources.values) {
+                      src.setSelectedBrokers(selectedInt.isNotEmpty ? selectedInt : null);
+                    }
+                    for (final src in _detailSources.values) {
+                      src.selectedBrokers = selectedInt.isNotEmpty ? selectedInt : null;
+                      src.refresh();
+                    }
                     setState(() {});
                   },
                 ),
@@ -404,8 +590,6 @@ class _ReportScreenState extends State<ReportScreen> {
                     _selectedTypeRoughs.assignAll(values);
                     final selectedInt = _selectedTypeRoughs.map((r) => int.parse(r)).toList();
                     memoPendingDataGridSource.setSelectedRoughs(selectedInt);
-                    outstandingPurchaseDataGridSource.setSelectedRoughs(selectedInt);
-                    outstandingSaleDataGridSource.setSelectedRoughs(selectedInt);
                     setState(() {});
                   },
                 ),
@@ -417,7 +601,9 @@ class _ReportScreenState extends State<ReportScreen> {
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
-                        Expanded(flex: 3, child: reportTypeField),
+                        Expanded(flex: 2, child: typeField),
+                        const SizedBox(width: 12),
+                        Expanded(flex: 3, child: reportField),
                         const SizedBox(width: 12),
                         Expanded(flex: 2, child: fromDateField),
                         const SizedBox(width: 12),
@@ -443,7 +629,9 @@ class _ReportScreenState extends State<ReportScreen> {
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
-                        Expanded(flex: 3, child: reportTypeField),
+                        Expanded(flex: 2, child: typeField),
+                        const SizedBox(width: 12),
+                        Expanded(flex: 3, child: reportField),
                         const SizedBox(width: 12),
                         Expanded(flex: 2, child: fromDateField),
                         const SizedBox(width: 12),
@@ -467,7 +655,9 @@ class _ReportScreenState extends State<ReportScreen> {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    reportTypeField,
+                    typeField,
+                    const SizedBox(height: 10),
+                    reportField,
                     const SizedBox(height: 10),
                     Row(
                       children: [
@@ -494,8 +684,14 @@ class _ReportScreenState extends State<ReportScreen> {
 
   Widget _buildActionBar() {
     return Obx(() {
-      final isPdfSupported = _selectedTypeReport.value == 'PURCHASE OUTSTANDING' ||
-          _selectedTypeReport.value == 'SALE OUTSTANDING';
+      final isPdfSupported = _isServerReport;
+      // read here so the bar rebuilds when they change
+      final bool partyWise = _partyWise.value;
+      final bool pendingOnly = _pendingOnly.value;
+      final bool invoiceWise = _invoiceWise.value;
+      final bool partyLoading = (_isPartyReport && _partyApi.isLoading.value) ||
+          (_isDetailsReport && _detailsApi.isLoading.value);
+      final bool allowAllInvoices = _partySource?.allowAllInvoices ?? false;
 
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
@@ -517,7 +713,8 @@ class _ReportScreenState extends State<ReportScreen> {
                   text: 'Show Report',
                   icon: Icons.search_rounded,
                   variant: AppButtonVariant.primary,
-                  onPressed: _applyFilters,
+                  isLoading: partyLoading,
+                  onPressed: _showReport,
                 ),
                 AppButton(
                   text: 'Reset Filters',
@@ -567,11 +764,43 @@ class _ReportScreenState extends State<ReportScreen> {
                   )
                 : const SizedBox.shrink();
 
+            final Widget? partyOptions = _isPartyReport
+                ? Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      _optionChip('Invoice Wise', !partyWise, () => _setPartyWise(false)),
+                      _optionChip('Party Wise', partyWise, () => _setPartyWise(true)),
+                      if (allowAllInvoices) ...[
+                        const SizedBox(width: 6),
+                        _optionChip('Pending Only', pendingOnly, () => _setPendingOnly(true)),
+                        _optionChip('All Invoices', !pendingOnly, () => _setPendingOnly(false)),
+                      ],
+                    ],
+                  )
+                : (_detailSource?.canSwitchView ?? false)
+                    ? Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          _optionChip('Item Wise', !invoiceWise, () => _setInvoiceWise(false)),
+                          _optionChip((_detailSource?.isImport ?? false) ? 'Entry Wise' : 'Invoice Wise', invoiceWise,
+                              () => _setInvoiceWise(true)),
+                        ],
+                      )
+                    : null;
+
             if (isCompact) {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   buttons,
+                  if (partyOptions != null) ...[
+                    const SizedBox(height: 8),
+                    partyOptions,
+                  ],
                   if (_selectedTypeReport.value.isNotEmpty) ...[
                     const SizedBox(height: 8),
                     Align(alignment: Alignment.centerLeft, child: recordBadge),
@@ -583,6 +812,10 @@ class _ReportScreenState extends State<ReportScreen> {
             return Row(
               children: [
                 buttons,
+                if (partyOptions != null) ...[
+                  const SizedBox(width: 16),
+                  Flexible(child: partyOptions),
+                ],
                 const Spacer(),
                 recordBadge,
               ],
@@ -610,6 +843,18 @@ class _ReportScreenState extends State<ReportScreen> {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(8),
         child: Obx(() {
+          final selected = _selectedReport.value;
+          if (selected != null && _selectedTypeReport.value.isEmpty) {
+            return _reportPlaceholder(
+              Icons.construction_rounded,
+              selected.name,
+              'This report is not available in the web app yet.',
+            );
+          }
+          if (selected == null && _reportMaster.error.value.isNotEmpty) {
+            return _reportPlaceholder(Icons.error_outline_rounded, 'Report list not loaded', _reportMaster.error.value,
+                onRetry: _loadReportMaster);
+          }
           if (_selectedTypeReport.value.isEmpty) {
             return Center(
               child: Column(
@@ -627,7 +872,7 @@ class _ReportScreenState extends State<ReportScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Please select a report type from the dropdown above to view data.',
+                    'Please select a Type and then a Report from the dropdowns above.',
                     style: TextStyle(
                       fontSize: 13,
                       color: AppColors.textMuted,
@@ -643,16 +888,14 @@ class _ReportScreenState extends State<ReportScreen> {
               return _buildStockDataGrid();
             case 'MEMO PENDING':
               return _buildMemoPendingDataGrid();
-            case 'PURCHASE OUTSTANDING':
-              return _buildPurchaseOutstandingDataGrid();
-            case 'SALE OUTSTANDING':
-              return _buildSaleOutstandingDataGrid();
             default:
-              return Center(
-                child: Text(
-                  _selectedTypeReport.value,
-                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
-                ),
+              if (_partySource != null) return _buildPartyOutstandingDataGrid(_partySource!);
+              if (_detailSource != null) return _buildDetailsDataGrid(_detailSource!);
+              // WebKey set in the database but no screen for it in this app version
+              return _reportPlaceholder(
+                Icons.construction_rounded,
+                selected?.name ?? _selectedTypeReport.value,
+                'This report is not available in the web app yet.',
               );
           }
         }),
@@ -680,8 +923,8 @@ class _ReportScreenState extends State<ReportScreen> {
       controller: _dataGridController,
       source: stockDataGridSource,
       columnWidthMode: ColumnWidthMode.fill,
-      rowHeight: 28,
-      headerRowHeight: 36,
+      rowHeight: 25,
+      headerRowHeight: 30,
       allowSorting: true,
       allowMultiColumnSorting: true,
       showSortNumbers: true,
@@ -737,8 +980,8 @@ class _ReportScreenState extends State<ReportScreen> {
       controller: _dataGridController,
       source: memoPendingDataGridSource,
       columnWidthMode: ColumnWidthMode.fill,
-      rowHeight: 28,
-      headerRowHeight: 36,
+      rowHeight: 25,
+      headerRowHeight: 30,
       allowSorting: true,
       allowMultiColumnSorting: true,
       showSortNumbers: true,
@@ -758,81 +1001,225 @@ class _ReportScreenState extends State<ReportScreen> {
     );
   }
 
-  Widget _buildPurchaseOutstandingDataGrid() {
-    return AppDataGrid(
-      controller: _dataGridController,
-      source: outstandingPurchaseDataGridSource,
-      columnWidthMode: ColumnWidthMode.fill,
-      rowHeight: 28,
-      headerRowHeight: 36,
-      allowSorting: true,
-      allowMultiColumnSorting: true,
-      showSortNumbers: true,
-      allowFiltering: true,
-      allowColumnsResizing: true,
-      selectionMode: SelectionMode.singleDeselect,
-      columns: <GridColumn>[
-        GridColumn(columnName: 'Inv No.', label: _gridHeader('Inv No.', alignment: Alignment.center)),
-        GridColumn(columnName: 'Inv Date', label: _gridHeader('Inv Date', alignment: Alignment.center)),
-        GridColumn(columnName: 'Due Days', label: _gridHeader('Due Days', alignment: Alignment.centerRight)),
-        GridColumn(columnName: 'Due Date', label: _gridHeader('Due Date', alignment: Alignment.center)),
-        GridColumn(columnName: 'Party', label: _gridHeader('Party', alignment: Alignment.centerLeft)),
-        GridColumn(columnName: 'Inv Amt Rs', label: _gridHeader('Inv Amt (₹)', alignment: Alignment.centerRight)),
-        GridColumn(columnName: 'Out Rs', label: _gridHeader('Out Amt (₹)', alignment: Alignment.centerRight)),
-        GridColumn(columnName: 'Tot Out Rs', label: _gridHeader('Total Out (₹)', alignment: Alignment.centerRight)),
-      ],
-      tableSummaryRows: [
-        GridTableSummaryRow(
-          title: 'Total',
-          showSummaryInRow: false,
-          titleColumnSpan: 1,
-          columns: const <GridSummaryColumn>[
-            GridSummaryColumn(name: 'Inv Amt Rs', columnName: 'Inv Amt Rs', summaryType: GridSummaryType.sum),
-            GridSummaryColumn(name: 'Out Rs', columnName: 'Out Rs', summaryType: GridSummaryType.sum),
-            GridSummaryColumn(name: 'Tot Out Rs', columnName: 'Tot Out Rs', summaryType: GridSummaryType.sum),
-          ],
-          position: GridTableSummaryRowPosition.bottom,
-        ),
-      ],
+  // ==================== PARTY PAYABLE / RECEIVABLE ====================
+
+  void _setPartyWise(bool v) {
+    _partyWise.value = v;
+    for (final src in _partySources.values) {
+      src.setPartyWise(v);
+    }
+    setState(() {});
+  }
+
+  void _setPendingOnly(bool v) {
+    _pendingOnly.value = v;
+    for (final src in _partySources.values) {
+      src.setPendingOnly(v);
+    }
+    setState(() {});
+  }
+
+  void _setInvoiceWise(bool v) {
+    _invoiceWise.value = v;
+    for (final src in _detailSources.values) {
+      src.setInvoiceWise(v);
+    }
+    setState(() {});
+  }
+
+  Widget _optionChip(String label, bool selected, VoidCallback onTap) {
+    return ChoiceChip(
+      label: Text(label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: selected ? Colors.white : AppColors.textPrimary,
+          )),
+      selected: selected,
+      showCheckmark: false,
+      selectedColor: AppColors.primary,
+      backgroundColor: AppColors.surface,
+      side: BorderSide(color: selected ? AppColors.primary : AppColors.border),
+      visualDensity: VisualDensity.compact,
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      onSelected: (_) => onTap(),
     );
   }
 
-  Widget _buildSaleOutstandingDataGrid() {
-    return AppDataGrid(
-      controller: _dataGridController,
-      source: outstandingSaleDataGridSource,
-      columnWidthMode: ColumnWidthMode.fill,
-      rowHeight: 28,
-      headerRowHeight: 36,
-      allowSorting: true,
-      allowMultiColumnSorting: true,
-      showSortNumbers: true,
-      allowFiltering: true,
-      allowColumnsResizing: true,
-      selectionMode: SelectionMode.singleDeselect,
-      columns: <GridColumn>[
-        GridColumn(columnName: 'Inv No.', label: _gridHeader('Inv No.', alignment: Alignment.center)),
-        GridColumn(columnName: 'Inv Date', label: _gridHeader('Inv Date', alignment: Alignment.center)),
-        GridColumn(columnName: 'Due Days', label: _gridHeader('Due Days', alignment: Alignment.centerRight)),
-        GridColumn(columnName: 'Due Date', label: _gridHeader('Due Date', alignment: Alignment.center)),
-        GridColumn(columnName: 'Party', label: _gridHeader('Party', alignment: Alignment.centerLeft)),
-        GridColumn(columnName: 'Inv Amt Rs', label: _gridHeader('Inv Amt (₹)', alignment: Alignment.centerRight)),
-        GridColumn(columnName: 'Out Rs', label: _gridHeader('Out Amt (₹)', alignment: Alignment.centerRight)),
-        GridColumn(columnName: 'Tot Out Rs', label: _gridHeader('Total Out (₹)', alignment: Alignment.centerRight)),
-      ],
-      tableSummaryRows: [
-        GridTableSummaryRow(
-          title: 'Total',
-          showSummaryInRow: false,
-          titleColumnSpan: 1,
-          columns: const <GridSummaryColumn>[
-            GridSummaryColumn(name: 'Inv Amt Rs', columnName: 'Inv Amt Rs', summaryType: GridSummaryType.sum),
-            GridSummaryColumn(name: 'Out Rs', columnName: 'Out Rs', summaryType: GridSummaryType.sum),
-            GridSummaryColumn(name: 'Tot Out Rs', columnName: 'Tot Out Rs', summaryType: GridSummaryType.sum),
+  /// One line under the grid that says how the numbers are worked out.
+  Widget _partyReportNote(PartyOutstandingDataGridSource src) {
+    final what = !src.isPayable
+        ? 'Polish Sale invoices - amount the party has to pay us.'
+        : src.purchaseType == 'ROUGH'
+            ? 'Rough Purchase invoices - amount we have to pay the party.'
+            : src.purchaseType == 'POLISH'
+                ? 'Polish Purchase invoices - amount we have to pay the party.'
+                : 'Rough Purchase + Polish Purchase invoices - amount we have to pay the party.';
+    final paid = src.isPayable ? 'Paid' : 'Received';
+    final asOnText = src.asOn
+        ? '  As On ${DateFormat('dd-MM-yyyy').format(src.loadedAsOn ?? toDate ?? DateTime.now())}: only invoices and '
+            'payments up to that date are counted, overdue days are counted up to that date.'
+        : '';
+    return _noteBar('$what  Balance = Invoice Amt - $paid Amt (payments from the Payment screen).  '
+        'Overdue Days = days after the Due Date with balance left.$asOnText');
+  }
+
+  /// Invoices whose party ledger adds up to a different amount (old duplicate
+  /// ledger rows from edits made before the single save).
+  Widget _ledgerWarning(PartyOutstandingDataGridSource src) {
+    final list = src.ledgerMismatches;
+    final names = list.take(6).map((r) => r.invoiceNo).join(', ');
+    final more = list.length > 6 ? ' and ${list.length - 6} more' : '';
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      color: const Color(0xFFFFF7ED),
+      child: Text(
+        '${list.length} invoice(s) have extra old entries in the party ledger: $names$more. '
+        'Invoice Amt here is the invoice amount; the Payment screen still shows the ledger amount for these.',
+        style: const TextStyle(fontSize: 11, color: Color(0xFFC2410C), fontWeight: FontWeight.w600),
+      ),
+    );
+  }
+
+  Widget _noteBar(String text) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      color: AppColors.tableRowAlt,
+      child: Text(text, style: TextStyle(fontSize: 11, color: AppColors.textMuted)),
+    );
+  }
+
+  Widget _buildDetailsDataGrid(TradeDetailsDataGridSource src) {
+    return Obx(() {
+      final loading = _detailsApi.isLoading.value;
+      if (loading && !src.hasData) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      final columns = src.currentColumns.map((c) => c.label).toList();
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: AppDataGrid(
+              // new columns when the view changes
+              key: ValueKey('${src.reportTitle}-${src.invoiceWise}-${columns.length}'),
+              controller: _dataGridController,
+              source: src,
+              columnWidthMode: ColumnWidthMode.fill,
+              rowHeight: 25,
+              headerRowHeight: 30,
+              allowSorting: true,
+              allowMultiColumnSorting: true,
+              showSortNumbers: true,
+              allowFiltering: true,
+              allowColumnsResizing: true,
+              selectionMode: SelectionMode.singleDeselect,
+              columns: <GridColumn>[
+                for (final c in columns)
+                  GridColumn(columnName: c, label: _gridHeader(c, alignment: src.alignOf(c))),
+              ],
+              tableSummaryRows: [
+                GridTableSummaryRow(
+                  showSummaryInRow: false,
+                  position: GridTableSummaryRowPosition.bottom,
+                  columns: <GridSummaryColumn>[
+                    GridSummaryColumn(name: 'count', columnName: columns.first, summaryType: GridSummaryType.count),
+                    for (final c in src.summedColumns)
+                      GridSummaryColumn(name: c, columnName: c, summaryType: GridSummaryType.sum),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          // _noteBar(src.isImport
+          //     ? (src.invoiceWise
+          //         ? 'Import entries: Less Amount = Wt x Less Rate, Round Of = Amount - Final Amt. Filter by date above.'
+          //         : 'Import items, one line per item with its entry and Kapan No. Filter by date above.')
+          //     : src.invoiceWise
+          //         ? '$what invoices as saved: Amount = items total, Final Amt = invoice amount after charges / round off. '
+          //             'Filter by invoice date, party and broker above.'
+          //         : '$what items, one line per item with its invoice. Filter by invoice date, party and broker above.'),
+        ],
+      );
+    });
+  }
+
+  Widget _buildPartyOutstandingDataGrid(PartyOutstandingDataGridSource src) {
+    return Obx(() {
+      final loading = _partyApi.isLoading.value;
+      final hasData = src.hasData;
+      if (loading && !hasData) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      final columns = src.partyWise ? src.partyColumns : src.invoiceColumns;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: AppDataGrid(
+              // new columns when the view changes
+              key: ValueKey('${src.reportTitle}-${src.partyWise}'),
+              controller: _dataGridController,
+              source: src,
+              columnWidthMode: ColumnWidthMode.fill,
+              rowHeight: 25,
+              headerRowHeight: 30,
+              allowSorting: true,
+              allowMultiColumnSorting: true,
+              showSortNumbers: true,
+              allowFiltering: true,
+              allowColumnsResizing: true,
+              selectionMode: SelectionMode.singleDeselect,
+              columns: <GridColumn>[
+                for (final c in columns)
+                  GridColumn(
+                    columnName: c,
+                    label: _gridHeader(c, alignment: PartyOutstandingDataGridSource.alignOf(c)),
+                  ),
+              ],
+              tableSummaryRows: [
+                GridTableSummaryRow(
+                  showSummaryInRow: false,
+                  position: GridTableSummaryRowPosition.bottom,
+                  columns: <GridSummaryColumn>[
+                    GridSummaryColumn(name: 'count', columnName: columns.first, summaryType: GridSummaryType.count),
+                    for (final c in src.summedColumns)
+                      GridSummaryColumn(name: c, columnName: c, summaryType: GridSummaryType.sum),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          // if (src.ledgerMismatches.isNotEmpty) _ledgerWarning(src),
+          // _partyReportNote(src),
+        ],
+      );
+    });
+  }
+
+  Widget _reportPlaceholder(IconData icon, String title, String message, {VoidCallback? onRetry}) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 48, color: AppColors.textMuted.withValues(alpha: 0.6)),
+            const SizedBox(height: 12),
+            Text(title,
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
+            const SizedBox(height: 4),
+            Text(message, textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: AppColors.textMuted)),
+            if (onRetry != null) ...[
+              const SizedBox(height: 12),
+              AppButton(text: 'Retry', icon: Icons.refresh_rounded, variant: AppButtonVariant.outline, onPressed: onRetry),
+            ],
           ],
-          position: GridTableSummaryRowPosition.bottom,
         ),
-      ],
+      ),
     );
   }
 }

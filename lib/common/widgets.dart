@@ -667,14 +667,8 @@ DateTime dateFormat(dynamic date) {
   }
 }
 
-List<String> reportList = [
-  'STOCK',
-  'MEMO PENDING',
-  'PURCHASE OUTSTANDING',
-  'SALE OUTSTANDING',
-  // 'TOTAL PURCHASE OUTSTANDING',
-  // 'TOTAL SALE OUTSTANDING'
-];
+// Report screen: report types and reports come from the database
+// (ReportTypeMst / ReportMst, see report/report_master.dart).
 
 Widget buildRow(List<Widget> children) {
   return Row(
