@@ -1871,7 +1871,7 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
     _selectedTypeParty.value = partyEntry.partyCode?.toString() ?? '';
     _selectedTypeBroker.value = partyEntry.brokerCode?.toString() ?? '22';
     _selectedCurrency.value = partyEntry.rDType ?? 'RS';
-    dollarRateController.text = partyEntry.exchange?.toString() ?? 71.0.toStringAsFixed(Dec.exchangeRate);
+    dollarRateController.text = (double.tryParse('${partyEntry.exchange ?? ''}') ?? 71.0).toStringAsFixed(Dec.exchangeRate);
     _clearEntryInputs();
 
     setState(() {
@@ -2741,7 +2741,7 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
                     _buildTableCell('', isHeader: true),
                     _buildTableCell('', isHeader: true),
                     _buildTableCell(totalPc.toString(), isHeader: true, align: TextAlign.right),
-                    _buildTableCell(totalWt.toStringAsFixed(4), isHeader: true, align: TextAlign.right),
+                    _buildTableCell(totalWt.toStringAsFixed(Dec.weight), isHeader: true, align: TextAlign.right),
                     _buildTableCell(totalRateRs.toStringAsFixed(Dec.rateRs), isHeader: true, align: TextAlign.right),
                     _buildTableCell(totalAmountRs.toStringAsFixed(Dec.amountRs), isHeader: true, align: TextAlign.right),
                     _buildTableCell(totalRateDollar.toStringAsFixed(Dec.rateDollar), isHeader: true, align: TextAlign.right),

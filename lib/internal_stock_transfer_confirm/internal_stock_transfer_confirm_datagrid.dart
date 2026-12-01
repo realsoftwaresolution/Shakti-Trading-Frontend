@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:real_web_rough_entry_system/app_theme.dart';
 import 'package:real_web_rough_entry_system/internal_stock_transfer_confirm/internal_stock_transfer_confirm_item_model.dart';
 import 'package:real_web_rough_entry_system/internal_stock_transfer_confirm/internal_stock_transfer_confirm_mst_model.dart';
@@ -180,7 +179,7 @@ class InternalStockTransferConfirmDataGridSource extends DataGridSource {
           case 'diffRate':
           case 'diffAmt':
             final d = value is num ? value.toDouble() : 0.0;
-            text = NumberFormat('#,##0.00').format(d);
+            text = Dec.numberFormat(Dec.forLabel(colName)).format(d);
             alignment = Alignment.centerRight;
             break;
           case 'stockPc':
@@ -251,9 +250,9 @@ class InternalStockTransferConfirmDataGridSource extends DataGridSource {
       } else if (summaryColumn.name == 'stockWt_sum' ||
           summaryColumn.name == 'issueWt_sum' ||
           summaryColumn.name == 'diffWt_sum') {
-        displayValue = NumberFormat('#,##0.000').format(doubleVal);
+        displayValue = Dec.numberFormat(Dec.weight).format(doubleVal);
       } else {
-        displayValue = NumberFormat('#,##0.00').format(doubleVal);
+        displayValue = Dec.numberFormat(Dec.forLabel(summaryColumn.name)).format(doubleVal);
       }
     }
 

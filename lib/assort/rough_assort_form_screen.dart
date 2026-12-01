@@ -121,7 +121,7 @@ class RoughAssortFormScreenState extends State<RoughAssortFormScreen> {
   void _updateAmount() {
     final double wt = double.tryParse(wtController.text) ?? 0.0;
     final double rate = double.tryParse(rateController.text) ?? 0.0;
-    amountController.text = (wt * rate).toStringAsFixed(2);
+    amountController.text = (wt * rate).toStringAsFixed(Dec.amountRs);
   }
 
   void _enableFields({bool needFocus = true}) {
@@ -170,9 +170,9 @@ class RoughAssortFormScreenState extends State<RoughAssortFormScreen> {
       entries.add({
         if (selectedRoughId.value.isNotEmpty) 'id': selectedRoughId.value,
         'assort': _selectedType.value,
-        'wt': wt.toStringAsFixed(2),
-        'rate': rate.toStringAsFixed(2),
-        'amount': (wt * rate).toStringAsFixed(2),
+        'wt': wt.toStringAsFixed(Dec.weight),
+        'rate': rate.toStringAsFixed(Dec.rateRs),
+        'amount': (wt * rate).toStringAsFixed(Dec.amountRs),
       });
 
       _selectedType.value = '';
@@ -209,16 +209,16 @@ class RoughAssortFormScreenState extends State<RoughAssortFormScreen> {
         id: selectedRoughAssortMstID.value,
         invoiceNo: _selectedTypeParty.value,
         wt: getTotalWeight(_selectedTypeParty.value),
-        assWt: assortWt.toStringAsFixed(2),
-        penWt: pendingWt.toStringAsFixed(2),
+        assWt: assortWt.toStringAsFixed(Dec.weight),
+        penWt: pendingWt.toStringAsFixed(Dec.weight),
         entries: entries,
       );
     } else {
       await defaultController.addRoughAssortData(
         invoiceNo: _selectedTypeParty.value,
         wt: getTotalWeight(_selectedTypeParty.value),
-        assWt: assortWt.toStringAsFixed(2),
-        penWt: pendingWt.toStringAsFixed(2),
+        assWt: assortWt.toStringAsFixed(Dec.weight),
+        penWt: pendingWt.toStringAsFixed(Dec.weight),
         entries: entries,
       );
     }
@@ -310,9 +310,9 @@ class RoughAssortFormScreenState extends State<RoughAssortFormScreen> {
         entries.add({
           'id': r.roughAssortDetMstID.toString(),
           'assort': r.assortName.toString(),
-          'wt': wt.toStringAsFixed(2),
-          'rate': rate.toStringAsFixed(2),
-          'amount': (wt * rate).toStringAsFixed(2),
+          'wt': wt.toStringAsFixed(Dec.weight),
+          'rate': rate.toStringAsFixed(Dec.rateRs),
+          'amount': (wt * rate).toStringAsFixed(Dec.amountRs),
         });
       }
       _isFromEdit = true;
@@ -357,7 +357,7 @@ class RoughAssortFormScreenState extends State<RoughAssortFormScreen> {
                 borderRadius: BorderRadius.circular(4),
               ),
               child: Text(
-                'Tot: ${(p.tWeight ?? 0).toStringAsFixed(2)} Ct',
+                'Tot: ${(p.tWeight ?? 0).toStringAsFixed(Dec.weight)} Ct',
                 style: TextStyle(fontSize: 11, color: AppColors.primaryDark, fontWeight: FontWeight.w600),
               ),
             ),
@@ -369,7 +369,7 @@ class RoughAssortFormScreenState extends State<RoughAssortFormScreen> {
                 borderRadius: BorderRadius.circular(4),
               ),
               child: Text(
-                'Pen: ${totalPending.toStringAsFixed(2)} Ct',
+                'Pen: ${totalPending.toStringAsFixed(Dec.weight)} Ct',
                 style: TextStyle(
                   fontSize: 11,
                   color: totalPending > 0 ? AppColors.warning : AppColors.success,
@@ -518,21 +518,21 @@ class RoughAssortFormScreenState extends State<RoughAssortFormScreen> {
                     children: [
                       _buildMetricStatPill(
                         label: 'TOTAL WT',
-                        value: '${parcelTotalWeight.toStringAsFixed(2)} Ct',
+                        value: '${parcelTotalWeight.toStringAsFixed(Dec.weight)} Ct',
                         color: AppColors.primary,
                         bgColor: AppColors.primaryLight.withValues(alpha: 0.1),
                       ),
                       const SizedBox(width: 10),
                       _buildMetricStatPill(
                         label: 'ASSORTED WT',
-                        value: '${totalAssWt.toStringAsFixed(2)} Ct',
+                        value: '${totalAssWt.toStringAsFixed(Dec.weight)} Ct',
                         color: const Color(0xFF0284C7),
                         bgColor: const Color(0xFFE0F2FE),
                       ),
                       const SizedBox(width: 10),
                       _buildMetricStatPill(
                         label: 'PENDING WT',
-                        value: '${pendingWt.toStringAsFixed(2)} Ct',
+                        value: '${pendingWt.toStringAsFixed(Dec.weight)} Ct',
                         color: pendingWt > 0 ? AppColors.warning : AppColors.success,
                         bgColor: pendingWt > 0 ? AppColors.warningBg : AppColors.successBg,
                       ),
@@ -844,9 +844,9 @@ class RoughAssortFormScreenState extends State<RoughAssortFormScreen> {
                   children: [
                     _tableDataCell('', alignment: Alignment.center),
                     _tableDataCell('TOTAL', alignment: Alignment.centerLeft, isBold: true),
-                    _tableDataCell('${assortWt.toStringAsFixed(2)} Ct', alignment: Alignment.centerRight, isBold: true),
-                    _tableDataCell('Avg: ${totalRate.toStringAsFixed(2)}', alignment: Alignment.centerRight, isBold: true),
-                    _tableDataCell('₹ ${totalAmount.toStringAsFixed(2)}', alignment: Alignment.centerRight, isBold: true),
+                    _tableDataCell('${assortWt.toStringAsFixed(Dec.weight)} Ct', alignment: Alignment.centerRight, isBold: true),
+                    _tableDataCell('Avg: ${totalRate.toStringAsFixed(Dec.rateRs)}', alignment: Alignment.centerRight, isBold: true),
+                    _tableDataCell('₹ ${totalAmount.toStringAsFixed(Dec.amountRs)}', alignment: Alignment.centerRight, isBold: true),
                     _tableDataCell('', alignment: Alignment.center),
                   ],
                 ),

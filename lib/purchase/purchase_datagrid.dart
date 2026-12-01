@@ -6,6 +6,7 @@ import 'package:real_web_rough_entry_system/common/widgets.dart';
 import 'package:real_web_rough_entry_system/controllers/default_controller.dart';
 import 'package:real_web_rough_entry_system/purchase/purchase_details_model.dart';
 import 'package:syncfusion_flutter_datagrid/datagrid.dart';
+import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 
 class PurchaseDataGridSource extends DataGridSource {
   List<DataGridRow> _dataGridRows = [];
@@ -200,9 +201,9 @@ class PurchaseDataGridSource extends DataGridSource {
       if (summaryColumn.name == 'ID_count') {
         displayValue = doubleVal.toInt().toString();
       } else if (summaryColumn.name == 'Tot Wt') {
-        displayValue = NumberFormat('#,##0.000').format(doubleVal);
+        displayValue = Dec.numberFormat(Dec.weight).format(doubleVal);
       } else {
-        displayValue = NumberFormat('#,##0.00').format(doubleVal);
+        displayValue = Dec.numberFormat(Dec.forLabel(summaryColumn.name)).format(doubleVal);
       }
     }
 
@@ -257,11 +258,11 @@ class PurchaseDataGridSource extends DataGridSource {
         } else if (colName == 'Exchange') {
           alignment = Alignment.centerRight;
           final numVal = (value is num) ? value.toDouble() : _toDouble(value);
-          text = numVal.toStringAsFixed(2);
+          text = numVal.toStringAsFixed(Dec.exchangeRate);
         } else {
           alignment = Alignment.centerRight;
           final numVal = (value is num) ? value.toDouble() : _toDouble(value);
-          text = numVal.toStringAsFixed(3);
+          text = numVal.toStringAsFixed(Dec.forLabel(colName));
         }
 
         return Container(

@@ -157,9 +157,9 @@ class MemoReceiveDataGridSource extends DataGridSource {
       if (summaryColumn.name == 'SumPacket' || summaryColumn.name == 'SumRecPcs') {
         displayValue = doubleVal.toInt().toString();
       } else if (summaryColumn.name == 'SumTotAmtRs') {
-        displayValue = '₹ ${doubleVal.toStringAsFixed(2)}';
+        displayValue = '₹ ${doubleVal.toStringAsFixed(Dec.amountRs)}';
       } else if (summaryColumn.name == 'SumTotAmtDollar') {
-        displayValue = '\$ ${doubleVal.toStringAsFixed(2)}';
+        displayValue = '\$ ${doubleVal.toStringAsFixed(Dec.amountDollar)}';
       } else {
         // Iss Wt, Rec Wt, Sale Wt, Out Wt, Loss Wt, Total Wt
         displayValue = doubleVal.toStringAsFixed(Dec.weight);
@@ -209,11 +209,11 @@ class MemoReceiveDataGridSource extends DataGridSource {
         } else if (colName == 'Tot Amt Rs') {
           alignment = Alignment.centerRight;
           final numVal = (val is num) ? val.toDouble() : (double.tryParse(val?.toString() ?? '0') ?? 0.0);
-          text = '₹ ${numVal.toStringAsFixed(2)}';
+          text = '₹ ${numVal.toStringAsFixed(Dec.amountRs)}';
         } else if (colName == 'Tot Amt Dollar') {
           alignment = Alignment.centerRight;
           final numVal = (val is num) ? val.toDouble() : (double.tryParse(val?.toString() ?? '0') ?? 0.0);
-          text = '\$ ${numVal.toStringAsFixed(2)}';
+          text = '\$ ${numVal.toStringAsFixed(Dec.amountDollar)}';
         } else {
           // Iss Wt, Rec Wt, Sale Wt, Out Wt, Loss Wt, Total Wt
           alignment = Alignment.centerRight;

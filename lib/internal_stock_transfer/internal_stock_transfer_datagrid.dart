@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
-import 'package:intl/intl.dart';
 import 'package:real_web_rough_entry_system/app_theme.dart';
 import 'package:real_web_rough_entry_system/common/widgets.dart';
 import 'package:real_web_rough_entry_system/controllers/default_controller.dart';
@@ -390,7 +389,7 @@ class InternalStockTransferDataGridSource extends DataGridSource {
         } else if (colName == 'stockWt' || colName == 'diffWt') {
           alignment = Alignment.centerRight;
           final d = (value is num) ? value.toDouble() : (double.tryParse(value.toString()) ?? 0.0);
-          text = NumberFormat('#,##0.000').format(d);
+          text = Dec.numberFormat(Dec.weight).format(d);
         } else if (colName == 'rateDollar' ||
             colName == 'rateRs' ||
             colName == 'amtDollar' ||
@@ -401,7 +400,7 @@ class InternalStockTransferDataGridSource extends DataGridSource {
             colName == 'diffAmt') {
           alignment = Alignment.centerRight;
           final d = (value is num) ? value.toDouble() : (double.tryParse(value.toString()) ?? 0.0);
-          text = NumberFormat('#,##0.00').format(d);
+          text = Dec.numberFormat(Dec.forLabel(colName)).format(d);
         } else {
           alignment = Alignment.centerLeft;
           text = value?.toString() ?? '';
@@ -459,9 +458,9 @@ class InternalStockTransferDataGridSource extends DataGridSource {
       } else if (summaryColumn.name == 'stockWt_sum' ||
           summaryColumn.name == 'issueWt_sum' ||
           summaryColumn.name == 'diffWt_sum') {
-        displayValue = NumberFormat('#,##0.000').format(doubleVal);
+        displayValue = Dec.numberFormat(Dec.weight).format(doubleVal);
       } else {
-        displayValue = NumberFormat('#,##0.00').format(doubleVal);
+        displayValue = Dec.numberFormat(Dec.forLabel(summaryColumn.name)).format(doubleVal);
       }
     }
 
@@ -529,7 +528,7 @@ class InternalStockTransferSearchDataGridSource extends DataGridSource {
           displayVal = (cell.value as double? ?? 0.0).toStringAsFixed(Dec.weight);
         } else if (cell.columnName == 'IssueAmt') {
           displayVal =
-              NumberFormat('#,##0.00').format(cell.value as double? ?? 0.0);
+              Dec.numberFormat(Dec.amountRs).format(cell.value as double? ?? 0.0);
         }
 
         final isNumeric = cell.columnName == 'ID' ||

@@ -1930,7 +1930,7 @@ class BranchTransferFormScreenState extends State<BranchTransferFormScreen> {
                     ),
                     _buildQuickStat(
                       'Issue Amt',
-                      '₹${NumberFormat('#,##0.00').format(totalIssueAmt)}',
+                      '₹${Dec.numberFormat(Dec.amountRs).format(totalIssueAmt)}',
                       highlight: true,
                     ),
                   ],

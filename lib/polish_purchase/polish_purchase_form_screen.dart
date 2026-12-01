@@ -1293,7 +1293,7 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
         final rdt = item.rdType?.trim().toUpperCase();
         _selectedCurrency.value = (rdt == '\$' || rdt == 'USD') ? 'USD' : 'RS';
         dollarRateController.text = (item.exchange != null && item.exchange > 0)
-            ? item.exchange.toString()
+            ? (double.tryParse('${item.exchange}') ?? 0).toStringAsFixed(Dec.exchangeRate)
             : 71.0.toStringAsFixed(Dec.exchangeRate);
         final t = item.type?.trim().toUpperCase();
         _selectedType.value = (t == 'SINGLE') ? 'SINGLE' : 'LOOSE';
@@ -2674,7 +2674,7 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
                         _buildTableCell('', isHeader: true),
                         _buildTableCell('$totalPc',
                             isHeader: true, align: TextAlign.right),
-                        _buildTableCell(totalWt.toStringAsFixed(4),
+                        _buildTableCell(totalWt.toStringAsFixed(Dec.weight),
                             isHeader: true, align: TextAlign.right),
                         _buildTableCell(avgRateRs.toStringAsFixed(Dec.rateRs),
                             isHeader: true, align: TextAlign.right),

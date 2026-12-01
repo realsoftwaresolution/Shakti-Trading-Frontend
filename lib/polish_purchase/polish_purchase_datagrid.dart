@@ -173,9 +173,9 @@ class PolishPurchaseDataGridSource extends DataGridSource {
       if (summaryColumn.name == 'ID_count') {
         displayValue = doubleVal.toInt().toString();
       } else if (summaryColumn.name == 'Tot Wt') {
-        displayValue = NumberFormat('#,##0.000').format(doubleVal);
+        displayValue = Dec.numberFormat(Dec.weight).format(doubleVal);
       } else {
-        displayValue = NumberFormat('#,##0.00').format(doubleVal);
+        displayValue = Dec.numberFormat(Dec.forLabel(summaryColumn.name)).format(doubleVal);
       }
     }
 
@@ -236,7 +236,7 @@ class PolishPurchaseDataGridSource extends DataGridSource {
         } else {
           alignment = Alignment.centerRight;
           final numVal = (value is num) ? value.toDouble() : _toDouble(value);
-          text = numVal.toStringAsFixed(3);
+          text = numVal.toStringAsFixed(Dec.forLabel(colName));
         }
 
         return Container(

@@ -50,9 +50,9 @@ class ImportDataGridSource extends DataGridSource {
       if (summaryColumn.name == 'count' || summaryColumn.name == 'Pcs') {
         text = v.toInt().toString();
       } else if (summaryColumn.name == 'Wt') {
-        text = NumberFormat('#,##0.000').format(v);
+        text = Dec.numberFormat(Dec.weight).format(v);
       } else {
-        text = NumberFormat('#,##0.00').format(v);
+        text = Dec.numberFormat(Dec.forLabel(summaryColumn.name)).format(v);
       }
     }
     return Container(
@@ -89,7 +89,7 @@ class ImportDataGridSource extends DataGridSource {
             text = ((v as num?) ?? 0).toStringAsFixed(Dec.weight);
             break;
           default:
-            text = ((v as num?) ?? 0).toStringAsFixed(2);
+            text = ((v as num?) ?? 0).toStringAsFixed(Dec.forLabel(c.columnName));
         }
         return Container(
           alignment: align,

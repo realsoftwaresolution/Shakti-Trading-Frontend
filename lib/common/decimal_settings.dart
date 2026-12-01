@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
+import 'package:intl/intl.dart';
 import 'package:real_web_rough_entry_system/controllers/default_controller.dart';
 
 /// Decimal places for Rate ₹, Rate $, Amount ₹, Amount $, Exchange Rate and Weight.
@@ -55,6 +56,21 @@ class Dec {
   static double roundAmountDollar(num v) => round(v, amountDollar);
   static double roundExchangeRate(num v) => round(v, exchangeRate);
   static double roundWeight(num v) => round(v, weight);
+
+  /// Thousands-separated number format with [decimals] places, e.g. 3 -> '#,##0.000'.
+  static NumberFormat numberFormat(int decimals) =>
+      NumberFormat(decimals > 0 ? '#,##0.${'0' * decimals}' : '#,##0');
+
+  /// Decimal places for a grid column / field label such as 'Tot Wt',
+  /// 'Exchange', 'Rate (\$)', 'Tot Amt Rs' or 'Final Amt D'.
+  static int forLabel(String label) {
+    final String l = label.toLowerCase();
+    if (RegExp(r'wt|weight|carat|\bcts?\b').hasMatch(l)) return weight;
+    if (RegExp(r'exchange|ex\.? ?rate|\$ ?rate|dollar ?rate').hasMatch(l)) return exchangeRate;
+    final bool dollar = RegExp(r'\$|dollar|usd|(^|\s)d$').hasMatch(l);
+    if (l.contains('rate')) return dollar ? rateDollar : rateRs;
+    return dollar ? amountDollar : amountRs;
+  }
 
   /// Zero written with [decimals] places, e.g. 3 -> "0.000", 0 -> "0".
   static String zero(int decimals) => 0.0.toStringAsFixed(decimals);

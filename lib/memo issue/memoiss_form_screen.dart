@@ -1112,7 +1112,7 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
     _updateBrokerDetails(_selectedTypeBroker.value);
 
     _selectedCurrency.value = partyEntry.rdType ?? 'RS';
-    dollarRateController.text = (partyEntry.dollarRate ?? 100.0).toString();
+    dollarRateController.text = (double.tryParse('${partyEntry.dollarRate ?? ''}') ?? 100.0).toStringAsFixed(Dec.exchangeRate);
     if (partyEntry.logID != null && partyEntry.logID! > 0) {
       _selectedFromManagerId.value = partyEntry.logID;
     }
@@ -2978,7 +2978,7 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
         child: LayoutBuilder(
           builder: (context, constraints) {
             final packetBox = _buildStatField('Packet', '$totalPacket');
-            final wtBox = _buildStatField('Wt', totalWt.toStringAsFixed(4));
+            final wtBox = _buildStatField('Wt', totalWt.toStringAsFixed(Dec.weight));
             final rateRsBox = _buildStatField('Rate (Rs)', totalRateRs.toStringAsFixed(Dec.rateRs));
             final amtRsBox = _buildStatField('Amount (Rs)', totalAmountRs.toStringAsFixed(Dec.amountRs));
             final rateDBox = _buildStatField('Rate (\$)', totalRateDollar.toStringAsFixed(Dec.rateDollar));
