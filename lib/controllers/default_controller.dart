@@ -6702,6 +6702,63 @@ class DefaultController extends GetxController {
     }
   }
 
+  /// Polish stock left (ct) that a manager can still sell / put on memo for
+  /// one Shape / Color / Clarity / Charni (empty = any) - same rule as the
+  /// server check and the transfer screens (purchased + transferred in -
+  /// transferred out - sold - still on memo). POLISH items already in
+  /// [entries] (this document) with the same spec are taken off, except the
+  /// one being edited. Returns null if the stock could not be loaded (the
+  /// server still checks on save).
+  Future<double?> polishStockLeft({
+    required int? managerId,
+    int? shapeCode,
+    int? colorCode,
+    int? clarityCode,
+    int? charniCode,
+    List entries = const [],
+    int? editingIndex,
+    int? excludeSaleId,
+    int? excludeMemoIssueId,
+  }) async {
+    if (managerId == null || managerId <= 0) return null;
+    int? spec(int? v) => (v == null || v == 0) ? null : v;
+    final int? shape = spec(shapeCode), color = spec(colorCode), clarity = spec(clarityCode), charni = spec(charniCode);
+    try {
+      final response = await ApiService.to.dio.get(
+        '${ApiService.to.baseUrl}rough-entry/stock/polish',
+        queryParameters: {
+          'companyCode': companyCode.value,
+          'managerId': managerId,
+          if (shape != null) 'shapeCode': shape,
+          if (color != null) 'colorCode': color,
+          if (clarity != null) 'clarityCode': clarity,
+          if (charni != null) 'charniCode': charni,
+          if (excludeSaleId != null && excludeSaleId > 0) 'excludeSaleId': excludeSaleId,
+          if (excludeMemoIssueId != null && excludeMemoIssueId > 0) 'excludeMemoIssueId': excludeMemoIssueId,
+        },
+      );
+      final data = response.data;
+      double toD(dynamic v) => double.tryParse(v?.toString() ?? '') ?? 0.0;
+      int? toI(dynamic v) => v == null ? null : int.tryParse(v.toString());
+      bool same(int? want, dynamic have) => want == null || toI(have) == want;
+      double left = data is Map ? toD(data['wt']) : 0.0;
+      for (int i = 0; i < entries.length; i++) {
+        if (i == editingIndex) continue;
+        final e = entries[i];
+        if ((e['type'] ?? 'ROUGH').toString().toUpperCase() == 'ROUGH') continue;
+        if (!same(shape, e['shapeCode']) || !same(color, e['colorCode']) ||
+            !same(clarity, e['clarityCode']) || !same(charni, e['charniCode'])) {
+          continue;
+        }
+        left -= toD(e['wt']);
+      }
+      return left < 0 ? 0.0 : left;
+    } catch (e) {
+      log('polishStockLeft error: $e');
+      return null;
+    }
+  }
+
   int _saleItemRoughTypeCode(Map value) {
     final String type = (value['type'] ?? 'ROUGH').toString().toUpperCase();
     if (type != 'ROUGH') return 0;

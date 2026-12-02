@@ -779,7 +779,7 @@ class MemoRecFormScreenState extends State<MemoRecFormScreen> {
     // Rec + Sale + Out + Loss can not be more than the weight issued on memo
     final double maxAllowed = double.tryParse(wtController.text.trim()) ?? 0.0;
 
-    if (maxAllowed > 0 && totalWt > (maxAllowed + 0.0001)) {
+    if (maxAllowed > 0 && Dec.roundWeight(totalWt) > Dec.roundWeight(maxAllowed)) {
       infoDialog(
         messageText:
             'Total return weight (${totalWt.toStringAsFixed(Dec.weight)}) cannot be greater than issued weight (${maxAllowed.toStringAsFixed(Dec.weight)}).',
@@ -1577,7 +1577,7 @@ class MemoRecFormScreenState extends State<MemoRecFormScreen> {
                   onFieldSubmitted: (_) {
                     final double recWt = double.tryParse(recWtController.text.trim()) ?? 0.0;
                     final double maxAllowed = double.tryParse(wtController.text.trim()) ?? 0.0;
-                    if (maxAllowed > 0 && recWt > (maxAllowed + 0.0001)) {
+                    if (maxAllowed > 0 && Dec.roundWeight(recWt) > Dec.roundWeight(maxAllowed)) {
                       infoDialog(
                         messageText:
                             'Rec Wt (${recWt.toStringAsFixed(Dec.weight)}) cannot be greater than issued weight (${maxAllowed.toStringAsFixed(Dec.weight)}).',

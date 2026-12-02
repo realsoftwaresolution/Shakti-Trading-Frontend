@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -646,56 +647,49 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
     }
   }
 
+  // Pen Wt (POLISH) = polish stock the selected From Manager still has for the
+  // selected Shape / Color / Clarity / Charni (empty = any), after purchases,
+  // transfers in / out, sales and memos - same rule as the transfer screens
+  // and the server check. Items already in this list are taken off.
+  int _polishPenWtRequest = 0;
   Future<void> _updatePolishPendingWeight(String clarityVal) async {
     if (_selectedItemType.value != 'POLISH/REJECTION') return;
     if (clarityVal.trim().isEmpty) {
+      ++_polishPenWtRequest;
       penWtController.clear();
       return;
     }
-
-    if (defaultController.polishPurchaseDetailList.isEmpty) {
-      await defaultController.ensurePolishPurchaseDetailsLoaded();
+    final int request = ++_polishPenWtRequest;
+    final double? left = await defaultController.polishStockLeft(
+      managerId: _selectedFromManagerId.value,
+      shapeCode: _resolveShapeCode(_selectedShape.value),
+      colorCode: _resolveColorCode(_selectedColor.value),
+      clarityCode: _resolveClarityCode(clarityVal),
+      charniCode: _resolveCharniCode(_selectedCharni.value),
+      entries: entries,
+      editingIndex: _editingEntryIndex,
+      excludeMemoIssueId: _isFromEdit ? int.tryParse(idController.text.trim()) : null,
+    );
+    if (!mounted || request != _polishPenWtRequest) return;
+    if (left == null) {
+      penWtController.clear(); // not loaded - the server still checks on save
+    } else {
+      penWtController.text = _penWtText(left);
     }
+  }
 
-    final int currentCompany = defaultController.companyCode.value;
-    final validMstIds = defaultController.polishPurchaseList
-        .where((p) {
-          if (currentCompany == 0) return true;
-          if (p.companyCode == null || p.companyCode == 0) return true;
-          return p.companyCode == currentCompany;
-        })
-        .map((p) => p.polishPurMstID)
-        .where((id) => id != null)
-        .toSet();
+  /// Weight entered is more than Pen Wt? Both compared at the company's
+  /// Weight decimals, so a value shown as equal is accepted.
+  bool _overPenWt(double wt, double penWt) =>
+      Dec.roundWeight(wt) > Dec.roundWeight(penWt);
 
-    final cleanSelected = clarityVal.trim().toLowerCase().replaceAll('-', '').replaceAll(' ', '');
-    final int? clarityCode = _resolveClarityCode(clarityVal);
-
-    final matchingDetails = defaultController.polishPurchaseDetailList.where((d) {
-      if (validMstIds.isNotEmpty && d.polishPurMstID != null && !validMstIds.contains(d.polishPurMstID)) {
-        return false;
-      }
-      final dName = d.clarity?.trim().toLowerCase().replaceAll('-', '').replaceAll(' ', '');
-      if (dName != null && dName.isNotEmpty && dName == cleanSelected) {
-        return true;
-      }
-      if (clarityCode != null && d.clarityCode != null && d.clarityCode == clarityCode) {
-        return true;
-      }
-      final dResolved = _resolveClarityCode(d.clarity);
-      if (clarityCode != null && dResolved != null && clarityCode == dResolved) {
-        return true;
-      }
-      return false;
-    }).toList();
-
-    double totalWt = 0.0;
-    for (var d in matchingDetails) {
-      final double w = double.tryParse(d.wt?.toString() ?? '0') ?? 0.0;
-      totalWt += w;
-    }
-
-    penWtController.text = totalWt > 0 ? totalWt.toStringAsFixed(Dec.weight) : Dec.zero(Dec.weight);
+  /// Stock left shown at the company's Weight decimals, rounded DOWN so the
+  /// weight shown can always be saved (rounding up could show more than the
+  /// server allows, e.g. 1.23456 -> 1.235 with 3 decimals).
+  String _penWtText(double left) {
+    final int d = Dec.weight;
+    final double f = math.pow(10, d).toDouble();
+    return ((left * f + 1e-6).floorToDouble() / f).toStringAsFixed(d);
   }
 
   void _addOrUpdateEntry() {
@@ -755,7 +749,7 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
     final double? penWt = penWtController.text.trim().isNotEmpty
         ? double.tryParse(penWtController.text.trim())
         : null;
-    if (penWt != null && wt > penWt) {
+    if (penWt != null && _overPenWt(wt, penWt)) {
       infoDialog(
         messageText:
             'Weight (${wt.toStringAsFixed(Dec.weight)}) cannot be greater than Pending Weight (${penWt.toStringAsFixed(Dec.weight)})',
@@ -873,6 +867,9 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
   // (+ rough type of the selected quality / charni) - same as the server check.
   int _penWtRequest = 0;
   Future<void> _refreshRoughPenWt() async {
+    if (_selectedItemType.value == 'POLISH/REJECTION') {
+      return _updatePolishPendingWeight(_selectedClarity.value);
+    }
     if (_selectedItemType.value != 'ROUGH') return;
     final String inv = _selectedItemInvNo.value.trim().isNotEmpty
         ? _selectedItemInvNo.value.trim()
@@ -895,7 +892,7 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
     if (left == null) {
       penWtController.clear(); // not loaded - the server still checks on save
     } else {
-      penWtController.text = left.toStringAsFixed(Dec.weight);
+      penWtController.text = _penWtText(left);
     }
   }
 
@@ -2461,7 +2458,10 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
                       hintText: 'Color',
                       isEnabled: _isEnabled && isPolish,
                       onChanged: (val) {
-                        if (val != null) _selectedColor.value = val;
+                        if (val != null) {
+                          _selectedColor.value = val;
+                          _refreshRoughPenWt();
+                        }
                       },
                     );
                   },
@@ -2481,7 +2481,10 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
                       hintText: 'Shape',
                       isEnabled: _isEnabled && isPolish,
                       onChanged: (val) {
-                        if (val != null) _selectedShape.value = val;
+                        if (val != null) {
+                          _selectedShape.value = val;
+                          _refreshRoughPenWt();
+                        }
                       },
                     );
                   },
@@ -2512,7 +2515,7 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
                         penWtController.text.trim().isNotEmpty
                             ? double.tryParse(penWtController.text.trim())
                             : null;
-                    if (penWt != null && wt > penWt) {
+                    if (penWt != null && _overPenWt(wt, penWt)) {
                       infoDialog(
                         messageText:
                             'Weight (${wt.toStringAsFixed(Dec.weight)}) cannot be greater than Pending Weight (${penWt.toStringAsFixed(Dec.weight)})',
