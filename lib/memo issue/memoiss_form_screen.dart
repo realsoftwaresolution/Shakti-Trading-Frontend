@@ -451,8 +451,19 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
 
   // ==================== CALCULATION & AUTO-FILL HELPERS ====================
 
+  /// Header $ Rate is 0: Rs <-> $ conversion isn't possible, so the side that
+  /// doesn't match the Rs/$ selection is kept at 0.
+  bool get _isZeroDollarRate =>
+      (double.tryParse(dollarRateController.text) ?? 100.0) <= 0;
+  bool get _isDollarCurrency => _selectedCurrency.value == '\$';
+
   void _updateItemAmountFromRs() {
     if (_isConvertingRate) return;
+    // $ Rate 0 with $ selected: Rate ($) drives the row, Rs stays 0.
+    if (_isZeroDollarRate && _isDollarCurrency) {
+      _updateItemAmountFromDollar();
+      return;
+    }
     _isConvertingRate = true;
     try {
       final double wt = double.tryParse(wtController.text) ?? 0.0;
@@ -467,6 +478,10 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
         final double amtD = wt * rateD;
         rateDollarController.text = rateD.toStringAsFixed(Dec.rateDollar);
         amountDollarController.text = amtD.toStringAsFixed(Dec.amountDollar);
+      } else {
+        // $ Rate 0 with Rs selected: Rate ($) and Amount ($) stay 0.
+        rateDollarController.text = 0.0.toStringAsFixed(Dec.rateDollar);
+        amountDollarController.text = 0.0.toStringAsFixed(Dec.amountDollar);
       }
     } finally {
       _isConvertingRate = false;
@@ -475,6 +490,11 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
 
   void _updateItemAmountFromDollar() {
     if (_isConvertingRate) return;
+    // $ Rate 0 with Rs selected: Rate (Rs) drives the row, $ stays 0.
+    if (_isZeroDollarRate && !_isDollarCurrency) {
+      _updateItemAmountFromRs();
+      return;
+    }
     _isConvertingRate = true;
     try {
       final double wt = double.tryParse(wtController.text) ?? 0.0;
@@ -758,14 +778,24 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
       return;
     }
 
-    final double rateRs = double.tryParse(rateRsController.text) ?? 0.0;
-    if (rateRs <= 0) {
-      infoDialog(messageText: 'Please enter valid Rate (Rs)');
-      _rateRsFocus.requestFocus();
+    // $ Rate 0: only the selected currency's rate is used, the other side is 0.
+    final bool zeroDollarRate = _isZeroDollarRate;
+    final bool dollarOnly = zeroDollarRate && _isDollarCurrency;
+    final bool rsOnly = zeroDollarRate && !_isDollarCurrency;
+    final double rateRs =
+        dollarOnly ? 0.0 : (double.tryParse(rateRsController.text) ?? 0.0);
+    final double rateD =
+        rsOnly ? 0.0 : (double.tryParse(rateDollarController.text) ?? 0.0);
+    if (dollarOnly ? rateD <= 0 : rateRs <= 0) {
+      infoDialog(
+        messageText: dollarOnly
+            ? 'Please enter valid Rate (\$)'
+            : 'Please enter valid Rate (Rs)',
+      );
+      (dollarOnly ? _rateDollarFocus : _rateRsFocus).requestFocus();
       return;
     }
 
-    final double rateD = double.tryParse(rateDollarController.text) ?? 0.0;
     final double amtRs = wt * rateRs;
     final double amtD = wt * rateD;
 
@@ -2023,6 +2053,7 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
                     onChanged: (val) {
                       if (val != null) {
                         _selectedCurrency.value = val;
+                        _updateItemAmountFromRs();
                       }
                     },
                   ),

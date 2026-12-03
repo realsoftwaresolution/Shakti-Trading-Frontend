@@ -3,6 +3,7 @@ import 'package:real_web_rough_entry_system/purchase/outstanding_purchase_detail
 import 'package:syncfusion_flutter_core/core.dart';
 
 import '../common/widgets.dart';
+import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 
 class HorizontalListPartyWithArrows extends StatefulWidget {
   final List<OutstandingPurchaseSaleDetails> payments;
@@ -155,7 +156,7 @@ class _HorizontalListWithArrowsState extends State<HorizontalListPartyWithArrows
                         ),
                         const SizedBox(width: 8),
                         Text(
-                          '₹${payment.bAmtRs!.toStringAsFixed(2)}',
+                          '₹${payment.bAmtRs!.toStringAsFixed(Dec.amountRs)}',
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 16,

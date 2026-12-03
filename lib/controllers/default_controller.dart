@@ -6781,6 +6781,7 @@ class DefaultController extends GetxController {
 
   Map<String, dynamic> _polishSaleMasterParams({
     required DateTime invoiceDate,
+    DateTime? invDate,
     required String sflag,
     invoiceNo,
     partyCode,
@@ -6799,12 +6800,13 @@ class DefaultController extends GetxController {
     Map<String, dynamic>? summary,
   }) {
     final String now = DateFormat('yyyy-MM-dd HH:mm:ss').format(DateTime.now());
-    final String invDate = DateFormat('yyyy-MM-dd HH:mm:ss').format(invoiceDate);
+    final String invDateText = DateFormat('yyyy-MM-dd HH:mm:ss').format(invoiceDate);
     return {
-      "PolishDate": invDate,
+      "PolishDate": invDateText,
       // Only a placeholder on create - the server generates the real Invoice No
       if (invoiceNo != null && invoiceNo.toString().isNotEmpty) "InvoiceNo": "$invoiceNo",
-      "InvoiceDate": invDate,
+      // Inv Date field when given, else the Date (as before)
+      "InvoiceDate": DateFormat('yyyy-MM-dd HH:mm:ss').format(invDate ?? invoiceDate),
       if (dueDays != null) "DueDay": int.tryParse(dueDays.toString()) ?? 0,
       if (dueDate != null) "DueDate": dueDate,
       "TotRsAmt": totalAmt,
@@ -6975,6 +6977,7 @@ class DefaultController extends GetxController {
   Future<Map<String, dynamic>?> addPolishSaleData({
     required String partyCode,
     required DateTime invoiceDate,
+    DateTime? invDate, // Inv Date field (InvoiceDate); invoiceDate = Date
     String? brokerCode,
     dueDays,
     dueDate,
@@ -6996,6 +6999,7 @@ class DefaultController extends GetxController {
         'master': _polishSaleMasterParams(
           sflag: 'I',
           invoiceDate: invoiceDate,
+          invDate: invDate,
           partyCode: partyCode,
           brokerCode: brokerCode,
           dueDays: dueDays,
@@ -7013,7 +7017,8 @@ class DefaultController extends GetxController {
         ),
         'items': _polishSaleItemRows(entries),
         'ledger': _polishSaleLedgerRows(
-          invoiceDate: invoiceDate,
+          // Ledger on the Inv Date, like Rough / Polish Purchase
+          invoiceDate: invDate ?? invoiceDate,
           partyCode: partyCode,
           brokerCode: brokerCode,
           dueDays: dueDays,
@@ -7057,6 +7062,7 @@ class DefaultController extends GetxController {
     required String invoiceNo,
     required String partyCode,
     required DateTime invoiceDate,
+    DateTime? invDate, // Inv Date field (InvoiceDate); invoiceDate = Date
     String? brokerCode,
     dueDays,
     dueDate,
@@ -7078,6 +7084,7 @@ class DefaultController extends GetxController {
         'master': _polishSaleMasterParams(
           sflag: 'U',
           invoiceDate: invoiceDate,
+          invDate: invDate,
           partyCode: partyCode,
           brokerCode: brokerCode,
           dueDays: dueDays,
@@ -7095,7 +7102,8 @@ class DefaultController extends GetxController {
         ),
         'items': _polishSaleItemRows(entries),
         'ledger': _polishSaleLedgerRows(
-          invoiceDate: invoiceDate,
+          // Ledger on the Inv Date, like Rough / Polish Purchase
+          invoiceDate: invDate ?? invoiceDate,
           partyCode: partyCode,
           brokerCode: brokerCode,
           dueDays: dueDays,

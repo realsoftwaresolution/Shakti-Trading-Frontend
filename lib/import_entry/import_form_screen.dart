@@ -22,10 +22,10 @@ import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 ///
 /// Main details : ID (auto), Date, Manager, Kapan No
 /// Sub details  : Polish Type, Shape, Clarity, Charni, Color, Pcs, Wt,
-///                Less Rate, Less Amount, Rate, Amount, Final Amount, Round Of
+///                Rate, Rate %, Less Rate, Less Amount, Amount, Final Amount, Round Of
 ///
+///   Less Rate    = Rate - Rate % of Rate   (Rate 100, Rate % 2 -> 98; not typed)
 ///   Less Amount  = Wt x Less Rate
-///   Rate         = Less Rate
 ///   Amount       = Less Amount
 ///   Final Amount = Amount (can be changed to round it)
 ///   Round Of     = Amount - Final Amount
@@ -65,7 +65,8 @@ class ImportFormScreenState extends State<ImportFormScreen> {
   final TextEditingController wtController = TextEditingController();
   final TextEditingController lessRateController = TextEditingController();
   final TextEditingController lessAmountController = TextEditingController(text: '0.00');
-  final TextEditingController rateController = TextEditingController(text: '0.00');
+  final TextEditingController rateController = TextEditingController();
+  final TextEditingController ratePerController = TextEditingController();
   final TextEditingController amountController = TextEditingController(text: '0.00');
   final TextEditingController finalAmountController = TextEditingController(text: '0.00');
   final TextEditingController roundOfController = TextEditingController(text: '0.00');
@@ -81,7 +82,8 @@ class ImportFormScreenState extends State<ImportFormScreen> {
   final FocusNode _colorFocus = FocusNode();
   final FocusNode _pcsFocus = FocusNode();
   final FocusNode _wtFocus = FocusNode();
-  final FocusNode _lessRateFocus = FocusNode();
+  final FocusNode _rateFocus = FocusNode();
+  final FocusNode _ratePerFocus = FocusNode();
   final FocusNode _finalAmountFocus = FocusNode();
 
   final DataGridController _dataGridController = DataGridController();
@@ -91,7 +93,7 @@ class ImportFormScreenState extends State<ImportFormScreen> {
   // space the tab really has (the sidebar takes part of the screen).
   static const double _mobileWidth = 700;
   static const double _tabletWidth = 1100;
-  static const double _entryRowWidth = 1300; // sub details fit on one line
+  static const double _entryRowWidth = 1360; // sub details fit on one line
 
   /// Items on the screen. Each map keeps codes + values of one row.
   List<Map<String, dynamic>> entries = [];
@@ -122,8 +124,13 @@ class ImportFormScreenState extends State<ImportFormScreen> {
   /// Average (weighted by Wt): Tot Less Amount / Tot Wt.
   double get avgLessRate => totalWt == 0 ? 0.0 : totalLessAmount / totalWt;
 
-  /// Average (weighted by Wt): Tot Amount / Tot Wt.
-  double get avgRate => totalWt == 0 ? 0.0 : totalAmount / totalWt;
+  /// Average (weighted by Wt): sum of (Wt x Rate) / Tot Wt.
+  double get avgRate => totalWt == 0
+      ? 0.0
+      : entries.fold(0.0, (p, e) => p + _num(e['wt']) * _num(e['rate'])) / totalWt;
+
+  /// Less Rate = Rate - Rate % of Rate (Rate 100, Rate % 2 -> 98).
+  double _lessRateOf(double rate, double ratePer) => rate - rate * ratePer / 100;
 
   @override
   void initState() {
@@ -158,7 +165,7 @@ class ImportFormScreenState extends State<ImportFormScreen> {
   void dispose() {
     for (final c in [
       idController, dateController, kapanNoController, pcsController, wtController, lessRateController,
-      lessAmountController, rateController, amountController, finalAmountController, roundOfController,
+      lessAmountController, rateController, ratePerController, amountController, finalAmountController, roundOfController,
       fromDateController, toDateController,
     ]) {
       c.dispose();
@@ -166,7 +173,7 @@ class ImportFormScreenState extends State<ImportFormScreen> {
     _tableScroll.dispose();
     for (final f in [
       _dateFocus, _managerFocus, _kapanNoFocus, _polishTypeFocus, _shapeFocus, _clarityFocus, _charniFocus,
-      _colorFocus, _pcsFocus, _wtFocus, _lessRateFocus, _finalAmountFocus,
+      _colorFocus, _pcsFocus, _wtFocus, _rateFocus, _ratePerFocus, _finalAmountFocus,
     ]) {
       f.dispose();
     }
@@ -293,14 +300,15 @@ class ImportFormScreenState extends State<ImportFormScreen> {
   }
 
   // ==================== ITEM CALCULATION ====================
-  /// Less Amount = Wt x Less Rate, Rate = Less Rate, Amount = Less Amount,
-  /// Final Amount = Amount, Round Of = Amount - Final (0 until Final is changed).
+  /// Less Rate = Rate - Rate % of Rate, Less Amount = Wt x Less Rate,
+  /// Amount = Less Amount, Final Amount = Amount,
+  /// Round Of = Amount - Final (0 until Final is changed).
   void _recalcItem({bool keepFinal = false}) {
     final double wt = _num(wtController.text);
-    final double lessRate = _num(lessRateController.text);
+    final double lessRate = _lessRateOf(_num(rateController.text), _num(ratePerController.text));
     final double lessAmount = wt * lessRate;
+    lessRateController.text = lessRate.toStringAsFixed(Dec.rateRs);
     lessAmountController.text = lessAmount.toStringAsFixed(Dec.amountRs);
-    rateController.text = lessRate.toStringAsFixed(Dec.rateRs);
     amountController.text = lessAmount.toStringAsFixed(Dec.amountRs);
     if (!keepFinal) finalAmountController.text = lessAmount.toStringAsFixed(Dec.amountRs);
     _recalcRoundOf();
@@ -322,9 +330,10 @@ class ImportFormScreenState extends State<ImportFormScreen> {
     _selectedColor.value = '';
     pcsController.clear();
     wtController.clear();
-    lessRateController.clear();
+    rateController.clear();
+    ratePerController.clear();
+    lessRateController.text = '0.00';
     lessAmountController.text = '0.00';
-    rateController.text = '0.00';
     amountController.text = '0.00';
     finalAmountController.text = '0.00';
     roundOfController.text = '0.00';
@@ -337,20 +346,27 @@ class ImportFormScreenState extends State<ImportFormScreen> {
       _polishTypeFocus.requestFocus();
       return;
     }
-    // Wt and Less Rate can not be empty
+    // Wt and Rate can not be empty
     final double wt = _num(wtController.text);
     if (wtController.text.trim().isEmpty || wt <= 0) {
       infoDialog(messageText: 'Please enter Wt');
       _wtFocus.requestFocus();
       return;
     }
-    final double lessRate = _num(lessRateController.text);
-    if (lessRateController.text.trim().isEmpty || lessRate <= 0) {
-      infoDialog(messageText: 'Please enter Less Rate');
-      _lessRateFocus.requestFocus();
+    final double rate = _num(rateController.text);
+    if (rateController.text.trim().isEmpty || rate <= 0) {
+      infoDialog(messageText: 'Please enter Rate');
+      _rateFocus.requestFocus();
+      return;
+    }
+    final double ratePer = _num(ratePerController.text);
+    if (ratePer < 0 || ratePer >= 100) {
+      infoDialog(messageText: 'Rate % must be from 0 to less than 100');
+      _ratePerFocus.requestFocus();
       return;
     }
 
+    final double lessRate = _lessRateOf(rate, ratePer);
     final double lessAmount = wt * lessRate;
     final double amount = lessAmount;
     final double finalAmount =
@@ -366,9 +382,10 @@ class ImportFormScreenState extends State<ImportFormScreen> {
       'colorCode': int.tryParse(_selectedColor.value),
       'pcs': int.tryParse(pcsController.text.trim()) ?? 0,
       'wt': wt.toStringAsFixed(Dec.weight),
+      'rate': rate.toStringAsFixed(Dec.rateRs),
+      'ratePer': ratePer.toStringAsFixed(2),
       'lessRate': lessRate.toStringAsFixed(Dec.rateRs),
       'lessAmount': lessAmount.toStringAsFixed(Dec.amountRs),
-      'rate': lessRate.toStringAsFixed(Dec.rateRs),
       'amount': amount.toStringAsFixed(Dec.amountRs),
       'finalAmount': finalAmount.toStringAsFixed(Dec.amountRs),
       'roundOf': (amount - finalAmount).toStringAsFixed(Dec.amountRs),
@@ -397,7 +414,8 @@ class ImportFormScreenState extends State<ImportFormScreen> {
       _selectedColor.value = e['colorCode']?.toString() ?? '';
       pcsController.text = e['pcs']?.toString() ?? '0';
       wtController.text = e['wt']?.toString() ?? '';
-      lessRateController.text = e['lessRate']?.toString() ?? '';
+      rateController.text = e['rate']?.toString() ?? '';
+      ratePerController.text = e['ratePer']?.toString() ?? '0.00';
       finalAmountController.text = e['finalAmount']?.toString() ?? '';
       _recalcItem(keepFinal: true);
     });
@@ -517,6 +535,7 @@ class ImportFormScreenState extends State<ImportFormScreen> {
           colorCode: entries[i]['colorCode'] as int?,
           pcs: int.tryParse(entries[i]['pcs']?.toString() ?? '0') ?? 0,
           wt: _num(entries[i]['wt']),
+          ratePer: _num(entries[i]['ratePer']),
           lessRate: _num(entries[i]['lessRate']),
           lessAmount: _num(entries[i]['lessAmount']),
           rate: _num(entries[i]['rate']),
@@ -623,9 +642,10 @@ class ImportFormScreenState extends State<ImportFormScreen> {
               'colorCode': d.colorCode,
               'pcs': d.pcs,
               'wt': d.wt.toStringAsFixed(Dec.weight),
+              'rate': d.rate.toStringAsFixed(Dec.rateRs),
+              'ratePer': d.ratePer.toStringAsFixed(2),
               'lessRate': d.lessRate.toStringAsFixed(Dec.rateRs),
               'lessAmount': d.lessAmount.toStringAsFixed(Dec.amountRs),
-              'rate': d.rate.toStringAsFixed(Dec.rateRs),
               'amount': d.amount.toStringAsFixed(Dec.amountRs),
               'finalAmount': d.finalAmount.toStringAsFixed(Dec.amountRs),
               'roundOf': d.roundOf.toStringAsFixed(Dec.amountRs),
@@ -907,22 +927,34 @@ class ImportFormScreenState extends State<ImportFormScreen> {
       label: 'Wt *',
       controller: wtController,
       focusNode: _wtFocus,
-      nextFocusNode: _lessRateFocus,
+      nextFocusNode: _rateFocus,
       enabled: _isEnabled,
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       inputFormatters: [Dec.inputFormatter(Dec.weight)],
       hintText: '0.000',
       onChanged: (_) => setState(() => _recalcItem()),
-      onFieldSubmitted: (_) => _lessRateFocus.requestFocus(),
+      onFieldSubmitted: (_) => _rateFocus.requestFocus(),
     );
-    final lessRate = AppTextField(
-      label: 'Less Rate *',
-      controller: lessRateController,
-      focusNode: _lessRateFocus,
-      nextFocusNode: _finalAmountFocus,
+    final rate = AppTextField(
+      label: 'Rate *',
+      controller: rateController,
+      focusNode: _rateFocus,
+      nextFocusNode: _ratePerFocus,
       enabled: _isEnabled,
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       inputFormatters: [Dec.inputFormatter(Dec.rateRs)],
+      hintText: '0.00',
+      onChanged: (_) => setState(() => _recalcItem()),
+      onFieldSubmitted: (_) => _ratePerFocus.requestFocus(),
+    );
+    final ratePer = AppTextField(
+      label: 'Rate %',
+      controller: ratePerController,
+      focusNode: _ratePerFocus,
+      nextFocusNode: _finalAmountFocus,
+      enabled: _isEnabled,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      inputFormatters: [Dec.inputFormatter(2)],
       hintText: '0.00',
       onChanged: (_) => setState(() => _recalcItem()),
       onFieldSubmitted: (_) => _finalAmountFocus.requestFocus(),
@@ -970,13 +1002,14 @@ class ImportFormScreenState extends State<ImportFormScreen> {
       _EntryField(clarity, 100, 0.08),
       _EntryField(charni, 100, 0.08),
       _EntryField(color, 85, 0.07),
-      _EntryField(pcs, 45, 0.05),
+      _EntryField(pcs, 45, 0.04),
       _EntryField(wt, 70, 0.07),
-      _EntryField(lessRate, 70, 0.08),
-      _EntryField(readOnlyField('Less Amount', lessAmountController), 80, 0.08),
-      _EntryField(readOnlyField('Rate', rateController), 70, 0.07),
-      _EntryField(readOnlyField('Amount', amountController), 80, 0.08),
-      _EntryField(finalAmount, 80, 0.08),
+      _EntryField(rate, 70, 0.07),
+      _EntryField(ratePer, 55, 0.04),
+      _EntryField(readOnlyField('Less Rate', lessRateController), 70, 0.08),
+      _EntryField(readOnlyField('Less Amount', lessAmountController), 80, 0.07),
+      _EntryField(readOnlyField('Amount', amountController), 80, 0.07),
+      _EntryField(finalAmount, 80, 0.07),
       _EntryField(readOnlyField('Round Of', roundOfController), 70, 0.07),
     ];
     return LayoutBuilder(builder: (context, constraints) {
@@ -1078,7 +1111,7 @@ class ImportFormScreenState extends State<ImportFormScreen> {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(8),
         child: LayoutBuilder(builder: (context, constraints) {
-          const double minWidth = 1450;
+          const double minWidth = 1520;
           final double width = constraints.maxWidth.isFinite && constraints.maxWidth > minWidth
               ? constraints.maxWidth
               : minWidth;
@@ -1103,13 +1136,14 @@ class ImportFormScreenState extends State<ImportFormScreen> {
                   6: FlexColumnWidth(1.2), // Color
                   7: FixedColumnWidth(55), // Pcs
                   8: FixedColumnWidth(80), // Wt
-                  9: FixedColumnWidth(85), // Less Rate
-                  10: FixedColumnWidth(100), // Less Amount
-                  11: FixedColumnWidth(80), // Rate
-                  12: FixedColumnWidth(100), // Amount
-                  13: FixedColumnWidth(105), // Final Amount
-                  14: FixedColumnWidth(80), // Round Of
-                  15: FixedColumnWidth(85), // Actions
+                  9: FixedColumnWidth(80), // Rate
+                  10: FixedColumnWidth(70), // Rate %
+                  11: FixedColumnWidth(85), // Less Rate
+                  12: FixedColumnWidth(100), // Less Amount
+                  13: FixedColumnWidth(100), // Amount
+                  14: FixedColumnWidth(105), // Final Amount
+                  15: FixedColumnWidth(80), // Round Of
+                  16: FixedColumnWidth(85), // Actions
                 },
                 children: [
                   TableRow(
@@ -1124,9 +1158,10 @@ class ImportFormScreenState extends State<ImportFormScreen> {
                       _cell('Color', header: true),
                       _cell('Pcs', header: true, align: r),
                       _cell('Wt', header: true, align: r),
+                      _cell('Rate', header: true, align: r),
+                      _cell('Rate %', header: true, align: r),
                       _cell('Less Rate', header: true, align: r),
                       _cell('Less Amount', header: true, align: r),
-                      _cell('Rate', header: true, align: r),
                       _cell('Amount', header: true, align: r),
                       _cell('Final Amount', header: true, align: r),
                       _cell('Round Of', header: true, align: r),
@@ -1150,9 +1185,10 @@ class ImportFormScreenState extends State<ImportFormScreen> {
                         _cell(_name(getColorName, entries[i]['colorCode'])),
                         _cell(entries[i]['pcs']?.toString() ?? '0', align: r),
                         _cell(entries[i]['wt']?.toString() ?? Dec.zero(Dec.weight), align: r),
+                        _cell(entries[i]['rate']?.toString() ?? '0.00', align: r),
+                        _cell(entries[i]['ratePer']?.toString() ?? '0.00', align: r),
                         _cell(entries[i]['lessRate']?.toString() ?? '0.00', align: r),
                         _cell(entries[i]['lessAmount']?.toString() ?? '0.00', align: r),
-                        _cell(entries[i]['rate']?.toString() ?? '0.00', align: r),
                         _cell(entries[i]['amount']?.toString() ?? '0.00', align: r),
                         _cell(entries[i]['finalAmount']?.toString() ?? '0.00', align: r),
                         _cell(entries[i]['roundOf']?.toString() ?? '0.00', align: r),
@@ -1190,9 +1226,10 @@ class ImportFormScreenState extends State<ImportFormScreen> {
                       for (int k = 0; k < 6; k++) _cell('', header: true),
                       _cell('$totalPcs', header: true, align: r),
                       _cell(totalWt.toStringAsFixed(Dec.weight), header: true, align: r),
+                      _cell(avgRate.toStringAsFixed(Dec.rateRs), header: true, align: r),
+                      _cell('', header: true),
                       _cell(avgLessRate.toStringAsFixed(Dec.rateRs), header: true, align: r),
                       _cell(totalLessAmount.toStringAsFixed(Dec.amountRs), header: true, align: r),
-                      _cell(avgRate.toStringAsFixed(Dec.rateRs), header: true, align: r),
                       _cell(totalAmount.toStringAsFixed(Dec.amountRs), header: true, align: r),
                       _cell(totalFinalAmount.toStringAsFixed(Dec.amountRs), header: true, align: r),
                       _cell(totalRoundOf.toStringAsFixed(Dec.amountRs), header: true, align: r),

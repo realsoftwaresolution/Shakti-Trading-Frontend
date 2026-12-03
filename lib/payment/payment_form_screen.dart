@@ -1821,7 +1821,7 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
     return AnimatedBuilder(
       animation: controller,
       builder: (context, _) {
-        final val = controller.text.isEmpty ? '0.00' : controller.text;
+        final val = controller.text.isEmpty ? Dec.zero(Dec.amountRs) : controller.text;
         return Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
           decoration: BoxDecoration(

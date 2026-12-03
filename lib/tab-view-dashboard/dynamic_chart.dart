@@ -326,7 +326,7 @@ class AnalyticsDashboard extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          Text('\$${value.toStringAsFixed(2)}'),
+          Text('\$${value.toStringAsFixed(Dec.amountDollar)}'),
         ],
       ),
     );
@@ -584,6 +584,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:real_web_rough_entry_system/purchase/purchase_details_model.dart';
+import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 
 class AnalyticsDashboard extends StatefulWidget {
   final RxList<PurchaseDetailsModel> purchaseData;
@@ -605,7 +606,7 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
           children: [
             _buildCard(
               title: 'Total Purchase',
-              value: calculateTotalPurchase().toStringAsFixed(2),
+              value: calculateTotalPurchase().toStringAsFixed(Dec.amountRs),
               change: '+14%',
               color: Colors.green,
               child: _buildPurchaseLineChart(),
@@ -613,7 +614,7 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
             const SizedBox(width: 16),
             _buildCard(
               title: 'Total Sales',
-              value: calculateTotalSales().toStringAsFixed(2),
+              value: calculateTotalSales().toStringAsFixed(Dec.amountRs),
               change: '-21%',
               color: Colors.red,
               child: _buildSaleLineChart(),

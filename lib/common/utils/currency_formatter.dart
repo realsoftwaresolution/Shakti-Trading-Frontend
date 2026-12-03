@@ -1,26 +1,23 @@
 import 'package:intl/intl.dart';
+import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 
 /// Centralized utility for formatting currency in Indian numbering system.
+/// Full amounts use the Amount ₹ decimal places from Company Master (Dec.amountRs).
 class CurrencyFormatter {
-  static final NumberFormat _inrFormatter = NumberFormat.currency(
-    locale: 'en_IN',
-    symbol: '₹ ',
-    decimalDigits: 2,
-  );
-
-  static final NumberFormat _inrNoSymbolFormatter = NumberFormat.currency(
-    locale: 'en_IN',
-    symbol: '',
-    decimalDigits: 2,
-  );
+  static NumberFormat _formatter(bool showSymbol) => NumberFormat.currency(
+        locale: 'en_IN',
+        symbol: showSymbol ? '₹ ' : '',
+        decimalDigits: Dec.amountRs,
+      );
 
   /// Formats amount into Indian Rupee format, e.g. "₹ 1,54,15,94,388.07"
   static String formatInr(num? amount, {bool showSymbol = true}) {
-    if (amount == null) return showSymbol ? '₹ 0.00' : '0.00';
+    if (amount == null) {
+      final zero = Dec.zero(Dec.amountRs);
+      return showSymbol ? '₹ $zero' : zero;
+    }
     final absVal = amount.abs();
-    final formatted = showSymbol
-        ? _inrFormatter.format(absVal)
-        : _inrNoSymbolFormatter.format(absVal).trim();
+    final formatted = _formatter(showSymbol).format(absVal).trim();
     if (amount < 0) {
       return showSymbol ? '- $formatted' : '-$formatted';
     }
@@ -32,6 +29,8 @@ class CurrencyFormatter {
   /// 21074602.60   -> "₹ 2.11 Cr"
   /// 162159.00     -> "₹ 1.62 L"
   /// 81244.36      -> "₹ 81.24 K"
+  /// Cr / L / K are abbreviations, so they keep 2 decimals; amounts below
+  /// 1,000 are shown in full with the Amount ₹ decimal places.
   static String formatInrCompact(num? amount, {bool showSymbol = true}) {
     if (amount == null) return showSymbol ? '₹ 0' : '0';
     final isNegative = amount < 0;
@@ -50,13 +49,13 @@ class CurrencyFormatter {
       final k = absVal / 1000;
       return '$prefix${k.toStringAsFixed(2)} K';
     } else {
-      return '$prefix${absVal.toStringAsFixed(2)}';
+      return '$prefix${absVal.toStringAsFixed(Dec.amountRs)}';
     }
   }
 
   /// Formats negative amounts cleanly with accounting Dr/Cr or sign, e.g. "₹ 11,10,828.61 Dr"
   static String formatInrAccounting(num? amount) {
-    if (amount == null) return '₹ 0.00';
+    if (amount == null) return '₹ ${Dec.zero(Dec.amountRs)}';
     final absFormatted = formatInr(amount.abs());
     if (amount < 0) {
       return '$absFormatted Dr';

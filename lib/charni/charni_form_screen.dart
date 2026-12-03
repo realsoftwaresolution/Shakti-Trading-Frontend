@@ -219,11 +219,18 @@ class CharniFormScreenState extends State<CharniFormScreen> {
 
   void _loadFromRow(DataGridRow row) {
     final dynamic cellVal = row.getCells()[0].value;
-    final item = defaultController.charniModelList.firstWhere(
-      (entry) =>
-          entry.charniCode == cellVal || entry.charniMstID == cellVal,
-      orElse: () => CharniModel(),
-    );
+    // The grid's Code column shows CharniCode, so match on CharniCode only.
+    // Matching "CharniCode == x || CharniMstID == x" picked the wrong row
+    // when one record's MstID equals another record's Code (e.g. Code 33
+    // matched MstID 33, which is Code 9). Fall back to MstID only for rows
+    // that have no CharniCode at all.
+    final item = defaultController.charniModelList.firstWhereOrNull(
+          (entry) => entry.charniCode != null && entry.charniCode == cellVal,
+        ) ??
+        defaultController.charniModelList.firstWhere(
+          (entry) => entry.charniCode == null && entry.charniMstID == cellVal,
+          orElse: () => CharniModel(),
+        );
 
     final int code = item.charniCode ??
         item.charniMstID ??

@@ -72,6 +72,31 @@ class Dec {
     return dollar ? amountDollar : amountRs;
   }
 
+  static final RegExp _measureCol = RegExp(
+      r'wt|weight|carat|\bcts?\b|amt|amount|rate|exchange|bal|\brs\b|\$|dollar|debit|credit|price|value');
+  static final RegExp _countCol = RegExp(r'\b(id|pcs?|days?|code|no|count|invoices|sr|srno)\b');
+
+  /// Text for a report / grid cell: numbers in weight, rate and amount columns
+  /// get the company's decimal places; everything else is shown as it is.
+  static String formatCell(String column, dynamic value) {
+    if (value == null) return '';
+    final String l = column.toLowerCase();
+    final num? n = value is num ? value : null;
+    if (n == null || !_measureCol.hasMatch(l) || _countCol.hasMatch(l)) {
+      return value.toString();
+    }
+    return numberFormat(forLabel(column)).format(n);
+  }
+
+  /// Text for a grid totals cell: [value] is the grid's summary text.
+  static String formatSummary(String? column, String value) {
+    final double? n = double.tryParse(value);
+    if (column == null || n == null) return value;
+    final String l = column.toLowerCase();
+    if (!_measureCol.hasMatch(l) || _countCol.hasMatch(l)) return value;
+    return formatCell(column, n);
+  }
+
   /// Zero written with [decimals] places, e.g. 3 -> "0.000", 0 -> "0".
   static String zero(int decimals) => 0.0.toStringAsFixed(decimals);
 

@@ -47,6 +47,22 @@ class PolishSaleModel {
   String? pCID;
   int? ever;
   int? companyCode;
+  // Footer LESS1 / LESS2 / ADD / Total / Remark (old Polish Sale Loose screen)
+  String? chkLess1;
+  dynamic less1Per;
+  dynamic less1Rs;
+  dynamic less1Usd;
+  String? chkLess2;
+  dynamic less2Per;
+  dynamic less2Rs;
+  dynamic less2Usd;
+  String? chkAdd;
+  dynamic addPer;
+  dynamic addRs;
+  dynamic addUsd;
+  dynamic saleTotRs;
+  dynamic saleTotUsd;
+  String? remark;
 
   PolishSaleModel(
       {this.polishSaleMstID,
@@ -96,7 +112,22 @@ class PolishSaleModel {
         this.logID,
         this.pCID,
         this.ever,
-        this.companyCode});
+        this.companyCode,
+        this.chkLess1,
+        this.less1Per,
+        this.less1Rs,
+        this.less1Usd,
+        this.chkLess2,
+        this.less2Per,
+        this.less2Rs,
+        this.less2Usd,
+        this.chkAdd,
+        this.addPer,
+        this.addRs,
+        this.addUsd,
+        this.saleTotRs,
+        this.saleTotUsd,
+        this.remark});
 
   PolishSaleModel.fromJson(Map<String, dynamic> json) {
     polishSaleMstID = json['PolishSaleMstID'];
@@ -147,6 +178,21 @@ class PolishSaleModel {
     pCID = json['PCID'];
     ever = json['Ever'];
     companyCode = json['CompanyCode'];
+    chkLess1 = json['ChkLess1']?.toString();
+    less1Per = json['Less1Per'];
+    less1Rs = json['Less1Rs'];
+    less1Usd = json['Less1Usd'];
+    chkLess2 = json['ChkLess2']?.toString();
+    less2Per = json['Less2Per'];
+    less2Rs = json['Less2Rs'];
+    less2Usd = json['Less2Usd'];
+    chkAdd = json['ChkAdd']?.toString();
+    addPer = json['AddPer'];
+    addRs = json['AddRs'];
+    addUsd = json['AddUsd'];
+    saleTotRs = json['SaleTotRs'];
+    saleTotUsd = json['SaleTotUsd'];
+    remark = json['Remark']?.toString();
   }
 
   Map<String, dynamic> toJson() {
@@ -199,6 +245,21 @@ class PolishSaleModel {
     data['PCID'] = pCID;
     data['Ever'] = ever;
     data['CompanyCode'] = companyCode;
+    data['ChkLess1'] = chkLess1;
+    data['Less1Per'] = less1Per;
+    data['Less1Rs'] = less1Rs;
+    data['Less1Usd'] = less1Usd;
+    data['ChkLess2'] = chkLess2;
+    data['Less2Per'] = less2Per;
+    data['Less2Rs'] = less2Rs;
+    data['Less2Usd'] = less2Usd;
+    data['ChkAdd'] = chkAdd;
+    data['AddPer'] = addPer;
+    data['AddRs'] = addRs;
+    data['AddUsd'] = addUsd;
+    data['SaleTotRs'] = saleTotRs;
+    data['SaleTotUsd'] = saleTotUsd;
+    data['Remark'] = remark;
     return data;
   }
 }

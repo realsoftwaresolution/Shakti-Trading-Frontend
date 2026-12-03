@@ -73,7 +73,7 @@ class BookPartyCreditDebitDataGrid extends DataGridSource {
           alignment: Alignment.centerLeft,
           padding: const EdgeInsets.symmetric(horizontal: 5.0),
           child: Text(
-            dataGridCell.value.toString(),
+            Dec.formatCell(dataGridCell.columnName, dataGridCell.value),
             style: TextStyle(
               fontSize: 12,
               color: isSummaryRow
@@ -315,7 +315,7 @@ class BookPartyCreditDebitDataGrid extends DataGridSource {
       padding: const EdgeInsets.symmetric(horizontal: 5.0),
       child: Text(
         /*isFirstColumn ? 'Total' :*/
-        summaryValue, // 'Total' in the first column
+        Dec.formatSummary(summaryColumn?.columnName, summaryValue),
         style: TextStyle(
           fontSize: 12,
           color: AppColors.textPrimary,

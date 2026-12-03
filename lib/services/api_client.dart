@@ -18,11 +18,20 @@ class ApiClient {
   late Dio dio;
   Timer? _refreshTimer;
 
-  /// API server. Local by default (the API runs with `npm start` on port 8080).
-  /// To use another server without editing code, build / run with e.g.
-  ///   flutter run -d chrome --dart-define=API_BASE_URL=http://50.62.183.116:302/
-  static const String defaultBaseUrl =
-      String.fromEnvironment('API_BASE_URL', defaultValue: 'http://localhost:8080/');
+  /// Live API server, used by release builds (`flutter build web`).
+  static const String liveBaseUrl = 'http://50.62.183.116:302/';
+
+  /// Local API server, used by `flutter run` (the API runs with `npm start`
+  /// on port 8080).
+  static const String localBaseUrl = 'http://localhost:8080/';
+
+  /// Release builds call the live server and debug runs call localhost.
+  /// To use another server without editing code, pass e.g.
+  ///   --dart-define=API_BASE_URL=http://localhost:8080/
+  static const String _apiBaseUrlOverride = String.fromEnvironment('API_BASE_URL');
+  static const String defaultBaseUrl = _apiBaseUrlOverride != ''
+      ? _apiBaseUrlOverride
+      : (kReleaseMode ? liveBaseUrl : localBaseUrl);
   String baseUrl = defaultBaseUrl;
 
   ApiClient._internal() {

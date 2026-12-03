@@ -14,6 +14,7 @@ import 'package:real_web_rough_entry_system/report/party_outstanding_report.dart
 import 'package:real_web_rough_entry_system/services/api_service.dart';
 import 'package:syncfusion_flutter_datagrid/datagrid.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart';
+import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 
 /// PURCHASE DETAILS (Rough + Polish Purchase) and SALES DETAILS (Polish Sale).
 /// Data from GET rough-entry/report/purchase-details and /sales-details:
@@ -85,8 +86,7 @@ class _Col {
   bool get summed => type == _ColType.integer || type == _ColType.weight || type == _ColType.money;
 }
 
-final NumberFormat _money = NumberFormat('#,##0.00');
-final NumberFormat _wt = NumberFormat('#,##0.000');
+// Amounts, rates and weights use the Company Master decimal settings (Dec).
 
 double _d(dynamic v) => v == null ? 0.0 : (v is num ? v.toDouble() : double.tryParse(v.toString()) ?? 0.0);
 int _i(dynamic v) => v == null ? 0 : (v is num ? v.toInt() : int.tryParse(v.toString()) ?? 0);
@@ -305,10 +305,10 @@ class TradeDetailsDataGridSource extends DataGridSource {
     if (c == null) return v.toString();
     switch (c.type) {
       case _ColType.weight:
-        return _wt.format(v);
+        return Dec.numberFormat(Dec.weight).format(v);
       case _ColType.money:
       case _ColType.rate:
-        return (v as num) == 0 && c.key.contains('Dollar') ? '-' : _money.format(v);
+        return (v as num) == 0 && c.key.contains('Dollar') ? '-' : Dec.numberFormat(Dec.forLabel(c.key)).format(v);
       default:
         return v.toString();
     }
@@ -353,9 +353,9 @@ class TradeDetailsDataGridSource extends DataGridSource {
       } else if (summaryColumn.columnName == 'Pcs') {
         text = v.toInt().toString();
       } else if (summaryColumn.columnName == 'Wt') {
-        text = _wt.format(v);
+        text = Dec.numberFormat(Dec.weight).format(v);
       } else {
-        text = _money.format(v);
+        text = Dec.numberFormat(Dec.forLabel(summaryColumn.columnName)).format(v);
       }
     }
     return Container(

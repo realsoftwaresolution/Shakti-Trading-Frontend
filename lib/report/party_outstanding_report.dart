@@ -13,6 +13,7 @@ import 'package:real_web_rough_entry_system/controllers/default_controller.dart'
 import 'package:real_web_rough_entry_system/services/api_service.dart';
 import 'package:syncfusion_flutter_datagrid/datagrid.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart';
+import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 
 /// PARTY PAYABLE    = what we have to pay parties (Rough + Polish Purchase)
 /// PARTY RECEIVABLE = what parties have to pay us (Polish Sale)
@@ -153,8 +154,7 @@ class PartyOutstandingApi {
   }
 }
 
-final NumberFormat _money = NumberFormat('#,##0.00');
-final NumberFormat _wt = NumberFormat('#,##0.000');
+// Amounts and weights use the Company Master decimal settings (Dec).
 final DateFormat _date = DateFormat('dd-MMM-yy');
 
 String _fmtDate(DateTime? d) => d == null ? '' : _date.format(d);
@@ -410,8 +410,8 @@ class PartyOutstandingDataGridSource extends DataGridSource {
       final n = (v as num).toInt();
       return n == 0 && col != 'Invoices' ? '-' : '$n';
     }
-    if (col == 'Wt') return _wt.format(v);
-    if (v is num) return _money.format(v);
+    if (col == 'Wt') return Dec.numberFormat(Dec.weight).format(v);
+    if (v is num) return Dec.numberFormat(Dec.forLabel(col)).format(v);
     return v.toString();
   }
 
@@ -477,9 +477,9 @@ class PartyOutstandingDataGridSource extends DataGridSource {
       } else if (summaryColumn.name == 'Invoices') {
         text = v.toInt().toString();
       } else if (summaryColumn.name == 'Wt') {
-        text = _wt.format(v);
+        text = Dec.numberFormat(Dec.weight).format(v);
       } else {
-        text = _money.format(v);
+        text = Dec.numberFormat(Dec.forLabel(summaryColumn.name)).format(v);
       }
     }
     return Container(

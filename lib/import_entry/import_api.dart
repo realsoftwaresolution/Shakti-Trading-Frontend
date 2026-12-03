@@ -115,6 +115,7 @@ class ImportApi {
         'ColorCode': d.colorCode,
         'Pcs': d.pcs,
         'Wt': double.parse(d.wt.toStringAsFixed(Dec.weight)),
+        'RatePer': double.parse(d.ratePer.toStringAsFixed(2)),
         'LessRate': double.parse(d.lessRate.toStringAsFixed(Dec.rateRs)),
         'LessAmount': double.parse(d.lessAmount.toStringAsFixed(Dec.amountRs)),
         'Rate': double.parse(d.rate.toStringAsFixed(Dec.rateRs)),

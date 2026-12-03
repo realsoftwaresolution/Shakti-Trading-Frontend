@@ -133,10 +133,10 @@ class _PartyLedgerFormScreenState extends State<PartyLedgerFormScreen> {
 
       if (openingBalance.value >= 0) {
         crOpeningBalanceController.text = openingBalance.value.toStringAsFixed(Dec.amountRs);
-        drOpeningBalanceController.text = '0.00';
+        drOpeningBalanceController.text = Dec.zero(Dec.amountRs);
       } else {
         drOpeningBalanceController.text = openingBalance.value.abs().toStringAsFixed(Dec.amountRs);
-        crOpeningBalanceController.text = '0.00';
+        crOpeningBalanceController.text = Dec.zero(Dec.amountRs);
       }
 
       // Filter transactions within the specified date range and selected party code
@@ -171,10 +171,10 @@ class _PartyLedgerFormScreenState extends State<PartyLedgerFormScreen> {
       final netBalance = (crTotal + crOp) - (drTotal + drOp);
       if (netBalance >= 0) {
         creditBalanceController.text = netBalance.toStringAsFixed(Dec.amountRs);
-        debitBalanceController.text = '0.00';
+        debitBalanceController.text = Dec.zero(Dec.amountRs);
       } else {
         debitBalanceController.text = netBalance.abs().toStringAsFixed(Dec.amountRs);
-        creditBalanceController.text = '0.00';
+        creditBalanceController.text = Dec.zero(Dec.amountRs);
       }
 
       creditDebitDataGridSource.value = filteredDataGridSource;
@@ -633,28 +633,28 @@ class _PartyLedgerFormScreenState extends State<PartyLedgerFormScreen> {
             builder: (context, constraints) {
               final crOpeningCard = _buildBalanceStatCard(
                 'CR OPENING',
-                '₹ ${crOpeningBalanceController.text.isEmpty ? '0.00' : crOpeningBalanceController.text}',
+                '₹ ${crOpeningBalanceController.text.isEmpty ? Dec.zero(Dec.amountRs) : crOpeningBalanceController.text}',
                 AppColors.primary,
                 Icons.arrow_upward_rounded,
               );
 
               final drOpeningCard = _buildBalanceStatCard(
                 'DR OPENING',
-                '₹ ${drOpeningBalanceController.text.isEmpty ? '0.00' : drOpeningBalanceController.text}',
+                '₹ ${drOpeningBalanceController.text.isEmpty ? Dec.zero(Dec.amountRs) : drOpeningBalanceController.text}',
                 const Color(0xFF64748B),
                 Icons.arrow_downward_rounded,
               );
 
               final crTotalCard = _buildBalanceStatCard(
                 'TOTAL CREDIT (CR)',
-                '₹ ${creditTotalController.text.isEmpty ? '0.00' : creditTotalController.text}',
+                '₹ ${creditTotalController.text.isEmpty ? Dec.zero(Dec.amountRs) : creditTotalController.text}',
                 AppColors.success,
                 Icons.add_circle_outline_rounded,
               );
 
               final drTotalCard = _buildBalanceStatCard(
                 'TOTAL DEBIT (DR)',
-                '₹ ${debitTotalController.text.isEmpty ? '0.00' : debitTotalController.text}',
+                '₹ ${debitTotalController.text.isEmpty ? Dec.zero(Dec.amountRs) : debitTotalController.text}',
                 AppColors.danger,
                 Icons.remove_circle_outline_rounded,
               );

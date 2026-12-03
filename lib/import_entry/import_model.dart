@@ -5,7 +5,7 @@
 //               TotLessRate, TotLessAmt, TotRate, TotAmount, TotFinalAmt, TotRoundOf, CompanyCode, ...
 //   ImportDet : ImportDetID, ImportMstID, SrNo, KapanNo, PolishTypeCode,
 //               ShapeCode, ClarityCode, CharniCode, ColorCode, Pcs, Wt,
-//               LessRate, LessAmount, Rate, Amount, FinalAmount, RoundOf
+//               RatePer (Rate %), LessRate, LessAmount, Rate, Amount, FinalAmount, RoundOf
 
 double _d(dynamic v) {
   if (v == null) return 0.0;
@@ -82,6 +82,7 @@ class ImportDetModel {
   int? colorCode;
   int pcs;
   double wt;
+  double ratePer;
   double lessRate;
   double lessAmount;
   double rate;
@@ -101,6 +102,7 @@ class ImportDetModel {
     this.colorCode,
     this.pcs = 0,
     this.wt = 0,
+    this.ratePer = 0,
     this.lessRate = 0,
     this.lessAmount = 0,
     this.rate = 0,
@@ -121,6 +123,7 @@ class ImportDetModel {
         colorCode: _i(j['ColorCode'] ?? j['colorCode']),
         pcs: _i(j['Pcs'] ?? j['pcs']) ?? 0,
         wt: _d(j['Wt'] ?? j['wt']),
+        ratePer: _d(j['RatePer'] ?? j['ratePer']),
         lessRate: _d(j['LessRate'] ?? j['lessRate']),
         lessAmount: _d(j['LessAmount'] ?? j['lessAmount']),
         rate: _d(j['Rate'] ?? j['rate']),

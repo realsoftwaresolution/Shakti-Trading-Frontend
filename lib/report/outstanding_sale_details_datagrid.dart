@@ -10,6 +10,7 @@ import 'package:real_web_rough_entry_system/common/widgets.dart';
 import 'package:real_web_rough_entry_system/controllers/default_controller.dart';
 import 'package:syncfusion_flutter_datagrid/datagrid.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart';
+import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 
 class OutstandingSaleReportDataGridSource extends DataGridSource {
   List<DataGridRow> _dataGridRows = [];
@@ -132,9 +133,9 @@ class OutstandingSaleReportDataGridSource extends DataGridSource {
     summaryRow.cells[2].value = '';         // Empty column if not needed
     summaryRow.cells[3].value = '';         // Empty column if not needed
     summaryRow.cells[4].value = '';  // Total Amount
-    summaryRow.cells[5].value = invAmount.toStringAsFixed(2);  // Total Amount
-    summaryRow.cells[6].value = outAmount.toStringAsFixed(2);  // Total Amount
-    summaryRow.cells[7].value = totalOutAmount.toStringAsFixed(2);  // Total Amount
+    summaryRow.cells[5].value = invAmount.toStringAsFixed(Dec.amountRs);  // Total Amount
+    summaryRow.cells[6].value = outAmount.toStringAsFixed(Dec.amountRs);  // Total Amount
+    summaryRow.cells[7].value = totalOutAmount.toStringAsFixed(Dec.amountRs);  // Total Amount
 
     // Customize the row style if needed
     summaryRow.style.backgroundBrush = PdfBrushes.lightGray;
@@ -156,7 +157,7 @@ class OutstandingSaleReportDataGridSource extends DataGridSource {
     for (var row in _dataGridRows) {
       final PdfGridRow pdfRow = pdfGrid.rows.add();
       for (int i = 0; i < row.getCells().length; i++) {
-        pdfRow.cells[i].value = row.getCells()[i].value?.toString() ?? '';
+        pdfRow.cells[i].value = Dec.formatCell(row.getCells()[i].columnName, row.getCells()[i].value);
       }
     }
   }
@@ -355,7 +356,7 @@ class OutstandingSaleReportDataGridSource extends DataGridSource {
           alignment: Alignment.centerLeft,
           padding: const EdgeInsets.symmetric(horizontal: 5.0),
           child: Text(
-            dataGridCell.value.toString(),
+            Dec.formatCell(dataGridCell.columnName, dataGridCell.value),
             style: TextStyle(
               fontSize: 12,
               color: AppColors.textPrimary,

@@ -10,6 +10,7 @@ import 'package:real_web_rough_entry_system/controllers/default_controller.dart'
 import 'package:real_web_rough_entry_system/party-ledger/outstanding_payment_details_model.dart';
 import 'package:syncfusion_flutter_datagrid/datagrid.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart';
+import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 
 class OutstandingPaymentDataGrid extends DataGridSource {
   List<DataGridRow> _dataGridRows = [];
@@ -77,7 +78,7 @@ class OutstandingPaymentDataGrid extends DataGridSource {
           alignment: Alignment.centerLeft,
           padding: const EdgeInsets.symmetric(horizontal: 5.0),
           child: Text(
-            dataGridCell.value.toString(),
+            Dec.formatCell(dataGridCell.columnName, dataGridCell.value),
             style: TextStyle(
               fontSize: 12,
               color: isSummaryRow
@@ -180,7 +181,7 @@ class OutstandingPaymentDataGrid extends DataGridSource {
     for (var row in _dataGridRows) {
       final PdfGridRow pdfRow = pdfGrid.rows.add();
       for (int i = 0; i < row.getCells().length; i++) {
-        pdfRow.cells[i].value = row.getCells()[i].value?.toString() ?? '';
+        pdfRow.cells[i].value = Dec.formatCell(row.getCells()[i].columnName, row.getCells()[i].value);
       }
     }
   }
@@ -219,7 +220,7 @@ class OutstandingPaymentDataGrid extends DataGridSource {
       padding: const EdgeInsets.symmetric(horizontal: 5.0),
       child: Text(
         /*isFirstColumn ? 'Total' :*/
-        summaryValue, // 'Total' in the first column
+        Dec.formatSummary(summaryColumn?.columnName, summaryValue),
         style: TextStyle(
           fontSize: 12,
           color: AppColors.textPrimary,

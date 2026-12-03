@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 import 'package:real_web_rough_entry_system/app_theme.dart';
 import 'package:real_web_rough_entry_system/controllers/default_controller.dart';
 import 'package:syncfusion_flutter_datagrid/datagrid.dart';
+import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 
 class StockReportDataGrid extends DataGridSource {
   List<DataGridRow> _dataGridRows = [];
@@ -24,12 +25,12 @@ class StockReportDataGrid extends DataGridSource {
       return DataGridRow(cells: [
         DataGridCell<String>(columnName: 'Rough', value: entry.roughTypeName),
         DataGridCell<double>(
-            columnName: 'Pur Wt', value: double.parse(purWt.toStringAsFixed(2))),
+            columnName: 'Pur Wt', value: double.parse(purWt.toStringAsFixed(Dec.weight))),
         DataGridCell<double>(
-            columnName: 'Sell Wt', value: double.parse(sellWt.toStringAsFixed(2))),
-        DataGridCell<double>(columnName: 'Memo Wt', value: double.parse(memoWt.toStringAsFixed(2))),
-        DataGridCell<double>(columnName: 'Loss Wt', value: double.parse(lossWt.toStringAsFixed(2))),
-        DataGridCell<double>(columnName: 'Stock Wt', value: double.parse(stockWt.toStringAsFixed(2))),
+            columnName: 'Sell Wt', value: double.parse(sellWt.toStringAsFixed(Dec.weight))),
+        DataGridCell<double>(columnName: 'Memo Wt', value: double.parse(memoWt.toStringAsFixed(Dec.weight))),
+        DataGridCell<double>(columnName: 'Loss Wt', value: double.parse(lossWt.toStringAsFixed(Dec.weight))),
+        DataGridCell<double>(columnName: 'Stock Wt', value: double.parse(stockWt.toStringAsFixed(Dec.weight))),
       ]);
     }).toList();
   }
@@ -135,7 +136,7 @@ class StockReportDataGrid extends DataGridSource {
           alignment: Alignment.centerLeft,
           padding: const EdgeInsets.symmetric(horizontal: 5.0),
           child: Text(
-            dataGridCell.value.toString(),
+            Dec.formatCell(dataGridCell.columnName, dataGridCell.value),
             style: TextStyle(
               fontSize: 12,
               color: AppColors.textPrimary,

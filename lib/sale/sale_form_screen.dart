@@ -56,8 +56,23 @@ class SaleFormScreenState extends State<SaleFormScreen> {
   final TextEditingController sgstPerController = TextEditingController(text: '0.000');
   final TextEditingController cgstPerController = TextEditingController(text: '0.000');
   final TextEditingController igstPerController = TextEditingController(text: '0.000');
-  final TextEditingController netRsController = TextEditingController(text: '0.00');
   final TextEditingController broPerController = TextEditingController();
+
+  // LESS1 / LESS2 / ADD / Round Amt / Remark (same as the old Polish Sale Loose screen).
+  // "Fix" ticked  -> the Rs amount is typed; the first box shows Rs amount / item Amount
+  //                  (as a fraction, e.g. 60 on 2000 = 0.03 - same as the desktop screen).
+  // "Fix" not ticked -> the % is typed and the amounts are worked out.
+  final ValueNotifier<bool> _chkLess1 = ValueNotifier<bool>(false);
+  final ValueNotifier<bool> _chkLess2 = ValueNotifier<bool>(false);
+  final ValueNotifier<bool> _chkAdd = ValueNotifier<bool>(false);
+  final TextEditingController less1PerController = TextEditingController();
+  final TextEditingController less2PerController = TextEditingController();
+  final TextEditingController addPerController = TextEditingController();
+  final TextEditingController less1AmtController = TextEditingController();
+  final TextEditingController less2AmtController = TextEditingController();
+  final TextEditingController addAmtController = TextEditingController();
+  final TextEditingController roundRsController = TextEditingController();
+  final TextEditingController remarkController = TextEditingController();
 
   // Quick Entry Controllers
   final TextEditingController invNoItemController = TextEditingController();
@@ -100,6 +115,26 @@ class SaleFormScreenState extends State<SaleFormScreen> {
   final FocusNode _rateDollarFocus = FocusNode();
   final FocusNode _penWtFocus = FocusNode();
   final FocusNode _searchKeyBoardFocus = FocusNode();
+  // Footer focus: Enter moves down the footer, Space ticks a Fix checkbox.
+  final FocusNode _less1ChkFocus = FocusNode();
+  final FocusNode _less1Focus = FocusNode();
+  final FocusNode _less2ChkFocus = FocusNode();
+  final FocusNode _less2Focus = FocusNode();
+  final FocusNode _addChkFocus = FocusNode();
+  final FocusNode _addFocus = FocusNode();
+  final FocusNode _roundFocus = FocusNode();
+  final FocusNode _sgstFocus = FocusNode();
+  final FocusNode _cgstFocus = FocusNode();
+  final FocusNode _igstFocus = FocusNode();
+  final FocusNode _broFocus = FocusNode();
+  final FocusNode _remarkFocus = FocusNode();
+  final FocusNode _saveFocus = FocusNode();
+  // LESS1 / LESS2 / ADD row: [checkbox, editable box, next field].
+  late final Map<TextEditingController, List<FocusNode>> _rowFocus = {
+    less1PerController: [_less1ChkFocus, _less1Focus, _less2ChkFocus],
+    less2PerController: [_less2ChkFocus, _less2Focus, _addChkFocus],
+    addPerController: [_addChkFocus, _addFocus, _roundFocus],
+  };
 
   final DataGridController _dataGridController = DataGridController();
 
@@ -254,15 +289,21 @@ class SaleFormScreenState extends State<SaleFormScreen> {
 
   double get totalRateDollar => totalWt == 0 ? 0.0 : totalAmountDollar / totalWt;
 
-  // ==================== GST / NET / ROUND / BROKERAGE / FINAL ====================
-  // Same calculation as the old Polish Sale screen:
-  //   Tot          = item totals                         (Rs and $)
-  //   GST amt      = Tot x GST %
-  //   Gross        = Tot + GST
-  //   Net Rs       = typed (defaults to Gross);  Net $ = Net Rs / dollar rate
-  //   Round        = Gross - Net
-  //   Brokerage    = Tot x Brokerage %
-  //   Final        = Gross - Brokerage
+  // ==================== FOOTER: LESS / ADD / ROUND / GST / BROKERAGE ====================
+  // Same calculation as the old desktop Polish Sale Loose screen
+  // (checked against: Amount 2000, LESS1 1.50, LESS2 1.75, ADD 1.10, Round 500
+  //  -> 30.000 / 34.475 / 22.000, Total 1457.525, $ 0.300 / 0.345 / 0.220 / 5.000 / 14.575):
+  //   LESS1       = Amount x LESS1 %
+  //   LESS2       = (Amount - LESS1) x LESS2 %
+  //   ADD         = Amount x ADD %
+  //   Round Amt   = typed (Rs);  Round $ = Round Rs / $ Rate
+  //   Total       = Amount - LESS1 - LESS2 + ADD - Round Amt
+  //   GST amt     = Total x GST %
+  //   Net         = Total + SGST + CGST + IGST
+  //   Brokerage   = Total x Brokerage %
+  //   Tot Amount  = Total - Brokerage      (before GST)
+  //   Final       = Net - Brokerage      (posted to the party ledger)
+  // The $ side uses the item $ amounts the same way.
 
   double _num(TextEditingController c) => double.tryParse(c.text.trim()) ?? 0.0;
 
@@ -271,35 +312,108 @@ class SaleFormScreenState extends State<SaleFormScreen> {
   double get igstPer => _num(igstPerController);
   double get broPer => _num(broPerController);
   double get _dollarRateValue => double.tryParse(dollarRateController.text.trim()) ?? 0.0;
+  double _toDollar(double rs) => _dollarRateValue > 0 ? rs / _dollarRateValue : 0.0;
+  double _toRs(double usd) => usd * _dollarRateValue;
+  // Fix just unticked: like desktop, the typed amount is kept (and the % box
+  // keeps the % shown) until the user edits the % box.
+  final Set<TextEditingController> _holdAmt = {};
+  // Rs/$ = $: the Fix amounts and Round Amt are typed in $ (Rs = $ x $ Rate, 0 when $ Rate is 0).
+  bool get _footerInDollar => _selectedCurrency.value == '\$';
+  double _fixRs(TextEditingController c) => _footerInDollar ? _toRs(_num(c)) : _num(c);
+  double _fixUsd(TextEditingController c) => _footerInDollar ? _num(c) : _toDollar(_num(c));
+  double _perOf(double amt, double base) => base != 0 ? amt / base * 100 : 0.0;
+  // Fix ticked: desktop shows Rs amount / item Amount (not x 100), for LESS1, LESS2 and ADD.
+  // In $ mode desktop shows a real percent: $ amount / item $ Amount x 100.
+  // [baseRs]/[baseUsd]: what the % is taken on (item Amount, or Amount - LESS1 for LESS2).
+  double _fixOf(double amtRs, double amtUsd, {double? baseRs, double? baseUsd}) {
+    final double bRs = baseRs ?? totalAmountRs;
+    final double bUsd = baseUsd ?? totalAmountDollar;
+    return _footerInDollar
+        ? (bUsd != 0 ? amtUsd / bUsd * 100 : 0.0)
+        : (bRs != 0 ? amtRs / bRs : 0.0);
+  }
 
-  double get sgstRs => totalAmountRs * sgstPer / 100;
-  double get cgstRs => totalAmountRs * cgstPer / 100;
-  double get igstRs => totalAmountRs * igstPer / 100;
-  double get sgstDollar => totalAmountDollar * sgstPer / 100;
-  double get cgstDollar => totalAmountDollar * cgstPer / 100;
-  double get igstDollar => totalAmountDollar * igstPer / 100;
+  // LESS1 - on the item amount
+  double get less1Rs => _chkLess1.value || _holdAmt.contains(less1AmtController)
+      ? _fixRs(less1AmtController)
+      : totalAmountRs * _num(less1PerController) / 100;
+  double get less1Dollar => _chkLess1.value || _holdAmt.contains(less1AmtController)
+      ? _fixUsd(less1AmtController)
+      : totalAmountDollar * _num(less1PerController) / 100;
+  double get less1Per =>
+      _chkLess1.value ? _fixOf(less1Rs, less1Dollar) : _num(less1PerController);
 
-  double get grossRs => totalAmountRs + sgstRs + cgstRs + igstRs;
-  double get grossDollar => totalAmountDollar + sgstDollar + cgstDollar + igstDollar;
+  // LESS2 - on what is left after LESS1
+  double get _less2BaseRs => totalAmountRs - less1Rs;
+  double get _less2BaseDollar => totalAmountDollar - less1Dollar;
+  double get less2Rs => _chkLess2.value || _holdAmt.contains(less2AmtController)
+      ? _fixRs(less2AmtController)
+      : _less2BaseRs * _num(less2PerController) / 100;
+  double get less2Dollar => _chkLess2.value || _holdAmt.contains(less2AmtController)
+      ? _fixUsd(less2AmtController)
+      : _less2BaseDollar * _num(less2PerController) / 100;
+  double get less2Per =>
+      _chkLess2.value ? _fixOf(less2Rs, less2Dollar,
+          baseRs: _less2BaseRs, baseUsd: _less2BaseDollar) : _num(less2PerController);
 
-  double get netRs => double.tryParse(netRsController.text.trim()) ?? grossRs;
-  double get netDollar => _dollarRateValue > 0 ? netRs / _dollarRateValue : grossDollar;
+  // ADD - on the item amount
+  double get addRs => _chkAdd.value || _holdAmt.contains(addAmtController)
+      ? _fixRs(addAmtController)
+      : totalAmountRs * _num(addPerController) / 100;
+  double get addDollar => _chkAdd.value || _holdAmt.contains(addAmtController)
+      ? _fixUsd(addAmtController)
+      : totalAmountDollar * _num(addPerController) / 100;
+  double get addPer =>
+      _chkAdd.value ? _fixOf(addRs, addDollar) : _num(addPerController);
 
-  double get roundRs => grossRs - netRs;
-  double get roundDollar => grossDollar - netDollar;
+  // Round Amt is typed in Rs and taken off
+  double get roundRs => _fixRs(roundRsController);
+  double get roundDollar => _fixUsd(roundRsController);
 
-  double get broRs => totalAmountRs * broPer / 100;
-  double get broDollar => totalAmountDollar * broPer / 100;
+  double get saleTotRs => totalAmountRs - less1Rs - less2Rs + addRs - roundRs;
+  double get saleTotDollar =>
+      totalAmountDollar - less1Dollar - less2Dollar + addDollar - roundDollar;
 
-  double get finalRs => grossRs - broRs;
-  double get finalDollar => grossDollar - broDollar;
+  double get sgstRs => saleTotRs * sgstPer / 100;
+  double get cgstRs => saleTotRs * cgstPer / 100;
+  double get igstRs => saleTotRs * igstPer / 100;
+  double get sgstDollar => saleTotDollar * sgstPer / 100;
+  double get cgstDollar => saleTotDollar * cgstPer / 100;
+  double get igstDollar => saleTotDollar * igstPer / 100;
 
-  /// Re-calculates Net Rs from items + GST. Called whenever items, GST % or
-  /// the dollar rate change; a Net Rs typed by the user stays until then.
-  void _recalcSummary() {
-    // The summary card listens to these controllers, so no setState is needed.
-    final String net = grossRs.toStringAsFixed(Dec.amountRs);
-    if (netRsController.text != net) netRsController.text = net;
+  double get netRs => saleTotRs + sgstRs + cgstRs + igstRs;
+  double get netDollar => saleTotDollar + sgstDollar + cgstDollar + igstDollar;
+
+  double get broRs => saleTotRs * broPer / 100;
+  double get broDollar => saleTotDollar * broPer / 100;
+
+  // Tot Amount = Total - Brokerage, before GST
+  // (desktop: Total 1878, Brokerage 0.5% = 9.390 -> Tot 1868.610; Net 1966.266 -> Final 1956.876)
+  double get totRs => saleTotRs - broRs;
+  double get totDollar => saleTotDollar - broDollar;
+
+  double get finalRs => netRs - broRs;
+  double get finalDollar => netDollar - broDollar;
+
+  /// "Fix" ticked / unticked: keep the same amount on screen by filling the
+  /// field that becomes editable from the value shown just before.
+  /// [base] is what the % is taken on (Amount, or Amount - LESS1 for LESS2).
+  void _togglePer(ValueNotifier<bool> chk, bool value,
+      TextEditingController perCtrl, TextEditingController amtCtrl,
+      double base, double currentRs, double shownPer) {
+    // currentRs / base are in $ when Rs/$ = $.
+    final int amtDec = _footerInDollar ? Dec.amountDollar : Dec.amountRs;
+    if (value) {
+      if (!_holdAmt.remove(amtCtrl)) {
+        amtCtrl.text = currentRs == 0 ? '' : currentRs.toStringAsFixed(amtDec);
+      }
+    } else {
+      // Desktop: unticking changes nothing on screen. The % box gets the % that
+      // was shown and the amount stays until the % box is edited.
+      perCtrl.text = _fixPerText(shownPer);
+      _holdAmt.add(amtCtrl);
+    }
+    chk.value = value;
   }
 
   void _resetSummary() {
@@ -307,13 +421,39 @@ class SaleFormScreenState extends State<SaleFormScreen> {
     cgstPerController.text = '0.000';
     igstPerController.text = '0.000';
     broPerController.clear();
-    netRsController.text = '0.00';
+    _chkLess1.value = false;
+    _chkLess2.value = false;
+    _chkAdd.value = false;
+    _holdAmt.clear();
+    for (final c in [
+      less1PerController, less2PerController, addPerController,
+      less1AmtController, less2AmtController, addAmtController,
+      roundRsController, remarkController,
+    ]) {
+      c.clear();
+    }
   }
 
   double _r(double v, int d) => double.parse(v.toStringAsFixed(d));
 
   /// Values saved into PolishSaleLooseMst.
   Map<String, dynamic> _summaryPayload() => {
+        'ChkLess1': _chkLess1.value ? 'Y' : 'N',
+        'Less1Per': _r(less1Per, 4),
+        'Less1Rs': _r(less1Rs, Dec.amountRs),
+        'Less1Usd': _r(less1Dollar, Dec.amountDollar),
+        'ChkLess2': _chkLess2.value ? 'Y' : 'N',
+        'Less2Per': _r(less2Per, 4),
+        'Less2Rs': _r(less2Rs, Dec.amountRs),
+        'Less2Usd': _r(less2Dollar, Dec.amountDollar),
+        'ChkAdd': _chkAdd.value ? 'Y' : 'N',
+        'AddPer': _r(addPer, 4),
+        'AddRs': _r(addRs, Dec.amountRs),
+        'AddUsd': _r(addDollar, Dec.amountDollar),
+        'RoundRs': _r(roundRs, Dec.amountRs),
+        'RoundUsd': _r(roundDollar, Dec.amountDollar),
+        'SaleTotRs': _r(saleTotRs, Dec.amountRs),
+        'SaleTotUsd': _r(saleTotDollar, Dec.amountDollar),
         'SGstPer': _r(sgstPer, 3),
         'CGstPer': _r(cgstPer, 3),
         'IGstPer': _r(igstPer, 3),
@@ -323,17 +463,16 @@ class SaleFormScreenState extends State<SaleFormScreen> {
         'SGstUsdAmont': _r(sgstDollar, Dec.amountDollar),
         'CGstUsdAmont': _r(cgstDollar, Dec.amountDollar),
         'IGstUsdAmont': _r(igstDollar, Dec.amountDollar),
-        'TotRsAmt': _r(totalAmountRs, Dec.amountRs),
-        'TotUsdAmt': _r(totalAmountDollar, Dec.amountDollar),
-        'RoundRs': _r(roundRs, Dec.amountRs),
-        'RoundUsd': _r(roundDollar, Dec.amountDollar),
         'NetRsAmount': _r(netRs, Dec.amountRs),
         'NetUsdAmount': _r(netDollar, Dec.amountDollar),
         'BroPer': _r(broPer, 3),
         'BroRsAmount': _r(broRs, Dec.amountRs),
         'BroUSDAmount': _r(broDollar, Dec.amountDollar),
+        'TotRsAmt': _r(totRs, Dec.amountRs),
+        'TotUsdAmt': _r(totDollar, Dec.amountDollar),
         'FinalRsAmount': _r(finalRs, Dec.amountRs),
         'FinalUsdAmount': _r(finalDollar, Dec.amountDollar),
+        'Remark': remarkController.text.trim(),
       };
 
   // Backwards compatibility aliases
@@ -348,16 +487,27 @@ class SaleFormScreenState extends State<SaleFormScreen> {
     rateDollarController.addListener(_updateItemAmountFromDollar);
     dollarRateController.addListener(_updateItemAmountFromRs);
     termsController.addListener(_recalculateDueDate);
-    sgstPerController.addListener(_recalcSummary);
-    cgstPerController.addListener(_recalcSummary);
-    igstPerController.addListener(_recalcSummary);
-    dollarRateController.addListener(_recalcSummary);
+    // Editing a % box drops the amount kept from an unticked Fix.
+    for (final pair in [
+      [less1PerController, less1AmtController],
+      [less2PerController, less2AmtController],
+      [addPerController, addAmtController],
+    ]) {
+      String last = pair[0].text;
+      pair[0].addListener(() {
+        if (pair[0].text != last) {
+          last = pair[0].text;
+          _holdAmt.remove(pair[1]);
+        }
+      });
+    }
 
     _dateFocus.onKeyEvent = (node, event) {
       if (event is KeyDownEvent) {
         if (event.logicalKey == LogicalKeyboardKey.enter ||
             event.logicalKey == LogicalKeyboardKey.numpadEnter) {
-          _invDateFocus.requestFocus();
+          // Date -> Invoice No (then Inv Date)
+          _invoiceNoFocus.requestFocus();
           return KeyEventResult.handled;
         }
         if (event.logicalKey == LogicalKeyboardKey.space) {
@@ -376,7 +526,7 @@ class SaleFormScreenState extends State<SaleFormScreen> {
           return KeyEventResult.handled;
         }
         if (event.logicalKey == LogicalKeyboardKey.space) {
-          if (_isEnabled && !_isFromEdit) _openDatePicker(isInvDate: true);
+          if (_isEnabled) _openDatePicker(isInvDate: true);
           return KeyEventResult.handled;
         }
       }
@@ -485,15 +635,21 @@ class SaleFormScreenState extends State<SaleFormScreen> {
     rateDollarController.removeListener(_updateItemAmountFromDollar);
     dollarRateController.removeListener(_updateItemAmountFromRs);
     termsController.removeListener(_recalculateDueDate);
-    sgstPerController.removeListener(_recalcSummary);
-    cgstPerController.removeListener(_recalcSummary);
-    igstPerController.removeListener(_recalcSummary);
-    dollarRateController.removeListener(_recalcSummary);
     sgstPerController.dispose();
     cgstPerController.dispose();
     igstPerController.dispose();
-    netRsController.dispose();
     broPerController.dispose();
+    _chkLess1.dispose();
+    _chkLess2.dispose();
+    _chkAdd.dispose();
+    less1PerController.dispose();
+    less2PerController.dispose();
+    addPerController.dispose();
+    less1AmtController.dispose();
+    less2AmtController.dispose();
+    addAmtController.dispose();
+    roundRsController.dispose();
+    remarkController.dispose();
 
     idController.dispose();
     dateController.dispose();
@@ -545,14 +701,32 @@ class SaleFormScreenState extends State<SaleFormScreen> {
     _rateRsFocus.dispose();
     _rateDollarFocus.dispose();
     _penWtFocus.dispose();
+    for (final f in [
+      _less1ChkFocus, _less1Focus, _less2ChkFocus, _less2Focus, _addChkFocus,
+      _addFocus, _roundFocus, _sgstFocus, _cgstFocus, _igstFocus, _broFocus,
+      _remarkFocus, _saveFocus,
+    ]) {
+      f.dispose();
+    }
     _searchKeyBoardFocus.dispose();
     super.dispose();
   }
 
   // ==================== CALCULATION & AUTO-FILL HELPERS ====================
 
+  /// Header $ Rate is 0: Rs <-> $ conversion isn't possible, so the side that
+  /// doesn't match the Rs/$ selection is kept at 0.
+  bool get _isZeroDollarRate =>
+      (double.tryParse(dollarRateController.text) ?? 100.0) <= 0;
+  bool get _isDollarCurrency => _selectedCurrency.value == '\$';
+
   void _updateItemAmountFromRs() {
     if (_isConvertingRate) return;
+    // $ Rate 0 with $ selected: Rate ($) drives the row, Rs stays 0.
+    if (_isZeroDollarRate && _isDollarCurrency) {
+      _updateItemAmountFromDollar();
+      return;
+    }
     _isConvertingRate = true;
     try {
       final double wt = double.tryParse(wtController.text) ?? 0.0;
@@ -567,6 +741,10 @@ class SaleFormScreenState extends State<SaleFormScreen> {
         final double amtD = wt * rateD;
         rateDollarController.text = rateD.toStringAsFixed(Dec.rateDollar);
         amountDollarController.text = amtD.toStringAsFixed(Dec.amountDollar);
+      } else {
+        // $ Rate 0 with Rs selected: Rate ($) and Amount ($) stay 0.
+        rateDollarController.text = 0.0.toStringAsFixed(Dec.rateDollar);
+        amountDollarController.text = 0.0.toStringAsFixed(Dec.amountDollar);
       }
     } finally {
       _isConvertingRate = false;
@@ -575,6 +753,11 @@ class SaleFormScreenState extends State<SaleFormScreen> {
 
   void _updateItemAmountFromDollar() {
     if (_isConvertingRate) return;
+    // $ Rate 0 with Rs selected: Rate (Rs) drives the row, $ stays 0.
+    if (_isZeroDollarRate && !_isDollarCurrency) {
+      _updateItemAmountFromRs();
+      return;
+    }
     _isConvertingRate = true;
     try {
       final double wt = double.tryParse(wtController.text) ?? 0.0;
@@ -679,7 +862,7 @@ class SaleFormScreenState extends State<SaleFormScreen> {
       _initFromManager();
       invoiceNoController.clear();
     });
-    _loadNextInvoiceNo();
+    // _loadNextInvoiceNo();
 
     if (needFocus == null || needFocus) {
       Future.delayed(const Duration(milliseconds: 100), () {
@@ -715,7 +898,7 @@ class SaleFormScreenState extends State<SaleFormScreen> {
         if (isInvDate) {
           _termsFocus.requestFocus();
         } else {
-          _invDateFocus.requestFocus();
+          _invoiceNoFocus.requestFocus();
         }
       });
     }
@@ -858,14 +1041,24 @@ class SaleFormScreenState extends State<SaleFormScreen> {
       return;
     }
 
-    final double rateRs = double.tryParse(rateRsController.text) ?? 0.0;
-    if (rateRs <= 0) {
-      infoDialog(messageText: 'Please enter valid Rate (Rs)');
-      _rateRsFocus.requestFocus();
+    // $ Rate 0: only the selected currency's rate is used, the other side is 0.
+    final bool zeroDollarRate = _isZeroDollarRate;
+    final bool dollarOnly = zeroDollarRate && _isDollarCurrency;
+    final bool rsOnly = zeroDollarRate && !_isDollarCurrency;
+    final double rateRs =
+        dollarOnly ? 0.0 : (double.tryParse(rateRsController.text) ?? 0.0);
+    final double rateD =
+        rsOnly ? 0.0 : (double.tryParse(rateDollarController.text) ?? 0.0);
+    if (dollarOnly ? rateD <= 0 : rateRs <= 0) {
+      infoDialog(
+        messageText: dollarOnly
+            ? 'Please enter valid Rate (\$)'
+            : 'Please enter valid Rate (Rs)',
+      );
+      (dollarOnly ? _rateDollarFocus : _rateRsFocus).requestFocus();
       return;
     }
 
-    final double rateD = double.tryParse(rateDollarController.text) ?? 0.0;
     final double amtRs = wt * rateRs;
     final double amtD = wt * rateD;
 
@@ -928,7 +1121,6 @@ class SaleFormScreenState extends State<SaleFormScreen> {
         _typeFocus.requestFocus();
       });
     });
-    _recalcSummary();
   }
 
   void _clearEntryInputs() {
@@ -969,7 +1161,6 @@ class SaleFormScreenState extends State<SaleFormScreen> {
         _editingEntryIndex = _editingEntryIndex! - 1;
       }
       entries.removeAt(index);
-      _recalcSummary();
     });
   }
 
@@ -1072,6 +1263,7 @@ class SaleFormScreenState extends State<SaleFormScreen> {
         invoiceNo: savedInvoiceNo,
         partyCode: _selectedTypeParty.value,
         invoiceDate: selectedDate ?? DateTime.now(),
+        invDate: selectedInvDate ?? selectedDate,
         brokerCode: _selectedTypeBroker.value,
         dueDays: dueDays,
         dueDate: dueDate,
@@ -1091,6 +1283,7 @@ class SaleFormScreenState extends State<SaleFormScreen> {
       final saved = await defaultController.addPolishSaleData(
         partyCode: _selectedTypeParty.value,
         invoiceDate: selectedDate ?? DateTime.now(),
+        invDate: selectedInvDate ?? selectedDate,
         brokerCode: _selectedTypeBroker.value,
         dueDays: dueDays,
         dueDate: dueDate,
@@ -1117,9 +1310,10 @@ class SaleFormScreenState extends State<SaleFormScreen> {
     if (ok == true) {
       // Same as the old Sale screen: print the invoice after saving
       // (controlled by the Preview / Print checkboxes in the action bar).
-      if (_chkPreview.value || _chkPrint.value) {
-        await _printSale(id: savedId, invoiceNo: savedInvoiceNo);
-      }
+      // Auto print after save turned off for now (use the Print button).
+      // if (_chkPreview.value || _chkPrint.value) {
+      //   await _printSale(id: savedId, invoiceNo: savedInvoiceNo);
+      // }
       if (_isFiltered.value) {
         _applyDateFilter();
       } else {
@@ -1224,10 +1418,14 @@ class SaleFormScreenState extends State<SaleFormScreen> {
         .where((entry) => entry.polishSaleMstID == id)
         .toList();
 
-    selectedDate = dateFormat(partyEntry.invoiceDate!);
-    dateController.text = formatDate(partyEntry.invoiceDate!);
-    selectedInvDate = selectedDate;
-    invDateController.text = dateController.text;
+    // Date = PolishDate, Inv Date = InvoiceDate (older rows: both the same)
+    final String savedDate = (partyEntry.polishDate != null && partyEntry.polishDate!.isNotEmpty)
+        ? partyEntry.polishDate!
+        : partyEntry.invoiceDate!;
+    selectedDate = dateFormat(savedDate);
+    dateController.text = formatDate(savedDate);
+    selectedInvDate = dateFormat(partyEntry.invoiceDate!);
+    invDateController.text = formatDate(partyEntry.invoiceDate!);
     invoiceNoController.text = partyEntry.invoiceNo ?? '';
     termsController.text = (partyEntry.dueDay ?? 0).toString();
     if (partyEntry.dueDate != null && partyEntry.dueDate!.isNotEmpty) {
@@ -1289,18 +1487,52 @@ class SaleFormScreenState extends State<SaleFormScreen> {
       });
     }
 
-    // GST / Brokerage % and Net Rs saved with the sale
+    // Footer values saved with the sale (LESS / ADD / Round / GST / Brokerage / Remark)
     double? toD(dynamic v) => v == null ? null : double.tryParse(v.toString());
+    String perText(dynamic v) {
+      final double d = toD(v) ?? 0;
+      return d == 0 ? '' : d.toString();
+    }
+    String amtText(dynamic v) {
+      final double d = toD(v) ?? 0;
+      return d == 0 ? '' : d.toStringAsFixed(Dec.amountRs);
+    }
+    // Fix amounts / Round Amt are shown in $ when Rs/$ = $.
+    String fixText(dynamic rsV, dynamic usdV) {
+      if (!_footerInDollar) return amtText(rsV);
+      final double d = toD(usdV) ?? 0;
+      return d == 0 ? '' : d.toStringAsFixed(Dec.amountDollar);
+    }
+    _chkLess1.value = partyEntry.chkLess1?.trim().toUpperCase() == 'Y';
+    _chkLess2.value = partyEntry.chkLess2?.trim().toUpperCase() == 'Y';
+    _chkAdd.value = partyEntry.chkAdd?.trim().toUpperCase() == 'Y';
+    less1PerController.text = perText(partyEntry.less1Per);
+    less2PerController.text = perText(partyEntry.less2Per);
+    addPerController.text = perText(partyEntry.addPer);
+    less1AmtController.text = fixText(partyEntry.less1Rs, partyEntry.less1Usd);
+    less2AmtController.text = fixText(partyEntry.less2Rs, partyEntry.less2Usd);
+    addAmtController.text = fixText(partyEntry.addRs, partyEntry.addUsd);
+    roundRsController.text = fixText(partyEntry.roundRs, partyEntry.roundUsd);
+    // Unticked row saved with a kept Fix amount (amount isn't what the % gives): keep it.
+    _holdAmt.clear();
+    void keepIfFixed(bool chk, TextEditingController perCtrl,
+        TextEditingController amtCtrl, double base) {
+      final double fromPer = base * _num(perCtrl) / 100;
+      if (!chk && amtCtrl.text.trim().isNotEmpty && (_num(amtCtrl) - fromPer).abs() > 0.002) {
+        _holdAmt.add(amtCtrl);
+      }
+    }
+    final double footerTotal = _footerInDollar ? totalAmountDollar : totalAmountRs;
+    keepIfFixed(_chkLess1.value, less1PerController, less1AmtController, footerTotal);
+    keepIfFixed(_chkLess2.value, less2PerController, less2AmtController,
+        footerTotal - (_footerInDollar ? less1Dollar : less1Rs));
+    keepIfFixed(_chkAdd.value, addPerController, addAmtController, footerTotal);
+    remarkController.text = partyEntry.remark ?? '';
     sgstPerController.text = (toD(partyEntry.sGstPer) ?? 0).toStringAsFixed(3);
     cgstPerController.text = (toD(partyEntry.cGstPer) ?? 0).toStringAsFixed(3);
     igstPerController.text = (toD(partyEntry.iGstPer) ?? 0).toStringAsFixed(3);
     final double? savedBro = toD(partyEntry.broPer);
     broPerController.text = (savedBro != null && savedBro != 0) ? savedBro.toStringAsFixed(3) : '';
-    _recalcSummary();
-    final double? savedNet = toD(partyEntry.netRsAmount);
-    if (savedNet != null && savedNet != 0) {
-      netRsController.text = savedNet.toStringAsFixed(Dec.amountRs);
-    }
 
     setState(() {
       _isFromEdit = true;
@@ -2014,7 +2246,7 @@ class SaleFormScreenState extends State<SaleFormScreen> {
                     if (event is KeyDownEvent &&
                         (event.logicalKey == LogicalKeyboardKey.enter ||
                             event.logicalKey == LogicalKeyboardKey.numpadEnter)) {
-                      _invDateFocus.requestFocus();
+                      _invoiceNoFocus.requestFocus();
                       return KeyEventResult.handled;
                     }
                     return KeyEventResult.ignored;
@@ -2023,8 +2255,8 @@ class SaleFormScreenState extends State<SaleFormScreen> {
                     label: 'Date :',
                     controller: dateController,
                     focusNode: _dateFocus,
-                    nextFocusNode: _invDateFocus,
-                    onFieldSubmitted: (_) => _invDateFocus.requestFocus(),
+                    nextFocusNode: _invoiceNoFocus,
+                    onFieldSubmitted: (_) => _invoiceNoFocus.requestFocus(),
                     enabled: _isEnabled && !_isFromEdit,
                     readOnly: true,
                     prefixIcon: const Icon(Icons.calendar_today_rounded, size: 16),
@@ -2042,8 +2274,8 @@ class SaleFormScreenState extends State<SaleFormScreen> {
                   onFieldSubmitted: (_) => _invDateFocus.requestFocus(),
                   enabled: _isEnabled,
                   // Auto-generated from Company master (Invoice Prefix + No + Suffix)
-                  readOnly: true,
-                  hintText: 'Auto',
+                  readOnly: false,
+                  hintText: 'Enter Here',
                   prefixIcon: const Icon(Icons.receipt_long_rounded, size: 16),
                 );
 
@@ -2063,10 +2295,11 @@ class SaleFormScreenState extends State<SaleFormScreen> {
                     focusNode: _invDateFocus,
                     nextFocusNode: _termsFocus,
                     onFieldSubmitted: (_) => _termsFocus.requestFocus(),
-                    enabled: _isEnabled && !_isFromEdit,
+                    // Inv Date can be changed on edit too
+                    enabled: _isEnabled,
                     readOnly: true,
                     prefixIcon: const Icon(Icons.calendar_month_rounded, size: 16),
-                    onTap: (_isEnabled && !_isFromEdit)
+                    onTap: _isEnabled
                         ? () => _openDatePicker(isInvDate: true)
                         : null,
                   ),
@@ -2175,6 +2408,8 @@ class SaleFormScreenState extends State<SaleFormScreen> {
                     onChanged: (val) {
                       if (val != null) {
                         _selectedCurrency.value = val;
+                        _updateItemAmountFromRs();
+                        setState(() {});
                       }
                     },
                   ),
@@ -3193,7 +3428,7 @@ class SaleFormScreenState extends State<SaleFormScreen> {
     );
   }
 
-  // ==================== GST / NET / BROKERAGE CARD ====================
+  // ==================== FOOTER CARD (same layout as the old Polish Sale Loose screen) ====================
 
   Widget _buildGstSummaryCard() {
     return Card(
@@ -3206,86 +3441,170 @@ class SaleFormScreenState extends State<SaleFormScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         child: AnimatedBuilder(
           animation: Listenable.merge([
+            _chkLess1,
+            _chkLess2,
+            _chkAdd,
+            less1PerController,
+            less2PerController,
+            addPerController,
+            less1AmtController,
+            less2AmtController,
+            addAmtController,
+            roundRsController,
             sgstPerController,
             cgstPerController,
             igstPerController,
-            netRsController,
             broPerController,
             dollarRateController,
           ]),
           builder: (context, _) {
+            String rs(double v) => v.toStringAsFixed(Dec.amountRs);
+            String usd(double v) => v.toStringAsFixed(Dec.amountDollar);
+
+            // ---- LESS1 / LESS2 / ADD / Round Amt / Total ----
+            final lessAdd = Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _summaryRow('', [
+                  _summaryHeader('%'),
+                  _summaryHeader('Rs Amount'),
+                  _summaryHeader('\$ Amount'),
+                ]),
+                _lessAddRow('LESS1 :', _chkLess1, less1PerController, less1AmtController,
+                    less1Per, less1Rs, less1Dollar, totalAmountRs, totalAmountDollar),
+                _lessAddRow('LESS2 :', _chkLess2, less2PerController, less2AmtController,
+                    less2Per, less2Rs, less2Dollar, _less2BaseRs, _less2BaseDollar),
+                _lessAddRow('ADD :', _chkAdd, addPerController, addAmtController,
+                    addPer, addRs, addDollar, totalAmountRs, totalAmountDollar),
+                // Round Amt is typed in Rs, or in $ when Rs/$ = $
+                _summaryRow('Round Amt :', [
+                  const SizedBox.shrink(),
+                  _footerInDollar
+                      ? _summaryValue(rs(roundRs))
+                      : _summaryInput(roundRsController, decimals: Dec.amountRs, hint: Dec.zero(Dec.amountRs),
+                          focusNode: _roundFocus, next: _sgstFocus),
+                  _footerInDollar
+                      ? _summaryInput(roundRsController, decimals: Dec.amountDollar, hint: Dec.zero(Dec.amountDollar),
+                          focusNode: _roundFocus, next: _sgstFocus)
+                      : _summaryValue(usd(roundDollar)),
+                ]),
+                _summaryRow('Total :', [
+                  const SizedBox.shrink(),
+                  _summaryValue(rs(saleTotRs), bold: true),
+                  _summaryValue(usd(saleTotDollar), bold: true),
+                ]),
+              ],
+            );
+
+            // ---- SGST / CGST / IGST / Net ----
             final gst = Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _summaryRow('', [
-                  _summaryHeader(''),
+                  _summaryHeader('%'),
                   _summaryHeader('Rs Amount'),
                   _summaryHeader('\$ Amount'),
                 ]),
                 _summaryRow('SGST :', [
-                  _summaryInput(sgstPerController),
-                  _summaryValue(sgstRs.toStringAsFixed(Dec.amountRs)),
-                  _summaryValue(sgstDollar.toStringAsFixed(Dec.amountDollar)),
+                  _summaryInput(sgstPerController, focusNode: _sgstFocus, next: _cgstFocus),
+                  _summaryValue(rs(sgstRs)),
+                  _summaryValue(usd(sgstDollar)),
                 ]),
                 _summaryRow('CGST :', [
-                  _summaryInput(cgstPerController),
-                  _summaryValue(cgstRs.toStringAsFixed(Dec.amountRs)),
-                  _summaryValue(cgstDollar.toStringAsFixed(Dec.amountDollar)),
+                  _summaryInput(cgstPerController, focusNode: _cgstFocus, next: _igstFocus),
+                  _summaryValue(rs(cgstRs)),
+                  _summaryValue(usd(cgstDollar)),
                 ]),
                 _summaryRow('IGST :', [
-                  _summaryInput(igstPerController),
-                  _summaryValue(igstRs.toStringAsFixed(Dec.amountRs)),
-                  _summaryValue(igstDollar.toStringAsFixed(Dec.amountDollar)),
+                  _summaryInput(igstPerController, focusNode: _igstFocus, next: _broFocus),
+                  _summaryValue(rs(igstRs)),
+                  _summaryValue(usd(igstDollar)),
                 ]),
-                _summaryRow('Tot Rs Amount :', [
-                  _summaryValue(totalAmountRs.toStringAsFixed(Dec.amountRs)),
-                  _summaryLabel('Tot \$ Amount :'),
-                  _summaryValue(totalAmountDollar.toStringAsFixed(Dec.amountDollar)),
+                _summaryRow('Net Rs Amount :', [
+                  const SizedBox.shrink(),
+                  _summaryValue(rs(netRs), bold: true),
+                  _summaryValue(usd(netDollar), bold: true),
                 ]),
               ],
             );
 
-            final net = Column(
+            // ---- Brokerage / Tot / Final ----
+            final bro = Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _summaryRow('', [_summaryHeader(''), _summaryHeader(''), _summaryHeader('')]),
-                _summaryRow('Net Rs Amount :', [
-                  _summaryInput(netRsController, decimals: Dec.amountRs),
-                  _summaryLabel('Net \$ Amount :'),
-                  _summaryValue(netDollar.toStringAsFixed(Dec.amountDollar)),
-                ]),
-                _summaryRow('Round Amt :', [
-                  _summaryValue(roundRs.abs() < 0.005 ? '' : roundRs.toStringAsFixed(Dec.amountRs)),
-                  _summaryLabel('Round \$ :'),
-                  _summaryValue(roundDollar.abs() < 0.0005 ? '' : roundDollar.toStringAsFixed(Dec.amountDollar)),
+                _summaryRow('', [
+                  _summaryHeader('%'),
+                  _summaryHeader('Rs Amount'),
+                  _summaryHeader('\$ Amount'),
                 ]),
                 _summaryRow('Brokerage(%) :', [
-                  _summaryInput(broPerController, hint: '0.000'),
-                  _summaryValue(broPer == 0 ? '' : broRs.toStringAsFixed(Dec.amountRs)),
-                  _summaryValue(broPer == 0 ? '' : broDollar.toStringAsFixed(Dec.amountDollar)),
+                  _summaryInput(broPerController, hint: '0.000', focusNode: _broFocus, next: _remarkFocus),
+                  _summaryValue(rs(broRs)),
+                  _summaryValue(usd(broDollar)),
+                ]),
+                _summaryRow('Tot Rs Amount :', [
+                  _summaryValue(rs(totRs)),
+                  _summaryLabel('Tot \$ Amount :'),
+                  _summaryValue(usd(totDollar)),
                 ]),
                 _summaryRow('Final Rs Amount :', [
-                  _summaryValue(finalRs.toStringAsFixed(Dec.amountRs), bold: true),
+                  _summaryValue(rs(finalRs), bold: true),
                   _summaryLabel('Final \$ Amount :'),
-                  _summaryValue(finalDollar.toStringAsFixed(Dec.amountDollar), bold: true),
+                  _summaryValue(usd(finalDollar), bold: true),
                 ]),
               ],
             );
 
+            final remark = _summaryRow('Remark :', [
+              AppTextField(
+                controller: remarkController,
+                focusNode: _remarkFocus,
+                // Enter on Remark stays here; the user clicks Save.
+                onFieldSubmitted: (_) => _remarkFocus.requestFocus(),
+                enabled: _isEnabled,
+                hintText: 'Remark',
+                contentPadding: _summaryFieldPadding,
+                inputFormatters: [LengthLimitingTextInputFormatter(500)],
+                style: const TextStyle(fontSize: 12),
+              ),
+            ]);
+
             return LayoutBuilder(builder: (context, constraints) {
-              if (constraints.maxWidth >= 900) {
-                return Row(
+              final Widget columns;
+              if (constraints.maxWidth >= 1150) {
+                columns = Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    Expanded(child: lessAdd),
+                    const SizedBox(width: 18),
                     Expanded(child: gst),
-                    const SizedBox(width: 24),
-                    Expanded(child: net),
+                    const SizedBox(width: 18),
+                    Expanded(child: bro),
                   ],
+                );
+              } else if (constraints.maxWidth >= 760) {
+                columns = Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: lessAdd),
+                    const SizedBox(width: 18),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [gst, const SizedBox(height: 8), bro],
+                      ),
+                    ),
+                  ],
+                );
+              } else {
+                columns = Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [lessAdd, const SizedBox(height: 8), gst, const SizedBox(height: 8), bro],
                 );
               }
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [gst, const SizedBox(height: 8), net],
+                children: [columns, const SizedBox(height: 6), remark],
               );
             });
           },
@@ -3294,7 +3613,101 @@ class SaleFormScreenState extends State<SaleFormScreen> {
     );
   }
 
-  Widget _summaryRow(String label, List<Widget> cells) {
+  /// One LESS1 / LESS2 / ADD row: [Fix] label | % | Rs Amount | $ Amount.
+  /// Fix not ticked: % typed, amounts worked out.
+  /// Fix ticked: Rs amount typed; first box = Rs amount / item Amount (2 decimals, as desktop).
+  Widget _lessAddRow(
+    String label,
+    ValueNotifier<bool> chk,
+    TextEditingController perCtrl,
+    TextEditingController amtCtrl,
+    double per,
+    double amtRs,
+    double amtDollar,
+    double perBase,
+    double perBaseDollar,
+  ) {
+    final bool fixed = chk.value;
+    // Rs/$ = $: Fix makes the $ Amount box editable instead of Rs Amount.
+    final bool inUsd = _footerInDollar;
+    final int amtDec = inUsd ? Dec.amountDollar : Dec.amountRs;
+    final List<FocusNode> focus = _rowFocus[perCtrl]!;
+    final Widget amtInput = _summaryInput(amtCtrl, decimals: amtDec, hint: Dec.zero(amtDec),
+        focusNode: focus[1], next: focus[2]);
+    return _summaryRow(
+      label,
+      [
+        fixed
+            ? _summaryValue(per == 0 ? '' : _fixPerText(per))
+            : _summaryInput(perCtrl, decimals: 4, focusNode: focus[1], next: focus[2]),
+        fixed && !inUsd
+            ? amtInput
+            : _summaryValue(amtRs.toStringAsFixed(Dec.amountRs)),
+        fixed && inUsd
+            ? amtInput
+            : _summaryValue(amtDollar.toStringAsFixed(Dec.amountDollar)),
+      ],
+      leading: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // Space ticks / unticks (Flutter default), Enter moves to the row's box.
+          Focus(
+            canRequestFocus: false,
+            skipTraversal: true,
+            onKeyEvent: (node, event) {
+              if (event is KeyDownEvent &&
+                  (event.logicalKey == LogicalKeyboardKey.enter ||
+                      event.logicalKey == LogicalKeyboardKey.numpadEnter)) {
+                focus[1].requestFocus();
+                return KeyEventResult.handled;
+              }
+              return KeyEventResult.ignored;
+            },
+            child: AnimatedBuilder(
+              animation: focus[0],
+              builder: (context, child) => Container(
+                width: 22,
+                height: 22,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(4),
+                  border: Border.all(
+                    color: focus[0].hasFocus ? AppColors.primary : Colors.transparent,
+                    width: 1.5,
+                  ),
+                  color: focus[0].hasFocus
+                      ? AppColors.primary.withValues(alpha: 0.12)
+                      : Colors.transparent,
+                ),
+                child: child,
+              ),
+              child: Checkbox(
+                value: fixed,
+                focusNode: focus[0],
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                visualDensity: VisualDensity.compact,
+                onChanged: _isEnabled
+                    ? (v) => _togglePer(chk, v ?? false, perCtrl, amtCtrl,
+                        inUsd ? perBaseDollar : perBase, inUsd ? amtDollar : amtRs, per)
+                    : null,
+              ),
+            ),
+          ),
+          const SizedBox(width: 2),
+          Text(fixed ? 'Fix' : 'Per', style: TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+        ],
+      ),
+    );
+  }
+
+  /// Fix % box, 2 decimals as desktop: $ mode rounds (12/1180 -> 1.02),
+  /// Rs mode cuts off the extra decimals (23/2925 = 0.0079 -> 0.00).
+  String _fixPerText(double per) {
+    if (_footerInDollar) return per.toStringAsFixed(2);
+    final double cut = (per * 100 + 1e-9).truncateToDouble() / 100;
+    return cut.toStringAsFixed(2);
+  }
+
+  Widget _summaryRow(String label, List<Widget> cells, {Widget? leading}) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(
@@ -3303,7 +3716,14 @@ class SaleFormScreenState extends State<SaleFormScreen> {
             width: 120,
             child: Padding(
               padding: const EdgeInsets.only(right: 6),
-              child: _summaryLabel(label),
+              child: leading == null
+                  ? _summaryLabel(label)
+                  : Row(
+                      children: [
+                        leading,
+                        Expanded(child: _summaryLabel(label)),
+                      ],
+                    ),
             ),
           ),
           for (int i = 0; i < cells.length; i++) ...[
@@ -3353,9 +3773,12 @@ class SaleFormScreenState extends State<SaleFormScreen> {
   }
 
   /// Editable number field (compact).
-  Widget _summaryInput(TextEditingController controller, {int decimals = 3, String? hint}) {
+  Widget _summaryInput(TextEditingController controller,
+      {int decimals = 3, String? hint, FocusNode? focusNode, FocusNode? next}) {
     return AppTextField(
       controller: controller,
+      focusNode: focusNode,
+      nextFocusNode: next,
       enabled: _isEnabled,
       hintText: hint ?? '0.00',
       textAlign: TextAlign.right,
@@ -3485,6 +3908,7 @@ class SaleFormScreenState extends State<SaleFormScreen> {
           Obx(() => AppButton(
                 text: 'Save',
                 icon: Icons.save_rounded,
+                focusNode: _saveFocus,
                 isLoading: defaultController.isLoading.value,
                 onPressed: _isEnabled ? _handleSave : null,
               )),

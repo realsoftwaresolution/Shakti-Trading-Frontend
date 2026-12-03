@@ -14,6 +14,7 @@ import 'package:real_web_rough_entry_system/credit-debit/credit_debit_model.dart
 import 'package:syncfusion_flutter_datagrid/datagrid.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart';
 import 'package:syncfusion_flutter_xlsio/xlsio.dart' as xlsio;
+import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 
 class CreditDebitDataGrid extends DataGridSource {
   List<DataGridRow> _dataGridRows = [];
@@ -72,7 +73,7 @@ class CreditDebitDataGrid extends DataGridSource {
           alignment: Alignment.centerLeft,
           padding: const EdgeInsets.symmetric(horizontal: 5.0),
           child: Text(
-            dataGridCell.value.toString(),
+            Dec.formatCell(dataGridCell.columnName, dataGridCell.value),
             style: TextStyle(
               fontSize: 12,
               color: isSummaryRow
@@ -175,7 +176,7 @@ class CreditDebitDataGrid extends DataGridSource {
     for (var row in _dataGridRows) {
       final PdfGridRow pdfRow = pdfGrid.rows.add();
       for (int i = 0; i < row.getCells().length; i++) {
-        pdfRow.cells[i].value = row.getCells()[i].value?.toString() ?? '';
+        pdfRow.cells[i].value = Dec.formatCell(row.getCells()[i].columnName, row.getCells()[i].value);
       }
     }
   }
@@ -224,7 +225,7 @@ class CreditDebitDataGrid extends DataGridSource {
             cellIndex++) {
           sheet
               .getRangeByIndex(rowIndex + 2, cellIndex + 1)
-              .setText(row.getCells()[cellIndex].value.toString());
+              .setText(Dec.formatCell(row.getCells()[cellIndex].columnName, row.getCells()[cellIndex].value));
         }
       }
 
@@ -275,7 +276,7 @@ class CreditDebitDataGrid extends DataGridSource {
       padding: const EdgeInsets.symmetric(horizontal: 5.0),
       child: Text(
         /*isFirstColumn ? 'Total' :*/
-        summaryValue, // 'Total' in the first column
+        Dec.formatSummary(summaryColumn?.columnName, summaryValue),
         style: TextStyle(
           fontSize: 12,
           color: AppColors.textPrimary,

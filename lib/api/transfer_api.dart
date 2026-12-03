@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import 'package:real_web_rough_entry_system/services/api_client.dart';
 
 /// A generic Transfer API client used for both BranchTransfer and
 /// InternalStockTransfer endpoints.
@@ -108,5 +109,5 @@ class TransferApi {
 
 /// Ready‑to‑use instances for the two modules.
 /// Adjust the base URLs to match your dev / production environment.
-final branchTransferApi = TransferApi(baseUrl: 'http://localhost:8080/branch-transfer');
-final internalStockTransferApi = TransferApi(baseUrl: 'http://localhost:8080/internal-stock-transfer');
+final branchTransferApi = TransferApi(baseUrl: '${ApiClient.defaultBaseUrl}branch-transfer');
+final internalStockTransferApi = TransferApi(baseUrl: '${ApiClient.defaultBaseUrl}internal-stock-transfer');
