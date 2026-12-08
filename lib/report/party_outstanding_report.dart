@@ -10,6 +10,7 @@ import 'package:printing/printing.dart';
 import 'package:real_web_rough_entry_system/app_theme.dart';
 import 'package:real_web_rough_entry_system/common/widgets.dart';
 import 'package:real_web_rough_entry_system/controllers/default_controller.dart';
+import 'package:real_web_rough_entry_system/report/report_export.dart';
 import 'package:real_web_rough_entry_system/services/api_service.dart';
 import 'package:syncfusion_flutter_datagrid/datagrid.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart';
@@ -308,8 +309,43 @@ class PartyOutstandingDataGridSource extends DataGridSource {
   void refresh() {
     _filtered = data.where(_inFilter).toList();
     _rows = partyWise ? _partyRows(_filtered) : _invoiceRows(_filtered);
+    // a grid column filter on a column this view does not have would break the grid
+    dropStaleGridFilters(this, partyWise ? partyColumns : invoiceColumns);
     notifyListeners();
   }
+
+  // ---------- Excel ----------
+  String get viewName => partyWise ? 'Party Wise' : 'Invoice Wise';
+
+  /// Report date range / As On date and Pending only, for the PDF / Excel heading.
+  String get rangeText {
+    final parts = <String>[];
+    if (asOn) {
+      parts.add('As On Date: ${_fmtDate(loadedAsOn ?? DateTime.now())}');
+    } else if (fromDate != null || toDate != null) {
+      parts.add('Invoice Date: ${fromDate != null ? _fmtDate(fromDate) : '...'} to ${toDate != null ? _fmtDate(toDate) : '...'}');
+    }
+    parts.add((pendingOnly || !allowAllInvoices) ? 'Pending only' : 'All invoices');
+    return parts.join('   ');
+  }
+
+  List<ReportCol> get exportColumns => (partyWise ? partyColumns : invoiceColumns).map((c) {
+        if (c == 'Inv Date' || c == 'Due Date') return ReportCol(c, ReportColKind.date);
+        if (c == 'Overdue Days' || c == 'Max Overdue Days' || c == 'Invoices') {
+          return ReportCol(c, ReportColKind.integer, center: c == 'Invoices');
+        }
+        if (_left.contains(c) || c == 'Status') return ReportCol(c, ReportColKind.text, center: c == 'Status');
+        return ReportCol(c, ReportColKind.number, decimals: c == 'Wt' ? Dec.weight : Dec.forLabel(c));
+      }).toList();
+
+  Future<void> exportToExcel({List<String> info = const []}) => exportReportExcel(
+        title: reportTitle,
+        view: viewName,
+        info: [rangeText, ...info, gridFilterText(this)],
+        columns: exportColumns,
+        rows: visibleReportRows(this),
+        summed: summedColumns.toSet(),
+      );
 
   // ---------- invoice wise ----------
   List<String> get invoiceColumns => [
@@ -498,7 +534,8 @@ class PartyOutstandingDataGridSource extends DataGridSource {
 
   // ---------- PDF ----------
   Future<void> exportToPdf() async {
-    if (_rows.isEmpty) {
+    final shown = visibleReportRows(this);
+    if (shown.isEmpty) {
       infoDialog(messageText: 'No data available to print.');
       return;
     }
@@ -542,7 +579,7 @@ class PartyOutstandingDataGridSource extends DataGridSource {
             : alignOf(col) == Alignment.center
                 ? PdfTextAlignment.center
                 : PdfTextAlignment.right);
-    for (final r in _rows) {
+    for (final r in shown) {
       final pr = grid.rows.add();
       final cells = r.getCells();
       for (int i = 0; i < cells.length; i++) {
@@ -557,10 +594,10 @@ class PartyOutstandingDataGridSource extends DataGridSource {
     for (int i = 0; i < columns.length; i++) {
       final col = columns[i];
       if (i == 0) {
-        total.cells[i].value = 'Total (${_rows.length})';
+        total.cells[i].value = 'Total (${shown.length})';
       } else if (summedColumns.contains(col)) {
         double s = 0;
-        for (final r in _rows) {
+        for (final r in shown) {
           final v = r.getCells()[i].value;
           if (v is num) s += v.toDouble();
         }

@@ -11,6 +11,7 @@ import 'package:real_web_rough_entry_system/app_theme.dart';
 import 'package:real_web_rough_entry_system/common/widgets.dart';
 import 'package:real_web_rough_entry_system/controllers/default_controller.dart';
 import 'package:real_web_rough_entry_system/report/party_outstanding_report.dart';
+import 'package:real_web_rough_entry_system/report/report_export.dart';
 import 'package:real_web_rough_entry_system/services/api_service.dart';
 import 'package:syncfusion_flutter_datagrid/datagrid.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart';
@@ -127,7 +128,17 @@ class TradeDetailsDataGridSource extends DataGridSource {
   DateTime? toDate;
   List<int>? selectedParties;
   List<int>? selectedBrokers;
+
+  /// Rough Type filter: names of the picked rough types (empty = all).
+  /// Only for reports that have rough items (see [supportsRoughType]).
+  List<String> roughTypeNames = [];
   bool _invoiceWiseChoice = false;
+
+  /// Rough Purchase / Purchase (both) / Sales items carry a Rough Type.
+  bool get supportsRoughType => (isPurchase && !isPolish) || kind == TradeDetailsKind.sale;
+
+  /// Import entries have no party / broker.
+  bool get supportsPartyBroker => !isImport;
 
   /// Invoice Wise (one line per invoice) or Item Wise (one line per item).
   bool get invoiceWise => fixedInvoiceWise ?? _invoiceWiseChoice;
@@ -143,6 +154,7 @@ class TradeDetailsDataGridSource extends DataGridSource {
     toDate = null;
     selectedParties = null;
     selectedBrokers = null;
+    roughTypeNames = [];
     refresh();
   }
 
@@ -252,7 +264,21 @@ class TradeDetailsDataGridSource extends DataGridSource {
     if (selectedBrokers != null && selectedBrokers!.isNotEmpty && !selectedBrokers!.contains(_i(r['BrokerCode']))) {
       return false;
     }
+    if (_roughOn) {
+      // item: its own rough type; invoice: has an item of a picked rough type
+      if (invoiceWise) return _invoicesWithRough.contains(_docKey(r));
+      return _itemOfRough(r);
+    }
     return true;
+  }
+
+  bool get _roughOn => supportsRoughType && roughTypeNames.isNotEmpty;
+  Set<String> _invoicesWithRough = {};
+  String _docKey(Map<String, dynamic> r) => '${r['Kind']}|${r['DocId']}';
+  bool _itemOfRough(Map<String, dynamic> r) {
+    // Polish Purchase items have a Polish Type in ItemType, not a rough type
+    if (isPurchase && (r['Kind'] ?? '').toString().toUpperCase() != 'ROUGH') return false;
+    return roughTypeNames.contains((r['ItemType'] ?? '').toString().trim());
   }
 
   dynamic _cellValue(_Col c, Map<String, dynamic> r) {
@@ -273,14 +299,45 @@ class TradeDetailsDataGridSource extends DataGridSource {
 
   void refresh() {
     _cols = columns;
+    _invoicesWithRough = _roughOn ? _data.items.where(_itemOfRough).map(_docKey).toSet() : {};
     final source = (invoiceWise ? _data.invoices : _data.items).where(_inFilter);
     _rows = source
         .map((r) => DataGridRow(cells: [
               for (final c in _cols) DataGridCell<dynamic>(columnName: c.label, value: _cellValue(c, r)),
             ]))
         .toList();
+    // a grid column filter on a column this view does not have would break the grid
+    dropStaleGridFilters(this, _cols.map((c) => c.label));
     notifyListeners();
   }
+
+  // ---------- Excel ----------
+  String get viewName => canSwitchView ? (invoiceWise ? (isImport ? 'Entry Wise' : 'Invoice Wise') : 'Item Wise') : '';
+
+  List<ReportCol> get exportColumns => _cols.map((c) {
+        switch (c.type) {
+          case _ColType.date:
+            return ReportCol(c.label, ReportColKind.date);
+          case _ColType.integer:
+            return ReportCol(c.label, ReportColKind.integer);
+          case _ColType.weight:
+            return ReportCol(c.label, ReportColKind.number, decimals: Dec.weight);
+          case _ColType.money:
+          case _ColType.rate:
+            return ReportCol(c.label, ReportColKind.number, decimals: Dec.forLabel(c.key));
+          case _ColType.text:
+            return ReportCol(c.label, ReportColKind.text, center: c.label == 'Rs/\$');
+        }
+      }).toList();
+
+  Future<void> exportToExcel({List<String> info = const []}) => exportReportExcel(
+        title: reportTitle,
+        view: viewName,
+        info: [...info, gridFilterText(this)],
+        columns: exportColumns,
+        rows: visibleReportRows(this),
+        summed: summedColumns.toSet(),
+      );
 
   // ---------- display ----------
   _Col? _colByLabel(String label) => _cols.firstWhereOrNull((c) => c.label == label);
@@ -369,7 +426,8 @@ class TradeDetailsDataGridSource extends DataGridSource {
 
   // ---------- PDF ----------
   Future<void> exportToPdf() async {
-    if (_rows.isEmpty) {
+    final shown = visibleReportRows(this);
+    if (shown.isEmpty) {
       infoDialog(messageText: 'No data available to print.');
       return;
     }
@@ -410,7 +468,7 @@ class TradeDetailsDataGridSource extends DataGridSource {
       header.cells[i].style.font = PdfStandardFont(PdfFontFamily.helvetica, 8, style: PdfFontStyle.bold);
       header.cells[i].style.backgroundBrush = PdfSolidBrush(PdfColor(226, 232, 240));
     }
-    for (final r in _rows) {
+    for (final r in shown) {
       final pr = grid.rows.add();
       final cells = r.getCells();
       for (int i = 0; i < cells.length; i++) {
@@ -425,10 +483,10 @@ class TradeDetailsDataGridSource extends DataGridSource {
     for (int i = 0; i < _cols.length; i++) {
       final label = _cols[i].label;
       if (i == 0) {
-        total.cells[i].value = 'Total (${_rows.length})';
+        total.cells[i].value = 'Total (${shown.length})';
       } else if (sums.contains(label)) {
         double s = 0;
-        for (final r in _rows) {
+        for (final r in shown) {
           final v = r.getCells()[i].value;
           if (v is num) s += v.toDouble();
         }

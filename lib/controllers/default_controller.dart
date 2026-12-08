@@ -5662,6 +5662,9 @@ class DefaultController extends GetxController {
     double? bookUAmtRs,
     double? accJAmtRs,
     double? accUAmtRs,
+    double? exRate,
+    double? jAmtDollar,
+    double? uAmtDollar,
     required List<dynamic> bookRows,
     required List<dynamic> accountRows,
   }) {
@@ -5672,12 +5675,16 @@ class DefaultController extends GetxController {
       "PartyCode": partyCode,
       "AccountCode": accountCode,
       "RateType": 'RS',
-      "ExRate": 0.00,
+      "ExRate": exRate ?? 0.00,
       "JAmtRs": jAmtRs,
+      "JAmtDollar": jAmtDollar ?? 0.00,
       "UAmtRs": uAmtRs,
+      "UAmtDollar": uAmtDollar ?? 0.00,
       "Remarks1": remarks1,
       "PAmtRs": pAmtRs,
+      "PAmtDollar": uAmtDollar ?? 0.00, // P = Udhar, same as PAmtRs
       "AAmtRs": aAmtRs,
+      "AAmtDollar": jAmtDollar ?? 0.00, // A = Jama, same as AAmtRs
       "Sflag": sflag,
       "LogID": '${currentUserId.value}',
       "PcID": _savePcId,
@@ -5817,6 +5824,9 @@ class DefaultController extends GetxController {
     double? bookUAmtRs,
     double? accJAmtRs,
     double? accUAmtRs,
+    double? exRate,
+    double? jAmtDollar,
+    double? uAmtDollar,
     required RxList<PendingPaymentModel> accountDataGridSource,
     required RxList<PendingPaymentModel> bookDataGridSource,
   }) async {
@@ -5838,6 +5848,9 @@ class DefaultController extends GetxController {
         bookUAmtRs: bookUAmtRs,
         accJAmtRs: accJAmtRs,
         accUAmtRs: accUAmtRs,
+        exRate: exRate,
+        jAmtDollar: jAmtDollar,
+        uAmtDollar: uAmtDollar,
         bookRows: bookDataGridSource.toList(),
         accountRows: accountDataGridSource.toList(),
       );
@@ -5882,6 +5895,9 @@ class DefaultController extends GetxController {
     double? bookUAmtRs,
     double? accJAmtRs,
     double? accUAmtRs,
+    double? exRate,
+    double? jAmtDollar,
+    double? uAmtDollar,
     required RxList<PaymentDetailsModel> accountDataGridSource,
     required RxList<PaymentDetailsModel> bookDataGridSource,
   }) async {
@@ -5903,6 +5919,9 @@ class DefaultController extends GetxController {
         bookUAmtRs: bookUAmtRs,
         accJAmtRs: accJAmtRs,
         accUAmtRs: accUAmtRs,
+        exRate: exRate,
+        jAmtDollar: jAmtDollar,
+        uAmtDollar: uAmtDollar,
         bookRows: bookDataGridSource.toList(),
         accountRows: accountDataGridSource.toList(),
       );

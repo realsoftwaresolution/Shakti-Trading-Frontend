@@ -55,6 +55,9 @@ class AppDataGridFilterDialog extends StatefulWidget {
     );
   }
 
+  /// Value of the condition used when no checkbox is ticked (matches no row).
+  static const String noMatchValue = '__EMPTY_NO_MATCH__';
+
   @override
   State<AppDataGridFilterDialog> createState() => _AppDataGridFilterDialogState();
 }
@@ -107,14 +110,10 @@ class _AppDataGridFilterDialogState extends State<AppDataGridFilterDialog> {
             hasNum = true;
             if (minVal == null || val < minVal) minVal = val;
             if (maxVal == null || val > maxVal) maxVal = val;
-          } else if (val is String && val.trim().isNotEmpty) {
-            final parsed = num.tryParse(val.replaceAll(RegExp(r'[^0-9.-]'), ''));
-            if (parsed != null) {
-              hasNum = true;
-              if (minVal == null || parsed < minVal) minVal = parsed;
-              if (maxVal == null || parsed > maxVal) maxVal = parsed;
-            }
           }
+          // Text that only looks like a number (Invoice No '12', ID) stays a
+          // text column: a From / To range can't be compared with text.
+
         }
       }
     }
@@ -137,6 +136,8 @@ class _AppDataGridFilterDialogState extends State<AppDataGridFilterDialog> {
     final colName = widget.column.columnName;
     final conditions = widget.source.filterConditions[colName];
     if (conditions != null && conditions.isNotEmpty) {
+      // checkbox filter: every picked value is one 'equals' condition
+      if (conditions.any((c) => c.type == FilterType.equals)) _selectedValues.clear();
       for (final cond in conditions) {
         if ((cond.type == FilterType.greaterThanOrEqual || cond.type == FilterType.greaterThan) &&
             cond.value is num) {
@@ -144,8 +145,7 @@ class _AppDataGridFilterDialogState extends State<AppDataGridFilterDialog> {
         } else if ((cond.type == FilterType.lessThanOrEqual || cond.type == FilterType.lessThan) &&
             cond.value is num) {
           _toController.text = cond.value.toString();
-        } else if (cond.type == FilterType.equals) {
-          _selectedValues.clear();
+        } else if (cond.type == FilterType.equals && cond.value != AppDataGridFilterDialog.noMatchValue) {
           _selectedValues.add(cond.value);
         }
       }

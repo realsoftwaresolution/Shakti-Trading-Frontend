@@ -109,6 +109,39 @@ class _ReportScreenState extends State<ReportScreen> {
   bool get _isStockReport => _stockSource != null;
   bool get _isServerReport => _isPartyReport || _isDetailsReport || _isStockReport;
   bool get _isAsOnReport => _partySource?.asOn ?? false;
+  bool get _isMemoPending => _selectedTypeReport.value == 'MEMO PENDING';
+
+  /// Grid source of the report on screen (null = no grid).
+  DataGridSource? get _gridSource =>
+      _isMemoPending ? memoPendingDataGridSource : (_partySource ?? _detailSource ?? _stockSource);
+
+  /// Party / Broker filters do something for this report.
+  bool get _partyBrokerUsed => _isMemoPending || _isPartyReport || (_detailSource?.supportsPartyBroker ?? false);
+
+  /// Rough Type filter does something for this report.
+  bool get _roughUsed => _isMemoPending || (_detailSource?.supportsRoughType ?? false);
+
+  /// Names of the picked rough types (the details reports filter by name).
+  List<String> get _selectedRoughNames => _selectedTypeRoughs
+      .map((c) => defaultController.roughModel
+          .firstWhereOrNull((r) => r.roughTypeCode.toString() == c)
+          ?.roughTypeName
+          ?.trim())
+      .whereType<String>()
+      .where((n) => n.isNotEmpty)
+      .toList();
+
+  /// Removes the grid's own column filters and sorting (header filter icons).
+  void _clearGridFilters(DataGridSource? s) {
+    if (s == null) return;
+    try {
+      if (s.filterConditions.isNotEmpty) s.clearFilters();
+      if (s.sortedColumns.isNotEmpty) {
+        s.sortedColumns.clear();
+        s.sort();
+      }
+    } catch (_) {}
+  }
 
   @override
   void initState() {
@@ -124,7 +157,17 @@ class _ReportScreenState extends State<ReportScreen> {
       if (defaultController.roughModel.isEmpty) {
         defaultController.getRoughData();
       }
+      _loadMemoData();
     });
+  }
+
+  /// Memo Pending is built from the Memo Issue lists; they were only loaded by
+  /// the Memo Issue / Receive screens, so the report was empty when opened first.
+  Future<void> _loadMemoData() async {
+    await Future.wait([defaultController.getMemoIssueData(), defaultController.getMemoIssueDetailsData()]);
+    if (!mounted) return;
+    memoPendingDataGridSource.refresh();
+    setState(() {});
   }
 
   @override
@@ -143,9 +186,8 @@ class _ReportScreenState extends State<ReportScreen> {
     memoPendingDataGridSource.setToDate(toDate);
     memoPendingDataGridSource.setSelectedParties(partiesInt.isNotEmpty ? partiesInt : null);
     memoPendingDataGridSource.setSelectedBrokers(brokersInt.isNotEmpty ? brokersInt : null);
-    if (roughsInt.isNotEmpty) {
-      memoPendingDataGridSource.setSelectedRoughs(roughsInt);
-    }
+    memoPendingDataGridSource.setSelectedRoughs(roughsInt);
+    final roughNames = _selectedRoughNames;
 
     for (final src in _partySources.values) {
       src.fromDate = fromDate;
@@ -161,6 +203,7 @@ class _ReportScreenState extends State<ReportScreen> {
       src.toDate = toDate;
       src.selectedParties = partiesInt.isNotEmpty ? partiesInt : null;
       src.selectedBrokers = brokersInt.isNotEmpty ? brokersInt : null;
+      src.roughTypeNames = roughNames;
       src.invoiceWise = _invoiceWise.value;
       src.refresh();
     }
@@ -323,6 +366,8 @@ class _ReportScreenState extends State<ReportScreen> {
 
   void _onReportChanged(ReportItem? report) {
     final wasAsOn = _isAsOnReport;
+    // the column filters / sorting of the report being left must not stay on it
+    if (report?.screenKey != _selectedTypeReport.value) _clearGridFilters(_gridSource);
     _selectedReport.value = report;
     _selectedTypeReport.value = report?.screenKey ?? '';
     // leaving an As On Date report: its date is not a To Date for other reports
@@ -365,6 +410,8 @@ class _ReportScreenState extends State<ReportScreen> {
   }
 
   void _resetFilters() {
+    // header (column) filters and sorting of the grid too
+    _clearGridFilters(_gridSource);
     memoPendingDataGridSource.clearFilter();
     for (final src in _stockSources.values) {
       src.clearFilter();
@@ -403,6 +450,57 @@ class _ReportScreenState extends State<ReportScreen> {
       _stockSource!.exportToPdf(managers: _stockManagerNames);
     } else {
       infoDialog(messageText: 'PDF Print is available for the Outstanding, Details, Party and Stock reports.');
+    }
+  }
+
+  /// Filters used, for the Excel heading.
+  List<String> get _filterInfo {
+    final out = <String>[];
+    String names(List<String> picked, List<AppDropdownItem<String>> items) =>
+        picked.map((v) => items.firstWhereOrNull((i) => i.value == v)?.label ?? v).join(', ');
+    final fmt = DateFormat('dd-MM-yyyy');
+    if (!_isStockReport && !_isPartyReport && (fromDate != null || toDate != null)) {
+      out.add('Date: ${fromDate != null ? fmt.format(fromDate!) : '...'} to ${toDate != null ? fmt.format(toDate!) : '...'}');
+    }
+    final stock = _stockSource;
+    if (stock != null) {
+      out.add('Manager: ${_stockManagerNames.isEmpty ? (_isUserTypeUser ? 'My Stock' : 'All Managers') : _stockManagerNames}');
+      void add(String label, List<String> v) {
+        if (v.isNotEmpty) out.add('$label: ${v.join(', ')}');
+      }
+      add('Type', stock.kinds);
+      add('Rough Type / Shape', stock.items);
+      add('Shape', stock.shapes);
+      add('Clarity', stock.clarities);
+      add('Rough Type', stock.roughTypes);
+      add('Invoice', stock.invoices);
+      if (!stock.withStockOnly) out.add('All Groups');
+      return out;
+    }
+    if (_partyBrokerUsed && _selectedTypeParties.isNotEmpty) {
+      out.add('Party: ${names(_selectedTypeParties, multiDropdownItemsParty)}');
+    }
+    if (_partyBrokerUsed && _selectedTypeBrokers.isNotEmpty) {
+      out.add('Broker: ${names(_selectedTypeBrokers, multiDropdownItemsBroker)}');
+    }
+    if (_roughUsed && _selectedTypeRoughs.isNotEmpty) {
+      out.add('Rough Type: ${names(_selectedTypeRoughs, dropdownItemsRough)}');
+    }
+    return out;
+  }
+
+  void _exportExcel() {
+    final info = _filterInfo;
+    if (_partySource != null) {
+      _partySource!.exportToExcel(info: info);
+    } else if (_detailSource != null) {
+      _detailSource!.exportToExcel(info: info);
+    } else if (_stockSource != null) {
+      _stockSource!.exportToExcel(info: info);
+    } else if (_isMemoPending) {
+      memoPendingDataGridSource.exportToExcel(info: info);
+    } else {
+      infoDialog(messageText: 'Please select a report first.');
     }
   }
 
@@ -662,9 +760,10 @@ class _ReportScreenState extends State<ReportScreen> {
                 () => AppDropdown<String>(
                   label: 'Party Filter',
                   isMultiSelect: true,
+                  isEnabled: _partyBrokerUsed,
                   selectedValues: _selectedTypeParties.toList(),
                   dropdownItems: multiDropdownItemsParty,
-                  hintText: 'All Parties...',
+                  hintText: _partyBrokerUsed ? 'All Parties...' : 'Not used for this report',
                   onMultiChanged: (values) {
                     _selectedTypeParties.assignAll(values);
                     final selectedInt = _selectedTypeParties.map((p) => int.parse(p)).toList();
@@ -685,9 +784,10 @@ class _ReportScreenState extends State<ReportScreen> {
                 () => AppDropdown<String>(
                   label: 'Broker Filter',
                   isMultiSelect: true,
+                  isEnabled: _partyBrokerUsed,
                   selectedValues: _selectedTypeBrokers.toList(),
                   dropdownItems: multiDropdownItemsBroker,
-                  hintText: 'All Brokers...',
+                  hintText: _partyBrokerUsed ? 'All Brokers...' : 'Not used for this report',
                   onMultiChanged: (values) {
                     _selectedTypeBrokers.assignAll(values);
                     final selectedInt = _selectedTypeBrokers.map((b) => int.parse(b)).toList();
@@ -708,13 +808,20 @@ class _ReportScreenState extends State<ReportScreen> {
                 () => AppDropdown<String>(
                   label: 'Rough Type Filter',
                   isMultiSelect: true,
+                  isEnabled: _roughUsed,
                   selectedValues: _selectedTypeRoughs.toList(),
                   dropdownItems: dropdownItemsRough,
-                  hintText: 'All Rough Types...',
+                  hintText: _roughUsed ? 'All Rough Types...' : 'Not used for this report',
                   onMultiChanged: (values) {
                     _selectedTypeRoughs.assignAll(values);
                     final selectedInt = _selectedTypeRoughs.map((r) => int.parse(r)).toList();
                     memoPendingDataGridSource.setSelectedRoughs(selectedInt);
+                    // Rough Purchase / Purchase / Sales details filter by rough type too
+                    final names = _selectedRoughNames;
+                    for (final src in _detailSources.values) {
+                      src.roughTypeNames = names;
+                      src.refresh();
+                    }
                     setState(() {});
                   },
                 ),
@@ -847,6 +954,8 @@ class _ReportScreenState extends State<ReportScreen> {
   Widget _buildActionBar() {
     return Obx(() {
       final isPdfSupported = _isServerReport;
+      // every report with a grid (Memo Pending too)
+      final bool isExcelSupported = _isServerReport || _isMemoPending;
       // read here so the bar rebuilds when they change
       final bool partyWise = _partyWise.value;
       final bool pendingOnly = _pendingOnly.value;
@@ -894,6 +1003,13 @@ class _ReportScreenState extends State<ReportScreen> {
                     icon: Icons.print_rounded,
                     variant: AppButtonVariant.outline,
                     onPressed: _printPdf,
+                  ),
+                if (isExcelSupported)
+                  AppButton(
+                    text: 'Export Excel',
+                    icon: Icons.grid_on_rounded,
+                    variant: AppButtonVariant.outline,
+                    onPressed: _exportExcel,
                   ),
                 AppButton(
                   text: 'Exit',

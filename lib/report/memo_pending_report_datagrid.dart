@@ -80,6 +80,7 @@ import 'package:get/get.dart';
 import 'package:real_web_rough_entry_system/app_theme.dart';
 import 'package:real_web_rough_entry_system/common/widgets.dart';
 import 'package:real_web_rough_entry_system/controllers/default_controller.dart';
+import 'package:real_web_rough_entry_system/report/report_export.dart';
 import 'package:syncfusion_flutter_datagrid/datagrid.dart';
 import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 
@@ -107,12 +108,16 @@ class MemoPendingReportDataGridSource extends DataGridSource {
         .where((e) => e.rec == 'N')
         .where((entry) {
       // Apply from and to date filters
+      // (a memo without a date is left out while a date is set; DateTime.parse
+      // threw for it and the whole report stopped filtering)
       if (fromDate != null || toDate != null) {
-        DateTime entryDate = DateTime.parse(_getDate(entry.memoIssueMstID!));
-        if (fromDate != null && entryDate.isBefore(fromDate!)) {
+        final DateTime? entryDate = DateTime.tryParse(_getDate(entry.memoIssueMstID!));
+        if (entryDate == null) return false;
+        final day = DateTime(entryDate.year, entryDate.month, entryDate.day);
+        if (fromDate != null && day.isBefore(DateTime(fromDate!.year, fromDate!.month, fromDate!.day))) {
           return false;
         }
-        if (toDate != null && entryDate.isAfter(toDate!.add(const Duration(days: 1)))) {
+        if (toDate != null && day.isAfter(DateTime(toDate!.year, toDate!.month, toDate!.day))) {
           return false;
         }
       }
@@ -159,6 +164,31 @@ class MemoPendingReportDataGridSource extends DataGridSource {
 
     notifyListeners(); // Notify the DataGrid to refresh
   }
+
+  /// Build the rows again (e.g. after the memo data has been loaded).
+  void refresh() => _updateDataGridRows();
+
+  // ---------- Excel ----------
+  static const summedColumns = ['Iss Wt', 'Amount'];
+
+  List<ReportCol> get exportColumns => [
+        const ReportCol('Id', ReportColKind.text),
+        const ReportCol('Date', ReportColKind.text, center: true),
+        const ReportCol('Rough', ReportColKind.text),
+        ReportCol('Iss Wt', ReportColKind.number, decimals: Dec.weight),
+        ReportCol('Rate', ReportColKind.number, decimals: Dec.rateRs),
+        ReportCol('Amount', ReportColKind.number, decimals: Dec.amountRs),
+        const ReportCol('Party', ReportColKind.text),
+        const ReportCol('Broker', ReportColKind.text),
+      ];
+
+  Future<void> exportToExcel({List<String> info = const []}) => exportReportExcel(
+        title: 'Memo Pending',
+        info: [...info, gridFilterText(this)],
+        columns: exportColumns,
+        rows: visibleReportRows(this),
+        summed: summedColumns.toSet(),
+      );
 
   // Methods to update the filters
   void setFromDate(DateTime? date) {

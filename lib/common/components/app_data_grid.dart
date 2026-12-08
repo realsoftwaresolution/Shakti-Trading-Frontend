@@ -443,24 +443,32 @@ class _AppDataGridState extends State<AppDataGrid> {
   void _applyCheckboxFilter(String columnName, List<Object?> selectedValues) {
     widget.source.clearFilters(columnName: columnName);
     if (selectedValues.isEmpty) {
+      // nothing ticked = no row. Compared as text, so it also works on a
+      // number column (a number can't be compared with a String value).
       widget.source.addFilter(
         columnName,
         const FilterCondition(
           type: FilterType.equals,
-          value: '__EMPTY_NO_MATCH__',
-          filterOperator: FilterOperator.or,
+          value: AppDataGridFilterDialog.noMatchValue,
+          filterBehavior: FilterBehavior.stringDataType,
+          filterOperator: FilterOperator.and,
         ),
       );
     } else {
+      bool first = true;
       for (final val in selectedValues) {
         widget.source.addFilter(
           columnName,
           FilterCondition(
             type: FilterType.equals,
             value: val,
-            filterOperator: FilterOperator.or,
+            // The first value of a column must be AND: an OR there makes
+            // SfDataGrid forget the filters of the other columns (a row
+            // hidden by the Party filter came back with the Broker filter).
+            filterOperator: first ? FilterOperator.and : FilterOperator.or,
           ),
         );
+        first = false;
       }
     }
     setState(() {});
