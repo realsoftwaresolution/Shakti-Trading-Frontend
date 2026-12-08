@@ -1161,40 +1161,80 @@ class MemoRecFormScreenState extends State<MemoRecFormScreen> {
         onExit: () => tabController.closeCurrentTab(),
         child: Scaffold(
           backgroundColor: AppColors.background,
-          body: SingleChildScrollView(
-            padding: EdgeInsets.symmetric(
-              horizontal: Responsive.isMobile(context) ? 8 : 16,
-              vertical: Responsive.isMobile(context) ? 8 : 12,
+          body: _buildFormBody(),
+        ),
+      );
+    });
+  }
+
+  // Desktop (this much width or more): the action buttons stay pinned at the
+  // bottom and only the form above them scrolls. Mobile / tablet unchanged.
+  static const double _pinnedActionsMinWidth = 1100;
+
+  Widget _buildFormBody() {
+    final bool mobile = Responsive.isMobile(context);
+    final double hPad = mobile ? 8 : 16;
+    final double vPad = mobile ? 8 : 12;
+    final List<Widget> cards = [
+      if (widget.showHeader) ...[
+        const Header(title: 'Memo Return Entry'),
+        const SizedBox(height: 12),
+      ],
+
+      // Card 1: Memo Return Information (Header)
+      _buildHeaderCard(),
+      const SizedBox(height: 12),
+
+      // Card 2: Item Quick Entry Bar (Single Row)
+      _buildQuickEntryCard(),
+      const SizedBox(height: 12),
+
+      // Card 3: Memo Return Items Table (Grid)
+      _buildItemsTableCard(),
+      const SizedBox(height: 12),
+
+      // Card 4: Summary Stat Boxes
+      _buildSummaryBoxesCard(),
+    ];
+    final Widget actionBar = _buildBottomActionBar();
+
+    return LayoutBuilder(builder: (context, box) {
+      if (box.maxWidth >= _pinnedActionsMinWidth && box.maxHeight.isFinite) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(hPad, vPad, hPad, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: cards,
+                ),
+              ),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (widget.showHeader) ...[
-                  const Header(title: 'Memo Return Entry'),
-                  const SizedBox(height: 12),
-                ],
-
-                // Card 1: Memo Return Information (Header)
-                _buildHeaderCard(),
-                const SizedBox(height: 12),
-
-                // Card 2: Item Quick Entry Bar (Single Row)
-                _buildQuickEntryCard(),
-                const SizedBox(height: 12),
-
-                // Card 3: Memo Return Items Table (Grid)
-                _buildItemsTableCard(),
-                const SizedBox(height: 12),
-
-                // Card 4: Summary Stat Boxes
-                _buildSummaryBoxesCard(),
-                const SizedBox(height: 16),
-
-                // Bottom Action Bar (No Print Button)
-                _buildBottomActionBar(),
-              ],
+            // Bottom Action Bar (No Print Button) - always visible
+            Container(
+              padding: EdgeInsets.symmetric(horizontal: hPad, vertical: 4),
+              decoration: BoxDecoration(
+                color: AppColors.background,
+                border: Border(top: BorderSide(color: AppColors.borderLight)),
+              ),
+              child: actionBar,
             ),
-          ),
+          ],
+        );
+      }
+      return SingleChildScrollView(
+        padding: EdgeInsets.symmetric(horizontal: hPad, vertical: vPad),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ...cards,
+            const SizedBox(height: 16),
+
+            // Bottom Action Bar (No Print Button)
+            actionBar,
+          ],
         ),
       );
     });

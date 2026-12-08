@@ -1,9 +1,12 @@
+import 'dart:convert';
 import 'dart:developer';
+import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:get/get.dart';
 import 'package:real_web_rough_entry_system/common/widgets.dart';
 import 'package:real_web_rough_entry_system/controllers/default_controller.dart';
+import 'package:real_web_rough_entry_system/import_entry/import_excel_dialog.dart';
 import 'package:real_web_rough_entry_system/import_entry/import_model.dart';
 import 'package:real_web_rough_entry_system/services/api_service.dart';
 import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
@@ -15,6 +18,7 @@ import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 ///   POST   rough-entry/import/save           -> body { master, items }
 ///   PUT    rough-entry/import/save/:id       -> body { master, items }
 ///   DELETE rough-entry/import/full/:id
+///   POST   rough-entry/import/excel             -> body { fileName, data (base64) }
 ///
 /// The backend for these routes is not made yet - until then saving shows the
 /// server's error message.
@@ -148,6 +152,33 @@ class ImportApi {
       return false;
     } finally {
       isLoading.value = false;
+    }
+  }
+
+  /// Reads an "IN PROGRAM" Excel on the server; null (with a message) on error.
+  Future<ImportExcelResult?> parseExcel(String fileName, Uint8List bytes) async {
+    try {
+      final res = await ApiService.to.dio.post(
+        '$_base/excel',
+        data: {'fileName': fileName, 'data': base64Encode(bytes)},
+      );
+      final data = (res.data is Map && res.data['data'] is Map) ? res.data['data'] : res.data;
+      if (data is! Map) throw 'Unexpected answer from the server';
+      final rows = (data['items'] is List ? data['items'] as List : const [])
+          .whereType<Map>()
+          .map((e) => ImportExcelRow.fromJson(Map<String, dynamic>.from(e)))
+          .toList();
+      double d(dynamic v) => v is num ? v.toDouble() : (double.tryParse(v?.toString() ?? '') ?? 0.0);
+      return ImportExcelResult(
+        rows: rows,
+        blocks: d(data['blocks']).toInt(),
+        skippedNoCt: d(data['skippedNoCt']).toInt(),
+        totalWt: d(data['totalWt']),
+      );
+    } catch (e) {
+      log('parseExcel error: $e');
+      await errorDialog(messageText: _errorMessage(e, 'Could not read the Excel file'));
+      return null;
     }
   }
 

@@ -128,6 +128,7 @@ class CharniFormScreenState extends State<CharniFormScreen> {
   }
 
   void _clearFormFields() {
+    _dataGridController.selectedIndex = -1;
     setState(() {
       _isEnabled = false;
       _isFromEdit = false;
@@ -161,17 +162,18 @@ class CharniFormScreenState extends State<CharniFormScreen> {
     final double? toSize = double.tryParse(_toSizeController.text.trim());
     final int? sortId = int.tryParse(_sortIdController.text.trim());
 
+    bool ok;
     if (_isFromEdit) {
-      final dynamic targetId = _selectedCharniCode.value != 0
-          ? _selectedCharniCode.value
-          : _selectedCharniMstID.value;
+      // Update by CharniMstID (the primary key), never by CharniCode:
+      // the two number ranges overlap (MstID 33 is Code 9).
+      final dynamic targetId = _selectedCharniMstID.value;
 
       if (targetId == 0 || targetId == null) {
         errorDialog(messageText: 'Unable to identify Charni record to update');
         return;
       }
 
-      await defaultController.updateCharniData(
+      ok = await defaultController.updateCharniData(
         id: targetId,
         name: name,
         rptGroup: _selectedRptGroup.value,
@@ -182,7 +184,7 @@ class CharniFormScreenState extends State<CharniFormScreen> {
         companyCodeParam: defaultController.companyCode.value,
       );
     } else {
-      await defaultController.addCharniData(
+      ok = await defaultController.addCharniData(
         name: name,
         rptGroup: _selectedRptGroup.value,
         fromSize: fromSize,
@@ -192,8 +194,9 @@ class CharniFormScreenState extends State<CharniFormScreen> {
         companyCodeParam: defaultController.companyCode.value,
       );
     }
-    await defaultController.getCharniData(companyCodeParam: defaultController.companyCode.value);
-    _clearFormFields();
+    // The list is reloaded by the controller on success. On failure keep
+    // the form as it is so the user doesn't lose what they typed.
+    if (ok && mounted) _clearFormFields();
   }
 
   Future<void> _handleDelete() async {
@@ -203,41 +206,29 @@ class CharniFormScreenState extends State<CharniFormScreen> {
     }
     if (!_isFromEdit) return;
 
-    final dynamic targetId = _selectedCharniCode.value != 0
-        ? _selectedCharniCode.value
-        : _selectedCharniMstID.value;
+    // Delete by CharniMstID (the primary key), never by CharniCode.
+    final dynamic targetId = _selectedCharniMstID.value;
 
     if (targetId == 0 || targetId == null) return;
 
-    await defaultController.deleteCharniData(
+    final bool ok = await defaultController.deleteCharniData(
       id: targetId,
       companyCodeParam: defaultController.companyCode.value,
     );
-    await defaultController.getCharniData(companyCodeParam: defaultController.companyCode.value);
-    _clearFormFields();
+    if (ok && mounted) _clearFormFields();
   }
 
   void _loadFromRow(DataGridRow row) {
     final dynamic cellVal = row.getCells()[0].value;
-    // The grid's Code column shows CharniCode, so match on CharniCode only.
-    // Matching "CharniCode == x || CharniMstID == x" picked the wrong row
-    // when one record's MstID equals another record's Code (e.g. Code 33
-    // matched MstID 33, which is Code 9). Fall back to MstID only for rows
-    // that have no CharniCode at all.
-    final item = defaultController.charniModelList.firstWhereOrNull(
-          (entry) => entry.charniCode != null && entry.charniCode == cellVal,
-        ) ??
-        defaultController.charniModelList.firstWhere(
-          (entry) => entry.charniCode == null && entry.charniMstID == cellVal,
-          orElse: () => CharniModel(),
-        );
+    // The grid's Code column shows CharniCode, so look up by code only
+    // (see CharniListLookup.byCode for why MstID must not be matched).
+    final item = defaultController.charniModelList.byCode(cellVal);
+    if (item == null || item.charniMstID == null) return;
 
-    final int code = item.charniCode ??
-        item.charniMstID ??
-        (cellVal is int ? cellVal : 0);
+    final int code = item.charniCode ?? item.charniMstID!;
     if (code != 0) {
-      _selectedCharniCode.value = item.charniCode ?? code;
-      _selectedCharniMstID.value = item.charniMstID ?? code;
+      _selectedCharniCode.value = code;
+      _selectedCharniMstID.value = item.charniMstID!;
       _codeController.text = code.toString();
       _nameController.text = item.charniName ?? '';
       _selectedRptGroup.value = item.charniRptGroupCode ??

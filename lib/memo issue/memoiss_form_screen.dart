@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
+import 'package:real_web_rough_entry_system/charni/charni_model.dart';
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:printing/printing.dart';
@@ -1520,11 +1521,8 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
   int? _resolveCharniCode(dynamic val) {
     if (val == null || val.toString().trim().isEmpty) return null;
     final str = val.toString().trim();
-    final item = defaultController.charniModelList.firstWhereOrNull(
-      (c) => c.charniCode?.toString() == str ||
-             c.charniMstID?.toString() == str ||
-             c.charniName?.trim().toLowerCase() == str.toLowerCase(),
-    );
+    final item = defaultController.charniModelList.byCode(str) ??
+        defaultController.charniModelList.byName(str);
     return item?.charniCode ?? item?.charniMstID ?? int.tryParse(str);
   }
 
@@ -1814,36 +1812,72 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
 
   // ==================== MAIN FORM VIEW ====================
 
+  // Desktop (this much width or more): the action buttons stay pinned at the
+  // bottom and only the form above them scrolls. Mobile / tablet unchanged.
+  static const double _pinnedActionsMinWidth = 1100;
+
   Widget _buildFormView() {
+    final double pad = Responsive.isMobile(context) ? 10 : 14;
+    final List<Widget> cards = [
+      // Card 1: Memo Header & Parties (From Manager, Broker, Party, etc.)
+      _buildHeaderCard(),
+      const SizedBox(height: 12),
+
+      // Card 2: Item Quick Entry Bar
+      _buildQuickEntryCard(),
+      const SizedBox(height: 12),
+
+      // Card 3: Memo Items Table
+      _buildEntriesTableCard(),
+      const SizedBox(height: 12),
+
+      // Card 4: Summary Stat Boxes
+      _buildSummaryBoxesCard(),
+    ];
+    final Widget actionBar = _buildBottomActionBar();
+
     return Form(
       key: _formKey,
-      child: SingleChildScrollView(
-        padding: EdgeInsets.all(Responsive.isMobile(context) ? 10 : 14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
+      child: LayoutBuilder(builder: (context, box) {
+        if (box.maxWidth >= _pinnedActionsMinWidth && box.maxHeight.isFinite) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: EdgeInsets.fromLTRB(pad, pad, pad, 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: cards,
+                  ),
+                ),
+              ),
+              // Bottom Action Bar - always visible
+              Container(
+                padding: EdgeInsets.symmetric(horizontal: pad, vertical: 4),
+                decoration: BoxDecoration(
+                  color: AppColors.background,
+                  border: Border(top: BorderSide(color: AppColors.borderLight)),
+                ),
+                child: actionBar,
+              ),
+            ],
+          );
+        }
+        return SingleChildScrollView(
+          padding: EdgeInsets.all(pad),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ...cards,
+              const SizedBox(height: 16),
 
-            // Card 1: Memo Header & Parties (From Manager, Broker, Party, etc.)
-            _buildHeaderCard(),
-            const SizedBox(height: 12),
-
-            // Card 2: Item Quick Entry Bar
-            _buildQuickEntryCard(),
-            const SizedBox(height: 12),
-
-            // Card 3: Memo Items Table
-            _buildEntriesTableCard(),
-            const SizedBox(height: 12),
-
-            // Card 4: Summary Stat Boxes
-            _buildSummaryBoxesCard(),
-            const SizedBox(height: 16),
-
-            // Bottom Action Bar
-            _buildBottomActionBar(),
-          ],
-        ),
-      ),
+              // Bottom Action Bar
+              actionBar,
+            ],
+          ),
+        );
+      }),
     );
   }
 

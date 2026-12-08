@@ -122,6 +122,20 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
   final FocusNode _rateRsFocus = FocusNode();
   final FocusNode _rateDollarFocus = FocusNode();
   final FocusNode _remarksFocus = FocusNode();
+  // Footer focus: Enter moves down the footer, Space ticks a Fix checkbox.
+  final FocusNode _footBroChkFocus = FocusNode();
+  final FocusNode _footBroFocus = FocusNode();
+  final FocusNode _footAddChkFocus = FocusNode();
+  final FocusNode _footAddFocus = FocusNode();
+  final FocusNode _footLessChkFocus = FocusNode();
+  final FocusNode _footLessFocus = FocusNode();
+  final FocusNode _footRoundFocus = FocusNode();
+  // Footer row (keyed by its Per box): [checkbox, editable box, next field].
+  late final Map<TextEditingController, List<FocusNode>> _footRowFocus = {
+    broPerController: [_footBroChkFocus, _footBroFocus, _footAddChkFocus],
+    addPerController: [_footAddChkFocus, _footAddFocus, _footLessChkFocus],
+    lessPerController: [_footLessChkFocus, _footLessFocus, _footRoundFocus],
+  };
 
   final DataGridController _dataGridController = DataGridController();
   final DefaultController defaultController = Get.find<DefaultController>();
@@ -311,6 +325,17 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
     _rateRsFocus.dispose();
     _rateDollarFocus.dispose();
     _remarksFocus.dispose();
+    for (final f in [
+      _footBroChkFocus,
+      _footBroFocus,
+      _footAddChkFocus,
+      _footAddFocus,
+      _footLessChkFocus,
+      _footLessFocus,
+      _footRoundFocus,
+    ]) {
+      f.dispose();
+    }
 
     super.dispose();
   }
@@ -1857,14 +1882,12 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
   }
 
   // ==================== FORM VIEW (IMAGE 1) ====================
+  // Desktop (this much width or more): the action buttons stay pinned at the
+  // bottom and only the form above them scrolls. Mobile / tablet unchanged.
+  static const double _pinnedActionsMinWidth = 1100;
+
   Widget _buildFormView() {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(8.0),
-      child: Form(
-        key: _formKey,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
+    final List<Widget> cards = [
             // 1. TOP MASTER HEADER CARD (MainDetails)
             Card(
               child: Padding(
@@ -2414,9 +2437,10 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
 
             // 4. BOTTOM CALCULATIONS SECTION
             _buildCalculationsSection(),
-            const SizedBox(height: 20),
+    ];
 
-            // 5. ACTION TOOLBAR BAR (Add, Edit, Save, Delete, Cancel, Exit, Search)
+    // 5. ACTION TOOLBAR BAR
+    final Widget actionBar =
             Card(
               child: Padding(
                 padding:
@@ -2482,10 +2506,44 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
                   ],
                 ),
               ),
-            ),
-          ],
-        ),
-      ),
+            );
+
+    return Form(
+      key: _formKey,
+      child: LayoutBuilder(builder: (context, box) {
+        if (box.maxWidth >= _pinnedActionsMinWidth && box.maxHeight.isFinite) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: cards,
+                  ),
+                ),
+              ),
+              // Action bar - always visible at the bottom
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                child: actionBar,
+              ),
+            ],
+          );
+        }
+        return SingleChildScrollView(
+          padding: const EdgeInsets.all(8.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ...cards,
+              const SizedBox(height: 20),
+              actionBar,
+            ],
+          ),
+        );
+      }),
     );
   }
 
@@ -2817,7 +2875,8 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
                         hintText: 'Enter remarks',
                         contentPadding: const EdgeInsets.symmetric(
                             horizontal: 8, vertical: 6),
-                        onFieldSubmitted: (_) => _handleSave(),
+                        // Enter on Remark stays here; the user clicks Save.
+                        onFieldSubmitted: (_) => _remarksFocus.requestFocus(),
                       ),
                     ),
                   ],
@@ -2889,6 +2948,7 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
       child: Obx(() {
         final bool isUsdMode = isUsd;
         final bool isFix = isFixChecked.value;
+        final List<FocusNode> f = _footRowFocus[perController]!;
 
         return Row(
           children: [
@@ -2903,17 +2963,46 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
                     : null,
                 child: Row(
                   children: [
-                    SizedBox(
-                      height: 22,
-                      width: 22,
-                      child: Checkbox(
-                        value: isFix,
-                        onChanged: _isEnabled
-                            ? (val) {
-                                isFixChecked.value = val ?? false;
-                                _updateCalculations();
-                              }
-                            : null,
+                    // Space ticks / unticks, Enter moves to the row's box.
+                    Focus(
+                      canRequestFocus: false,
+                      skipTraversal: true,
+                      onKeyEvent: (node, event) {
+                        if (event is KeyDownEvent &&
+                            (event.logicalKey == LogicalKeyboardKey.enter ||
+                                event.logicalKey == LogicalKeyboardKey.numpadEnter)) {
+                          f[1].requestFocus();
+                          return KeyEventResult.handled;
+                        }
+                        return KeyEventResult.ignored;
+                      },
+                      child: AnimatedBuilder(
+                        animation: f[0],
+                        builder: (context, child) => Container(
+                          height: 22,
+                          width: 22,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(4),
+                            border: Border.all(
+                              color: f[0].hasFocus ? AppColors.primary : Colors.transparent,
+                              width: 1.5,
+                            ),
+                            color: f[0].hasFocus
+                                ? AppColors.primary.withValues(alpha: 0.12)
+                                : Colors.transparent,
+                          ),
+                          child: child,
+                        ),
+                        child: Checkbox(
+                          value: isFix,
+                          focusNode: f[0],
+                          onChanged: _isEnabled
+                              ? (val) {
+                                  isFixChecked.value = val ?? false;
+                                  _updateCalculations();
+                                }
+                              : null,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 2),
@@ -2941,6 +3030,8 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
               flex: 2,
               child: AppTextField(
                 controller: perController,
+                focusNode: !isFix ? f[1] : null,
+                nextFocusNode: f[2],
                 enabled: _isEnabled && !isFix,
                 contentPadding:
                     const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
@@ -2955,6 +3046,8 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
               flex: 2,
               child: AppTextField(
                 controller: fixDollarController,
+                focusNode: isFix && isUsdMode ? f[1] : null,
+                nextFocusNode: f[2],
                 inputFormatters: [Dec.inputFormatter(Dec.amountDollar)],
                 enabled: _isEnabled && isFix && isUsdMode,
                 contentPadding:
@@ -2970,6 +3063,8 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
               flex: 2,
               child: AppTextField(
                 controller: fixRsController,
+                focusNode: isFix && !isUsdMode ? f[1] : null,
+                nextFocusNode: f[2],
                 inputFormatters: [Dec.inputFormatter(Dec.amountRs)],
                 enabled: _isEnabled && isFix && !isUsdMode,
                 contentPadding:
@@ -3010,6 +3105,8 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
             Expanded(
               child: AppTextField(
                 controller: roundOfDollarController,
+                focusNode: isUsdMode ? _footRoundFocus : null,
+                nextFocusNode: _remarksFocus,
                 inputFormatters: [Dec.inputFormatter(Dec.amountDollar, allowNegative: true)],
                 enabled: _isEnabled && isUsdMode,
                 contentPadding:
@@ -3037,6 +3134,8 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
             Expanded(
               child: AppTextField(
                 controller: roundOfRsController,
+                focusNode: !isUsdMode ? _footRoundFocus : null,
+                nextFocusNode: _remarksFocus,
                 inputFormatters: [Dec.inputFormatter(Dec.amountRs, allowNegative: true)],
                 enabled: _isEnabled && !isUsdMode,
                 contentPadding:

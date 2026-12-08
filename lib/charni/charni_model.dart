@@ -68,8 +68,10 @@ class CharniModel {
   });
 
   CharniModel.fromJson(Map<String, dynamic> json) {
-    charniMstID = json['CharniMstID'] ?? json['CharniCode'];
-    charniCode = json['CharniCode'] ?? json['CharniMstID'];
+    // Keep the two ids separate. CharniMstID is the primary key and
+    // CharniCode is what other tables store; their number ranges overlap.
+    charniMstID = json['CharniMstID'];
+    charniCode = json['CharniCode'] ?? json['Code'];
     charniName = json['CharniName'] ?? json['Name'];
     charniRptGroupCode = json['CharniRptGroupCode'] ?? json['RptGroup'];
     fromSize = (json['FromSize'] as num?)?.toDouble();
@@ -90,7 +92,7 @@ class CharniModel {
   Map<String, dynamic> toJson() {
     final Map<String, dynamic> data = <String, dynamic>{};
     data['CharniMstID'] = charniMstID;
-    data['CharniCode'] = charniCode ?? charniMstID;
+    data['CharniCode'] = charniCode;
     data['CharniName'] = charniName;
     data['Name'] = charniName;
     data['CharniRptGroupCode'] = charniRptGroupCode;
@@ -113,3 +115,31 @@ class CharniModel {
 }
 
 typedef CharniMstModel = CharniModel;
+
+/// Find a Charni by the code that transaction tables store (CharniCode).
+///
+/// Never match "CharniCode == x || CharniMstID == x": MstID and Code ranges
+/// overlap (MstID 33 is Code 9), so that returned the wrong record.
+/// MstID is used only for a row that has no CharniCode at all.
+extension CharniListLookup on List<CharniModel> {
+  CharniModel? byCode(dynamic code) {
+    final String s = code?.toString().trim() ?? '';
+    if (s.isEmpty) return null;
+    for (final c in this) {
+      if (c.charniCode != null && c.charniCode.toString() == s) return c;
+    }
+    for (final c in this) {
+      if (c.charniCode == null && c.charniMstID?.toString() == s) return c;
+    }
+    return null;
+  }
+
+  CharniModel? byName(dynamic name) {
+    final String s = name?.toString().trim().toLowerCase() ?? '';
+    if (s.isEmpty) return null;
+    for (final c in this) {
+      if (c.charniName?.trim().toLowerCase() == s) return c;
+    }
+    return null;
+  }
+}

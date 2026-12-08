@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 import 'package:real_web_rough_entry_system/app_theme.dart';
+import 'package:real_web_rough_entry_system/charni/charni_model.dart';
 import 'package:real_web_rough_entry_system/common/company_select_dialog.dart';
 import 'package:real_web_rough_entry_system/common/login_dialog.dart';
 import 'package:real_web_rough_entry_system/controllers/default_controller.dart';
@@ -344,9 +345,7 @@ String getQualityName(dynamic qualityCode) {
 
 String getCharniName(dynamic charniCode) {
   if (charniCode == null || charniCode.toString().isEmpty) return '-';
-  final item = defaultController.charniModelList.firstWhereOrNull(
-      (c) => c.charniCode.toString() == charniCode.toString() ||
-             c.charniMstID.toString() == charniCode.toString());
+  final item = defaultController.charniModelList.byCode(charniCode);
   return item?.charniName ?? charniCode.toString();
 }
 

@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -13,9 +16,11 @@ import 'package:real_web_rough_entry_system/controllers/default_controller.dart'
 import 'package:real_web_rough_entry_system/header.dart';
 import 'package:real_web_rough_entry_system/import_entry/import_api.dart';
 import 'package:real_web_rough_entry_system/import_entry/import_datagrid.dart';
+import 'package:real_web_rough_entry_system/import_entry/import_excel_dialog.dart';
 import 'package:real_web_rough_entry_system/import_entry/import_model.dart';
 import 'package:real_web_rough_entry_system/user/user_model.dart';
 import 'package:syncfusion_flutter_datagrid/datagrid.dart';
+import 'package:universal_html/html.dart' as html;
 import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 
 /// Import entry (Transaction menu).
@@ -88,6 +93,7 @@ class ImportFormScreenState extends State<ImportFormScreen> {
 
   final DataGridController _dataGridController = DataGridController();
   final ScrollController _tableScroll = ScrollController();
+  final ScrollController _rowScroll = ScrollController();
 
   // Same breakpoints as Responsive (lib/responsive.dart), measured on the
   // space the tab really has (the sidebar takes part of the screen).
@@ -104,6 +110,7 @@ class ImportFormScreenState extends State<ImportFormScreen> {
   bool _isSearch = false;
   bool _isFromEdit = false;
   bool _isLoadingRow = false;
+  bool _isExcelLoading = false;
 
   // Search filter
   DateTime? fromDate;
@@ -171,6 +178,7 @@ class ImportFormScreenState extends State<ImportFormScreen> {
       c.dispose();
     }
     _tableScroll.dispose();
+    _rowScroll.dispose();
     for (final f in [
       _dateFocus, _managerFocus, _kapanNoFocus, _polishTypeFocus, _shapeFocus, _clarityFocus, _charniFocus,
       _colorFocus, _pcsFocus, _wtFocus, _rateFocus, _ratePerFocus, _finalAmountFocus,
@@ -400,6 +408,145 @@ class ImportFormScreenState extends State<ImportFormScreen> {
       _clearEntryInputs();
     });
     _polishTypeFocus.requestFocus();
+  }
+
+  // ==================== EXCEL UPLOAD ("IN PROGRAM" sheet) ====================
+  /// Excel size -> Charni, first column -> Clarity, SHAPE, COLOR, PCS, CT -> Wt,
+  /// RAT -> Rate, LESS -> Less %. The server reads the file, the dialog matches
+  /// the names to the masters, then the rows are added to the items list
+  /// (same calculation as typing them: Less Rate = Rate - Less % of Rate).
+  Future<void> _uploadExcel() async {
+    if (!_isEnabled || _isExcelLoading) return;
+    if (kapanNoController.text.trim().isEmpty) {
+      infoDialog(messageText: 'Please enter Kapan No');
+      _kapanNoFocus.requestFocus();
+      return;
+    }
+    final picked = await _pickExcelFile();
+    if (picked == null || !mounted) return;
+    if (!picked.name.toLowerCase().endsWith('.xlsx')) {
+      infoDialog(messageText: 'Please select an Excel .xlsx file');
+      return;
+    }
+    setState(() => _isExcelLoading = true);
+    final result = await api.parseExcel(picked.name, picked.bytes);
+    if (mounted) setState(() => _isExcelLoading = false);
+    if (result == null || !mounted) return;
+    if (result.rows.isEmpty) {
+      infoDialog(messageText: 'No items with CT were found in the Excel');
+      return;
+    }
+
+    List<ImportMasterOption> opts(List<ImportMasterOption> list) => [
+          for (final o in list)
+            if (o.code.isNotEmpty) o,
+        ];
+    final dc = defaultController;
+
+    final choice = await showImportExcelDialog(
+      result: result,
+      polishTypes: opts([
+        for (final p in dc.polishTypeModelList)
+          ImportMasterOption(p.polishTypeCode?.toString() ?? '', p.polishTypeName ?? ''),
+      ]),
+      // codes are the same values the Sub Details dropdowns use
+      charnis: opts([
+        for (final c in dc.charniModelList)
+          ImportMasterOption(c.charniCode?.toString() ?? '', c.charniName ?? '',
+              fromSize: c.fromSize, toSize: c.toSize),
+      ]),
+      clarities: opts([
+        for (final c in dc.clarityModelList)
+          ImportMasterOption(c.clarityMstID?.toString() ?? '', c.clarityName ?? '',
+              aliases: [if ((c.clarityAlias ?? '').trim().isNotEmpty) c.clarityAlias!]),
+      ]),
+      shapes: opts([
+        for (final sh in dc.shapeModelList)
+          ImportMasterOption(sh.shapeCode?.toString() ?? '', sh.shapeName ?? '',
+              aliases: [if ((sh.repCode ?? '').trim().isNotEmpty) sh.repCode!]),
+      ]),
+      colors: opts([
+        for (final c in dc.colorModelList) ImportMasterOption(c.colorCode?.toString() ?? '', c.colorName ?? ''),
+      ]),
+      defaultPolishType: _selectedPolishType.value,
+      hasItems: entries.isNotEmpty,
+    );
+    if (choice == null || !mounted) return;
+    _addExcelRows(result.rows, choice);
+  }
+
+  void _addExcelRows(List<ImportExcelRow> rows, ImportExcelChoice choice) {
+    int? code(Map<String, String> map, String name) => int.tryParse(map[name] ?? '');
+    final kapan = kapanNoController.text.trim();
+    final added = <Map<String, dynamic>>[
+      for (final r in rows)
+        () {
+          // same rounding as typing the values in the boxes
+          final double wt = Dec.round(r.wt, Dec.weight);
+          final double rate = Dec.round(r.rate, Dec.rateRs);
+          final double per = Dec.round(r.lessPer, 2);
+          final double lessRate = Dec.round(_lessRateOf(rate, per), Dec.rateRs);
+          final double lessAmount = Dec.round(wt * lessRate, Dec.amountRs);
+          return <String, dynamic>{
+            'kapanNo': kapan,
+            'polishTypeCode': int.tryParse(choice.polishTypeCode),
+            'shapeCode': code(choice.shape, r.shape),
+            'clarityCode': code(choice.clarity, r.clarity),
+            'charniCode': code(choice.charni, r.size),
+            'colorCode': code(choice.color, r.color),
+            'pcs': r.pcs,
+            'wt': wt.toStringAsFixed(Dec.weight),
+            'rate': rate.toStringAsFixed(Dec.rateRs),
+            'ratePer': per.toStringAsFixed(2),
+            'lessRate': lessRate.toStringAsFixed(Dec.rateRs),
+            'lessAmount': lessAmount.toStringAsFixed(Dec.amountRs),
+            'amount': lessAmount.toStringAsFixed(Dec.amountRs),
+            'finalAmount': lessAmount.toStringAsFixed(Dec.amountRs),
+            'roundOf': 0.0.toStringAsFixed(Dec.amountRs),
+          };
+        }(),
+    ];
+    setState(() {
+      if (choice.replaceItems) entries.clear();
+      entries.addAll(added);
+      _clearEntryInputs();
+    });
+  }
+
+  /// Opens the browser file picker; null when nothing was picked / read.
+  Future<({String name, Uint8List bytes})?> _pickExcelFile() {
+    final completer = Completer<({String name, Uint8List bytes})?>();
+    final input = html.FileUploadInputElement()
+      ..accept = '.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    input.onChange.listen((_) {
+      final files = input.files;
+      if (files == null || files.isEmpty) {
+        if (!completer.isCompleted) completer.complete(null);
+        return;
+      }
+      final file = files.first;
+      final reader = html.FileReader();
+      reader.onLoadEnd.listen((_) {
+        final res = reader.result;
+        Uint8List? bytes;
+        if (res is ByteBuffer) {
+          bytes = res.asUint8List();
+        } else if (res is Uint8List) {
+          bytes = res;
+        } else if (res is List<int>) {
+          bytes = Uint8List.fromList(res);
+        }
+        if (!completer.isCompleted) {
+          completer.complete(bytes == null ? null : (name: file.name, bytes: bytes));
+        }
+      });
+      reader.onError.listen((_) {
+        if (!completer.isCompleted) completer.complete(null);
+      });
+      reader.readAsArrayBuffer(file);
+    });
+    input.click();
+    return completer.future;
   }
 
   void _loadEntryForEdit(int index) {
@@ -703,14 +850,12 @@ class ImportFormScreenState extends State<ImportFormScreen> {
     });
   }
 
+  /// Desktop (and tall enough): Main + Sub Details, the table heading / total
+  /// and the action buttons stay in place, only the item rows scroll.
+  /// Mobile / tablet: the whole form scrolls, buttons at the end (as before).
   Widget _formBody(double outerPad, double cardPad, double gap) {
-    return SingleChildScrollView(
-      padding: EdgeInsets.all(outerPad),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // 1. MAIN DETAILS
-          Card(
+    // 1. MAIN DETAILS
+    final mainCard = Card(
             child: Padding(
               padding: EdgeInsets.all(cardPad),
               child: Column(
@@ -802,36 +947,45 @@ class ImportFormScreenState extends State<ImportFormScreen> {
                 ],
               ),
             ),
-          ),
-          SizedBox(height: gap),
+          );
 
-          // 2. SUB DETAILS (quick entry)
-          Card(
+    // 2. SUB DETAILS (quick entry)
+    final subCard = Card(
             child: Padding(
               padding: EdgeInsets.all(cardPad),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _sectionTitle(Icons.list_alt_rounded, 'SubDetails'),
+                  Row(
+                    children: [
+                      Expanded(child: _sectionTitle(Icons.list_alt_rounded, 'SubDetails')),
+                      if (_isEnabled)
+                        AppButton(
+                          text: 'Upload Excel',
+                          variant: AppButtonVariant.outline,
+                          icon: Icons.upload_file_rounded,
+                          isLoading: _isExcelLoading,
+                          onPressed: _uploadExcel,
+                        ),
+                    ],
+                  ),
                   const Divider(height: 20),
                   Obx(() => _buildEntryRow()),
                 ],
               ),
             ),
-          ),
-          SizedBox(height: gap),
+          );
 
-          // 3. ITEMS TABLE
-          Card(
-            child: Padding(
-              padding: EdgeInsets.all(cardPad),
-              child: _buildEntriesTable(),
-            ),
+    // 3. ITEMS TABLE
+    Widget itemsCard({required bool fill}) => Card(
+          child: Padding(
+            padding: EdgeInsets.all(cardPad),
+            child: _buildEntriesTable(fill: fill),
           ),
-          SizedBox(height: gap),
+        );
 
-          // 4. ACTIONS
-          Card(
+    // 4. ACTIONS - always visible at the bottom
+    final actionsCard = Card(
             child: Padding(
               padding: EdgeInsets.symmetric(horizontal: cardPad, vertical: 12),
               child: Wrap(
@@ -885,10 +1039,50 @@ class ImportFormScreenState extends State<ImportFormScreen> {
                 ],
               ),
             ),
-          ),
-        ],
-      ),
+          );
+    final actions = Padding(
+      padding: EdgeInsets.fromLTRB(outerPad, gap / 2, outerPad, outerPad),
+      child: actionsCard,
     );
+
+    return LayoutBuilder(builder: (context, box) {
+      if (box.maxWidth >= _tabletWidth && box.maxHeight >= 620) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: EdgeInsets.fromLTRB(outerPad, outerPad, outerPad, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [mainCard, SizedBox(height: gap), subCard, SizedBox(height: gap)],
+              ),
+            ),
+            Expanded(
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: outerPad),
+                child: itemsCard(fill: true),
+              ),
+            ),
+            actions,
+          ],
+        );
+      }
+      return SingleChildScrollView(
+        padding: EdgeInsets.all(outerPad),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            mainCard,
+            SizedBox(height: gap),
+            subCard,
+            SizedBox(height: gap),
+            itemsCard(fill: false),
+            SizedBox(height: gap),
+            actionsCard,
+          ],
+        ),
+      );
+    });
   }
 
   Widget _buildEntryRow() {
@@ -948,7 +1142,7 @@ class ImportFormScreenState extends State<ImportFormScreen> {
       onFieldSubmitted: (_) => _ratePerFocus.requestFocus(),
     );
     final ratePer = AppTextField(
-      label: 'Rate %',
+      label: 'Less %',
       controller: ratePerController,
       focusNode: _ratePerFocus,
       nextFocusNode: _finalAmountFocus,
@@ -1085,7 +1279,7 @@ class ImportFormScreenState extends State<ImportFormScreen> {
 
   /// Items table on every screen size; when the screen is smaller than the
   /// table it scrolls sideways (with a visible scroll bar).
-  Widget _buildEntriesTable() {
+  Widget _buildEntriesTable({bool fill = false}) {
     if (entries.isEmpty) {
       return Container(
         padding: const EdgeInsets.symmetric(vertical: 36),
@@ -1103,6 +1297,119 @@ class ImportFormScreenState extends State<ImportFormScreen> {
     final headerColor = AppColors.isDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC);
     final footerColor = AppColors.isDark ? const Color(0xFF0F172A) : const Color(0xFFEDF2F7);
 
+    const columnWidths = <int, TableColumnWidth>{
+      0: FixedColumnWidth(48), // Srno
+      1: FlexColumnWidth(1.4), // Kapan No
+      2: FlexColumnWidth(1.6), // Polish Type
+      3: FlexColumnWidth(1.4), // Shape
+      4: FlexColumnWidth(1.4), // Clarity
+      5: FlexColumnWidth(1.4), // Charni
+      6: FlexColumnWidth(1.2), // Color
+      7: FixedColumnWidth(55), // Pcs
+      8: FixedColumnWidth(80), // Wt
+      9: FixedColumnWidth(80), // Rate
+      10: FixedColumnWidth(70), // Rate %
+      11: FixedColumnWidth(85), // Less Rate
+      12: FixedColumnWidth(100), // Less Amount
+      13: FixedColumnWidth(100), // Amount
+      14: FixedColumnWidth(105), // Final Amount
+      15: FixedColumnWidth(80), // Round Of
+      16: FixedColumnWidth(85), // Actions
+    };
+    final border = TableBorder(horizontalInside: BorderSide(color: AppColors.borderLight, width: 1));
+    final headerRow = TableRow(
+      decoration: BoxDecoration(color: headerColor),
+      children: [
+        _cell('Srno', header: true, align: c),
+        _cell('Kapan No', header: true),
+        _cell('Polish Type', header: true),
+        _cell('Shape', header: true),
+        _cell('Clarity', header: true),
+        _cell('Charni', header: true),
+        _cell('Color', header: true),
+        _cell('Pcs', header: true, align: r),
+        _cell('Wt', header: true, align: r),
+        _cell('Rate', header: true, align: r),
+        _cell('Less %', header: true, align: r),
+        _cell('Less Rate', header: true, align: r),
+        _cell('Less Amount', header: true, align: r),
+        _cell('Amount', header: true, align: r),
+        _cell('Final Amount', header: true, align: r),
+        _cell('Round Of', header: true, align: r),
+        _cell('Actions', header: true, align: c),
+      ],
+    );
+    final totalRow = TableRow(
+      decoration: BoxDecoration(color: footerColor),
+      children: [
+        _cell('Total', header: true, align: c),
+        for (int k = 0; k < 6; k++) _cell('', header: true),
+        _cell('$totalPcs', header: true, align: r),
+        _cell(totalWt.toStringAsFixed(Dec.weight), header: true, align: r),
+        _cell(avgRate.toStringAsFixed(Dec.rateRs), header: true, align: r),
+        _cell('', header: true),
+        _cell(avgLessRate.toStringAsFixed(Dec.rateRs), header: true, align: r),
+        _cell(totalLessAmount.toStringAsFixed(Dec.amountRs), header: true, align: r),
+        _cell(totalAmount.toStringAsFixed(Dec.amountRs), header: true, align: r),
+        _cell(totalFinalAmount.toStringAsFixed(Dec.amountRs), header: true, align: r),
+        _cell(totalRoundOf.toStringAsFixed(Dec.amountRs), header: true, align: r),
+        _cell('', header: true),
+      ],
+    );
+    List<TableRow> dataRows() => [
+        for (int i = 0; i < entries.length; i++)
+          TableRow(
+            decoration: BoxDecoration(
+              color: _editingEntryIndex == i
+                  ? AppColors.primary.withValues(alpha: 0.12)
+                  : (i.isEven ? AppColors.surface : AppColors.tableRowAlt),
+            ),
+            children: [
+              _cell('${i + 1}', align: c),
+              _cell(entries[i]['kapanNo']?.toString() ?? ''),
+              _cell(_name(getPolishTypeName, entries[i]['polishTypeCode'])),
+              _cell(_name(getShapeName, entries[i]['shapeCode'])),
+              _cell(_name(getClarityName, entries[i]['clarityCode'])),
+              _cell(_name(getCharniName, entries[i]['charniCode'])),
+              _cell(_name(getColorName, entries[i]['colorCode'])),
+              _cell(entries[i]['pcs']?.toString() ?? '0', align: r),
+              _cell(entries[i]['wt']?.toString() ?? Dec.zero(Dec.weight), align: r),
+              _cell(entries[i]['rate']?.toString() ?? '0.00', align: r),
+              _cell(entries[i]['ratePer']?.toString() ?? '0.00', align: r),
+              _cell(entries[i]['lessRate']?.toString() ?? '0.00', align: r),
+              _cell(entries[i]['lessAmount']?.toString() ?? '0.00', align: r),
+              _cell(entries[i]['amount']?.toString() ?? '0.00', align: r),
+              _cell(entries[i]['finalAmount']?.toString() ?? '0.00', align: r),
+              _cell(entries[i]['roundOf']?.toString() ?? '0.00', align: r),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  IconButton(
+                    icon: Icon(
+                      _editingEntryIndex == i ? Icons.edit : Icons.edit_outlined,
+                      size: 16,
+                      color: _isEnabled
+                          ? (_editingEntryIndex == i ? AppColors.primary : AppColors.textSecondary)
+                          : AppColors.textSecondary.withValues(alpha: 0.5),
+                    ),
+                    tooltip: 'Edit Item',
+                    onPressed: _isEnabled ? () => _loadEntryForEdit(i) : null,
+                  ),
+                  IconButton(
+                    icon: Icon(
+                      Icons.delete_outline,
+                      size: 16,
+                      color: _isEnabled ? AppColors.danger : AppColors.textSecondary.withValues(alpha: 0.5),
+                    ),
+                    tooltip: 'Delete Item',
+                    onPressed: _isEnabled ? () => _removeEntry(i) : null,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ];
+
     return Container(
       decoration: BoxDecoration(
         border: Border.all(color: AppColors.borderLight),
@@ -1115,131 +1422,50 @@ class ImportFormScreenState extends State<ImportFormScreen> {
           final double width = constraints.maxWidth.isFinite && constraints.maxWidth > minWidth
               ? constraints.maxWidth
               : minWidth;
+          final bool sideways = width > constraints.maxWidth;
+
+          // fill: heading + total stay in place, only the item rows scroll
+          final Widget table = fill && constraints.maxHeight.isFinite
+              ? SizedBox(
+                  width: width,
+                  height: constraints.maxHeight - (sideways ? 10 : 0),
+                  child: Column(
+                    children: [
+                      Table(border: border, columnWidths: columnWidths, children: [headerRow]),
+                      Divider(height: 1, thickness: 1, color: AppColors.borderLight),
+                      Expanded(
+                        child: Scrollbar(
+                          controller: _rowScroll,
+                          thumbVisibility: true,
+                          child: SingleChildScrollView(
+                            controller: _rowScroll,
+                            child: Table(border: border, columnWidths: columnWidths, children: dataRows()),
+                          ),
+                        ),
+                      ),
+                      Divider(height: 1, thickness: 1, color: AppColors.borderLight),
+                      Table(border: border, columnWidths: columnWidths, children: [totalRow]),
+                    ],
+                  ),
+                )
+              : SizedBox(
+                  width: width,
+                  child: Table(
+                    border: border,
+                    columnWidths: columnWidths,
+                    children: [headerRow, ...dataRows(), totalRow],
+                  ),
+                );
+
           return Scrollbar(
             controller: _tableScroll,
-            thumbVisibility: width > constraints.maxWidth,
+            thumbVisibility: sideways,
             child: SingleChildScrollView(
-            controller: _tableScroll,
-            scrollDirection: Axis.horizontal,
-            padding: EdgeInsets.only(bottom: width > constraints.maxWidth ? 10 : 0),
-            child: SizedBox(
-              width: width,
-              child: Table(
-                border: TableBorder(horizontalInside: BorderSide(color: AppColors.borderLight, width: 1)),
-                columnWidths: const {
-                  0: FixedColumnWidth(48), // Srno
-                  1: FlexColumnWidth(1.4), // Kapan No
-                  2: FlexColumnWidth(1.6), // Polish Type
-                  3: FlexColumnWidth(1.4), // Shape
-                  4: FlexColumnWidth(1.4), // Clarity
-                  5: FlexColumnWidth(1.4), // Charni
-                  6: FlexColumnWidth(1.2), // Color
-                  7: FixedColumnWidth(55), // Pcs
-                  8: FixedColumnWidth(80), // Wt
-                  9: FixedColumnWidth(80), // Rate
-                  10: FixedColumnWidth(70), // Rate %
-                  11: FixedColumnWidth(85), // Less Rate
-                  12: FixedColumnWidth(100), // Less Amount
-                  13: FixedColumnWidth(100), // Amount
-                  14: FixedColumnWidth(105), // Final Amount
-                  15: FixedColumnWidth(80), // Round Of
-                  16: FixedColumnWidth(85), // Actions
-                },
-                children: [
-                  TableRow(
-                    decoration: BoxDecoration(color: headerColor),
-                    children: [
-                      _cell('Srno', header: true, align: c),
-                      _cell('Kapan No', header: true),
-                      _cell('Polish Type', header: true),
-                      _cell('Shape', header: true),
-                      _cell('Clarity', header: true),
-                      _cell('Charni', header: true),
-                      _cell('Color', header: true),
-                      _cell('Pcs', header: true, align: r),
-                      _cell('Wt', header: true, align: r),
-                      _cell('Rate', header: true, align: r),
-                      _cell('Rate %', header: true, align: r),
-                      _cell('Less Rate', header: true, align: r),
-                      _cell('Less Amount', header: true, align: r),
-                      _cell('Amount', header: true, align: r),
-                      _cell('Final Amount', header: true, align: r),
-                      _cell('Round Of', header: true, align: r),
-                      _cell('Actions', header: true, align: c),
-                    ],
-                  ),
-                  for (int i = 0; i < entries.length; i++)
-                    TableRow(
-                      decoration: BoxDecoration(
-                        color: _editingEntryIndex == i
-                            ? AppColors.primary.withValues(alpha: 0.12)
-                            : (i.isEven ? AppColors.surface : AppColors.tableRowAlt),
-                      ),
-                      children: [
-                        _cell('${i + 1}', align: c),
-                        _cell(entries[i]['kapanNo']?.toString() ?? ''),
-                        _cell(_name(getPolishTypeName, entries[i]['polishTypeCode'])),
-                        _cell(_name(getShapeName, entries[i]['shapeCode'])),
-                        _cell(_name(getClarityName, entries[i]['clarityCode'])),
-                        _cell(_name(getCharniName, entries[i]['charniCode'])),
-                        _cell(_name(getColorName, entries[i]['colorCode'])),
-                        _cell(entries[i]['pcs']?.toString() ?? '0', align: r),
-                        _cell(entries[i]['wt']?.toString() ?? Dec.zero(Dec.weight), align: r),
-                        _cell(entries[i]['rate']?.toString() ?? '0.00', align: r),
-                        _cell(entries[i]['ratePer']?.toString() ?? '0.00', align: r),
-                        _cell(entries[i]['lessRate']?.toString() ?? '0.00', align: r),
-                        _cell(entries[i]['lessAmount']?.toString() ?? '0.00', align: r),
-                        _cell(entries[i]['amount']?.toString() ?? '0.00', align: r),
-                        _cell(entries[i]['finalAmount']?.toString() ?? '0.00', align: r),
-                        _cell(entries[i]['roundOf']?.toString() ?? '0.00', align: r),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            IconButton(
-                              icon: Icon(
-                                _editingEntryIndex == i ? Icons.edit : Icons.edit_outlined,
-                                size: 16,
-                                color: _isEnabled
-                                    ? (_editingEntryIndex == i ? AppColors.primary : AppColors.textSecondary)
-                                    : AppColors.textSecondary.withValues(alpha: 0.5),
-                              ),
-                              tooltip: 'Edit Item',
-                              onPressed: _isEnabled ? () => _loadEntryForEdit(i) : null,
-                            ),
-                            IconButton(
-                              icon: Icon(
-                                Icons.delete_outline,
-                                size: 16,
-                                color: _isEnabled ? AppColors.danger : AppColors.textSecondary.withValues(alpha: 0.5),
-                              ),
-                              tooltip: 'Delete Item',
-                              onPressed: _isEnabled ? () => _removeEntry(i) : null,
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  TableRow(
-                    decoration: BoxDecoration(color: footerColor),
-                    children: [
-                      _cell('Total', header: true, align: c),
-                      for (int k = 0; k < 6; k++) _cell('', header: true),
-                      _cell('$totalPcs', header: true, align: r),
-                      _cell(totalWt.toStringAsFixed(Dec.weight), header: true, align: r),
-                      _cell(avgRate.toStringAsFixed(Dec.rateRs), header: true, align: r),
-                      _cell('', header: true),
-                      _cell(avgLessRate.toStringAsFixed(Dec.rateRs), header: true, align: r),
-                      _cell(totalLessAmount.toStringAsFixed(Dec.amountRs), header: true, align: r),
-                      _cell(totalAmount.toStringAsFixed(Dec.amountRs), header: true, align: r),
-                      _cell(totalFinalAmount.toStringAsFixed(Dec.amountRs), header: true, align: r),
-                      _cell(totalRoundOf.toStringAsFixed(Dec.amountRs), header: true, align: r),
-                      _cell('', header: true),
-                    ],
-                  ),
-                ],
-              ),
+              controller: _tableScroll,
+              scrollDirection: Axis.horizontal,
+              padding: EdgeInsets.only(bottom: sideways ? 10 : 0),
+              child: table,
             ),
-          ),
           );
         }),
       ),

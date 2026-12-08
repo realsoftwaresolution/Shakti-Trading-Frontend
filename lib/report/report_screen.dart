@@ -12,7 +12,7 @@ import 'package:real_web_rough_entry_system/header.dart';
 import 'package:real_web_rough_entry_system/report/memo_pending_report_datagrid.dart';
 import 'package:real_web_rough_entry_system/report/party_outstanding_report.dart';
 import 'package:real_web_rough_entry_system/report/report_master.dart';
-import 'package:real_web_rough_entry_system/report/stock_report_datagrid.dart';
+import 'package:real_web_rough_entry_system/report/stock_report.dart';
 import 'package:real_web_rough_entry_system/report/trade_details_report.dart';
 import 'package:syncfusion_flutter_datagrid/datagrid.dart';
 
@@ -47,7 +47,16 @@ class _ReportScreenState extends State<ReportScreen> {
   final DataGridController _dataGridController = DataGridController();
 
   late MemoPendingReportDataGridSource memoPendingDataGridSource;
-  late StockReportDataGrid stockDataGridSource;
+  // Rough / Polish / All Stock (worked out on the server, per manager)
+  final Map<String, StockReportDataGridSource> _stockSources = {
+    'STOCK': StockReportDataGridSource(polish: false, reportTitle: 'Rough Stock'),
+    'POLISH STOCK': StockReportDataGridSource(polish: true, reportTitle: 'Polish Stock'),
+    'ALL STOCK': StockReportDataGridSource(polish: true, all: true, reportTitle: 'All Stock'),
+  };
+  final StockReportApi _stockApi = StockReportApi.to;
+  final RxList<String> _selectedStockManagers = <String>[].obs;
+  final Rx<StockView> _stockView = StockView.combined.obs;
+  final RxBool _withStockOnly = true.obs;
 
   // Reports worked out on the server, by screen key (ReportMst.WebKey):
   //  outstanding (Party Payable / Receivable, Purchase / Sale OutStanding [As On Date])
@@ -96,17 +105,19 @@ class _ReportScreenState extends State<ReportScreen> {
   TradeDetailsDataGridSource? get _detailSource => _detailSources[_selectedTypeReport.value];
   bool get _isPartyReport => _partySource != null;
   bool get _isDetailsReport => _detailSource != null;
-  bool get _isServerReport => _isPartyReport || _isDetailsReport;
+  StockReportDataGridSource? get _stockSource => _stockSources[_selectedTypeReport.value];
+  bool get _isStockReport => _stockSource != null;
+  bool get _isServerReport => _isPartyReport || _isDetailsReport || _isStockReport;
   bool get _isAsOnReport => _partySource?.asOn ?? false;
 
   @override
   void initState() {
     super.initState();
     memoPendingDataGridSource = MemoPendingReportDataGridSource();
-    stockDataGridSource = StockReportDataGrid();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadReportMaster();
+      if (defaultController.userModelList.isEmpty) defaultController.getUserData();
       if (defaultController.partyMstList.isEmpty) {
         defaultController.getPartyData();
       }
@@ -154,7 +165,11 @@ class _ReportScreenState extends State<ReportScreen> {
       src.refresh();
     }
 
-    stockDataGridSource = StockReportDataGrid();
+    for (final src in _stockSources.values) {
+      src.view = _stockView.value;
+      src.withStockOnly = _withStockOnly.value;
+      src.refresh();
+    }
     setState(() {});
   }
 
@@ -177,7 +192,107 @@ class _ReportScreenState extends State<ReportScreen> {
       if (!mounted) return;
       if (data != null) details.setData(data);
       setState(() {});
+      return;
     }
+    final stock = _stockSource;
+    if (stock != null) {
+      final data = await _stockApi.fetch(polish: stock.polish, all: stock.all, managerIds: _stockManagerIdsToLoad);
+      if (!mounted) return;
+      if (data != null) stock.setData(data);
+      setState(() {});
+    }
+  }
+
+  // ==================== STOCK (managers) ====================
+
+  bool get _isUserTypeUser {
+    final grp = defaultController.currentUserGrp.value.trim().toUpperCase();
+    return grp == 'USER' || !defaultController.isAdmin;
+  }
+
+  /// Managers whose stock may be shown (same rule as the From Manager on the
+  /// Sale screen): a USER sees only himself, a branch admin his branch, else all.
+  List<dynamic> get _stockManagerUsers {
+    final users = defaultController.userModelList.where((u) => u.counterMstId != null).toList();
+    if (_isUserTypeUser) {
+      return users.where((u) => u.counterMstId == defaultController.currentUserId.value).toList();
+    }
+    final branch = defaultController.effectiveBranchCode;
+    if (branch > 0) return users.where((u) => u.branchCode == branch).toList();
+    return users;
+  }
+
+  List<AppDropdownItem<String>> get _stockManagerItems => _stockManagerUsers.map((u) {
+        final id = u.counterMstId as int;
+        final name = (u.userName ?? '').toString().trim();
+        final login = (u.loginName ?? '').toString().trim();
+        return AppDropdownItem<String>(
+          value: id.toString(),
+          label: name.isNotEmpty ? name : (login.isNotEmpty ? login : 'User #$id'),
+        );
+      }).toList();
+
+  /// Ids sent to the server: the picked managers, else what this user may see
+  /// (null = every manager).
+  List<int>? get _stockManagerIdsToLoad {
+    final picked = _selectedStockManagers.map((e) => int.tryParse(e) ?? 0).where((e) => e > 0).toList();
+    if (picked.isNotEmpty) return picked;
+    if (_isUserTypeUser) {
+      final id = defaultController.currentUserId.value;
+      return [id > 0 ? id : -1];
+    }
+    if (defaultController.effectiveBranchCode > 0) {
+      final ids = _stockManagerUsers.map((u) => u.counterMstId as int).toList();
+      return ids.isEmpty ? [-1] : ids;
+    }
+    return null;
+  }
+
+  String get _stockManagerNames {
+    if (_selectedStockManagers.isEmpty) return '';
+    final items = _stockManagerItems;
+    return _selectedStockManagers
+        .map((v) => items.firstWhereOrNull((i) => i.value == v)?.label ?? v)
+        .join(', ');
+  }
+
+  void _setStockView(StockView v) {
+    _stockView.value = v;
+    for (final src in _stockSources.values) {
+      src.view = v;
+      src.refresh();
+    }
+    setState(() {});
+  }
+
+  void _setWithStockOnly(bool v) {
+    _withStockOnly.value = v;
+    for (final src in _stockSources.values) {
+      src.withStockOnly = v;
+      src.refresh();
+    }
+    setState(() {});
+  }
+
+  Widget _stockFilterDropdown(String label, String hint, String key, List<String> selected,
+      void Function(StockReportDataGridSource src, List<String> values) apply) {
+    final src = _stockSource;
+    final values = src?.valuesOf(key) ?? const <String>[];
+    return AppDropdown<String>(
+      key: ValueKey('stock-$key-${src?.reportTitle}-${values.length}'),
+      label: label,
+      isMultiSelect: true,
+      selectedValues: List<String>.from(selected),
+      dropdownItems: values.map((v) => AppDropdownItem<String>(value: v, label: v)).toList(),
+      hintText: hint,
+      onMultiChanged: (vals) {
+        final s = _stockSource;
+        if (s == null) return;
+        apply(s, List<String>.from(vals));
+        s.refresh();
+        setState(() {});
+      },
+    );
   }
 
   // ==================== TYPE / REPORT ====================
@@ -251,7 +366,9 @@ class _ReportScreenState extends State<ReportScreen> {
 
   void _resetFilters() {
     memoPendingDataGridSource.clearFilter();
-    stockDataGridSource = StockReportDataGrid();
+    for (final src in _stockSources.values) {
+      src.clearFilter();
+    }
     for (final src in _partySources.values) {
       src.clearFilter();
     }
@@ -267,10 +384,14 @@ class _ReportScreenState extends State<ReportScreen> {
     _selectedTypeParties.clear();
     _selectedTypeBrokers.clear();
     _selectedTypeRoughs.clear();
+    final hadManagers = _selectedStockManagers.isNotEmpty;
+    _selectedStockManagers.clear();
 
     setState(() {});
     // As On Date report: back to today
     if (_isAsOnReport) _onReportChanged(_selectedReport.value);
+    // Stock report: load again for every manager
+    if (hadManagers && _isStockReport) _loadServerReport();
   }
 
   void _printPdf() {
@@ -278,8 +399,10 @@ class _ReportScreenState extends State<ReportScreen> {
       _partySource!.exportToPdf();
     } else if (_detailSource != null) {
       _detailSource!.exportToPdf();
+    } else if (_stockSource != null) {
+      _stockSource!.exportToPdf(managers: _stockManagerNames);
     } else {
-      infoDialog(messageText: 'PDF Print is available for the Outstanding, Details and Party reports.');
+      infoDialog(messageText: 'PDF Print is available for the Outstanding, Details, Party and Stock reports.');
     }
   }
 
@@ -323,12 +446,10 @@ class _ReportScreenState extends State<ReportScreen> {
 
   int get _recordCount {
     switch (_selectedTypeReport.value) {
-      case 'STOCK':
-        return stockDataGridSource.rows.length;
       case 'MEMO PENDING':
         return memoPendingDataGridSource.rows.length;
       default:
-        return _partySource?.rows.length ?? _detailSource?.rows.length ?? 0;
+        return _partySource?.rows.length ?? _detailSource?.rows.length ?? _stockSource?.rows.length ?? 0;
     }
   }
 
@@ -490,14 +611,16 @@ class _ReportScreenState extends State<ReportScreen> {
               });
 
               final bool asOn = _isAsOnReport;
+              // Stock reports: stock as of now, dates not used
+              final bool stock = _isStockReport;
               final fromDateField = AppTextField(
                 label: 'From Date',
                 controller: fromDateController,
                 readOnly: true,
                 // As On Date reports use only the To Date ("As On Date")
-                enabled: !asOn,
-                hintText: asOn ? 'Not used' : null,
-                onTap: asOn ? null : _pickFromDate,
+                enabled: !asOn && !stock,
+                hintText: (asOn || stock) ? 'Not used' : null,
+                onTap: (asOn || stock) ? null : _pickFromDate,
                 prefixIcon: Icon(Icons.calendar_today_rounded, size: 15, color: AppColors.textMuted),
                 suffixIcon: fromDate != null
                     ? IconButton(
@@ -517,7 +640,9 @@ class _ReportScreenState extends State<ReportScreen> {
                 label: asOn ? 'As On Date' : 'To Date',
                 controller: toDateController,
                 readOnly: true,
-                onTap: _pickToDate,
+                enabled: !stock,
+                hintText: stock ? 'Not used' : null,
+                onTap: stock ? null : _pickToDate,
                 prefixIcon: Icon(Icons.calendar_today_rounded, size: 15, color: AppColors.textMuted),
                 suffixIcon: toDate != null && !asOn
                     ? IconButton(
@@ -595,6 +720,43 @@ class _ReportScreenState extends State<ReportScreen> {
                 ),
               );
 
+              // Stock reports: Manager + spec filters in place of Party / Broker / Rough
+              Widget partyField = partyFilterField;
+              Widget brokerField = brokerFilterField;
+              Widget roughField = roughFilterField;
+              final stockSrc = _stockSource;
+              if (stockSrc != null) {
+                partyField = Obx(
+                  () => AppDropdown<String>(
+                    label: 'Manager Filter',
+                    isMultiSelect: true,
+                    selectedValues: _selectedStockManagers.toList(),
+                    dropdownItems: _stockManagerItems,
+                    hintText: _isUserTypeUser ? 'My Stock' : 'All Managers...',
+                    onMultiChanged: (values) {
+                      _selectedStockManagers.assignAll(values);
+                      _loadServerReport();
+                    },
+                  ),
+                );
+                if (stockSrc.all) {
+                  brokerField = _stockFilterDropdown(
+                      'Type Filter', 'Rough + Polish...', 'Kind', stockSrc.kinds, (s, v) => s.kinds = v);
+                  roughField = _stockFilterDropdown(
+                      'Rough Type / Shape Filter', 'All Items...', 'Item', stockSrc.items, (s, v) => s.items = v);
+                } else if (stockSrc.polish) {
+                  brokerField = _stockFilterDropdown(
+                      'Shape Filter', 'All Shapes...', 'Shape', stockSrc.shapes, (s, v) => s.shapes = v);
+                  roughField = _stockFilterDropdown(
+                      'Clarity Filter', 'All Clarities...', 'Clarity', stockSrc.clarities, (s, v) => s.clarities = v);
+                } else {
+                  brokerField = _stockFilterDropdown(
+                      'Rough Type Filter', 'All Rough Types...', 'RoughType', stockSrc.roughTypes, (s, v) => s.roughTypes = v);
+                  roughField = _stockFilterDropdown(
+                      'Invoice Filter', 'All Invoices...', 'InvoiceNo', stockSrc.invoices, (s, v) => s.invoices = v);
+                }
+              }
+
               if (constraints.maxWidth >= 1000) {
                 return Column(
                   children: [
@@ -614,11 +776,11 @@ class _ReportScreenState extends State<ReportScreen> {
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(child: partyFilterField),
+                        Expanded(child: partyField),
                         const SizedBox(width: 12),
-                        Expanded(child: brokerFilterField),
+                        Expanded(child: brokerField),
                         const SizedBox(width: 12),
-                        Expanded(child: roughFilterField),
+                        Expanded(child: roughField),
                       ],
                     ),
                   ],
@@ -642,13 +804,13 @@ class _ReportScreenState extends State<ReportScreen> {
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(child: partyFilterField),
+                        Expanded(child: partyField),
                         const SizedBox(width: 12),
-                        Expanded(child: brokerFilterField),
+                        Expanded(child: brokerField),
                       ],
                     ),
                     const SizedBox(height: 10),
-                    roughFilterField,
+                    roughField,
                   ],
                 );
               } else {
@@ -667,11 +829,11 @@ class _ReportScreenState extends State<ReportScreen> {
                       ],
                     ),
                     const SizedBox(height: 10),
-                    partyFilterField,
+                    partyField,
                     const SizedBox(height: 10),
-                    brokerFilterField,
+                    brokerField,
                     const SizedBox(height: 10),
-                    roughFilterField,
+                    roughField,
                   ],
                 );
               }
@@ -690,7 +852,11 @@ class _ReportScreenState extends State<ReportScreen> {
       final bool pendingOnly = _pendingOnly.value;
       final bool invoiceWise = _invoiceWise.value;
       final bool partyLoading = (_isPartyReport && _partyApi.isLoading.value) ||
-          (_isDetailsReport && _detailsApi.isLoading.value);
+          (_isDetailsReport && _detailsApi.isLoading.value) ||
+          (_isStockReport && _stockApi.isLoading.value);
+      final StockView stockView = _stockView.value;
+      final bool withStockOnly = _withStockOnly.value;
+      final stockSrc = _stockSource;
       final bool allowAllInvoices = _partySource?.allowAllInvoices ?? false;
 
       return Container(
@@ -779,6 +945,26 @@ class _ReportScreenState extends State<ReportScreen> {
                       ],
                     ],
                   )
+                : stockSrc != null
+                    ? Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          if (!_isUserTypeUser)
+                            _optionChip('Manager Wise', stockView == StockView.managerWise,
+                                () => _setStockView(StockView.managerWise)),
+                          _optionChip(stockSrc.all ? 'Item Wise' : (stockSrc.polish ? 'Spec Wise' : 'Invoice Wise'),
+                              stockView == StockView.combined, () => _setStockView(StockView.combined)),
+                          _optionChip(
+                              stockSrc.all ? 'Type Wise' : (stockSrc.polish ? 'Shape / Clarity' : 'Rough Type Wise'),
+                              stockView == StockView.summary,
+                              () => _setStockView(StockView.summary)),
+                          const SizedBox(width: 6),
+                          _optionChip('With Stock', withStockOnly, () => _setWithStockOnly(true)),
+                          _optionChip('All Groups', !withStockOnly, () => _setWithStockOnly(false)),
+                        ],
+                      )
                 : (_detailSource?.canSwitchView ?? false)
                     ? Wrap(
                         spacing: 6,
@@ -884,11 +1070,10 @@ class _ReportScreenState extends State<ReportScreen> {
           }
 
           switch (_selectedTypeReport.value) {
-            case 'STOCK':
-              return _buildStockDataGrid();
             case 'MEMO PENDING':
               return _buildMemoPendingDataGrid();
             default:
+              if (_stockSource != null) return _buildStockReportGrid(_stockSource!);
               if (_partySource != null) return _buildPartyOutstandingDataGrid(_partySource!);
               if (_detailSource != null) return _buildDetailsDataGrid(_detailSource!);
               // WebKey set in the database but no screen for it in this app version
@@ -918,61 +1103,68 @@ class _ReportScreenState extends State<ReportScreen> {
     );
   }
 
-  Widget _buildStockDataGrid() {
-    return AppDataGrid(
-      controller: _dataGridController,
-      source: stockDataGridSource,
-      columnWidthMode: ColumnWidthMode.fill,
-      rowHeight: 25,
-      headerRowHeight: 30,
-      allowSorting: true,
-      allowMultiColumnSorting: true,
-      showSortNumbers: true,
-      allowFiltering: true,
-      allowColumnsResizing: true,
-      selectionMode: SelectionMode.singleDeselect,
-      columns: <GridColumn>[
-        GridColumn(
-          columnName: 'Rough',
-          label: _gridHeader('Rough', alignment: Alignment.centerLeft),
-        ),
-        GridColumn(
-          columnName: 'Pur Wt',
-          label: _gridHeader('Pur Wt', alignment: Alignment.centerRight),
-        ),
-        GridColumn(
-          columnName: 'Sell Wt',
-          label: _gridHeader('Sell Wt', alignment: Alignment.centerRight),
-        ),
-        GridColumn(
-          columnName: 'Memo Wt',
-          label: _gridHeader('Memo Wt', alignment: Alignment.centerRight),
-        ),
-        GridColumn(
-          columnName: 'Loss Wt',
-          label: _gridHeader('Loss Wt', alignment: Alignment.centerRight),
-        ),
-        GridColumn(
-          columnName: 'Stock Wt',
-          label: _gridHeader('Stock Wt', alignment: Alignment.centerRight),
-        ),
-      ],
-      tableSummaryRows: [
-        GridTableSummaryRow(
-          title: 'Total',
-          showSummaryInRow: false,
-          titleColumnSpan: 1,
-          columns: const <GridSummaryColumn>[
-            GridSummaryColumn(name: 'Pur Wt', columnName: 'Pur Wt', summaryType: GridSummaryType.sum),
-            GridSummaryColumn(name: 'Sell Wt', columnName: 'Sell Wt', summaryType: GridSummaryType.sum),
-            GridSummaryColumn(name: 'Memo Wt', columnName: 'Memo Wt', summaryType: GridSummaryType.sum),
-            GridSummaryColumn(name: 'Loss Wt', columnName: 'Loss Wt', summaryType: GridSummaryType.sum),
-            GridSummaryColumn(name: 'Stock Wt', columnName: 'Stock Wt', summaryType: GridSummaryType.sum),
-          ],
-          position: GridTableSummaryRowPosition.bottom,
-        ),
-      ],
-    );
+  Widget _buildStockReportGrid(StockReportDataGridSource src) {
+    return Obx(() {
+      final loading = _stockApi.isLoading.value;
+      if (loading && !src.hasData) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      if (src.loaded && !src.hasData) {
+        return _reportPlaceholder(
+            Icons.inventory_2_outlined, src.reportTitle, 'No stock found for the selected managers.');
+      }
+      final columns = src.currentColumns.map((c) => c.label).toList();
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: AppDataGrid(
+              // new columns when the view changes
+              key: ValueKey('${src.reportTitle}-${src.view}-${columns.length}'),
+              controller: _dataGridController,
+              source: src,
+              columnWidthMode: ColumnWidthMode.fill,
+              rowHeight: 25,
+              headerRowHeight: 30,
+              allowSorting: true,
+              allowMultiColumnSorting: true,
+              showSortNumbers: true,
+              allowFiltering: true,
+              allowColumnsResizing: true,
+              selectionMode: SelectionMode.singleDeselect,
+              columns: <GridColumn>[
+                for (final c in columns)
+                  GridColumn(columnName: c, label: _gridHeader(c, alignment: src.alignOf(c))),
+              ],
+              tableSummaryRows: [
+                GridTableSummaryRow(
+                  showSummaryInRow: false,
+                  position: GridTableSummaryRowPosition.bottom,
+                  columns: <GridSummaryColumn>[
+                    GridSummaryColumn(name: 'count', columnName: columns.first, summaryType: GridSummaryType.count),
+                    for (final c in src.summedColumns)
+                      GridSummaryColumn(name: c, columnName: c, summaryType: GridSummaryType.sum),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          if (src.warnings.isNotEmpty)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              color: const Color(0xFFFFF7ED),
+              child: Text(
+                src.warnings.join('  '),
+                style: const TextStyle(fontSize: 11, color: Color(0xFFC2410C), fontWeight: FontWeight.w600),
+              ),
+            ),
+          _noteBar('Stock Wt = Pur Wt + Import Wt (polish) + Trf In Wt - Trf Out Wt - Sale Wt - Memo Wt '
+              '(memo not received back). Same stock as the Pen Wt on the Sale, Memo Issue and Transfer screens. '
+              'Transfer In counts after Confirm. Avg Rate = average purchase rate of the stock left.'),
+        ],
+      );
+    });
   }
 
   Widget _buildMemoPendingDataGrid() {

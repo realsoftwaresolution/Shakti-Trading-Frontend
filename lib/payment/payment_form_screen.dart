@@ -170,6 +170,11 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
       if (defaultController.partyMstList.isEmpty) {
         defaultController.getPartyData();
       }
+      // Party Type names for the Book / Account Party badges (and the
+      // Cash / Bank checks). Without this list every badge shows "Unknown".
+      if (defaultController.partyTypeMstList.isEmpty) {
+        defaultController.getPartyTypeData();
+      }
     });
 
     // Jama (Credit) Listener: Typing disables Debit & syncs on-account controllers
@@ -1119,31 +1124,63 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
 
   // ==================== MAIN FORM VIEW ====================
 
+  // Desktop (this much width or more): the action buttons stay pinned at the
+  // bottom and only the form above them scrolls. Mobile / tablet unchanged.
+  static const double _pinnedActionsMinWidth = 1100;
+
   Widget _buildFormView() {
+    final List<Widget> cards = [
+      // Card 1: Master Voucher Details (MST ID, Date, Cheque No, Book Party, Account Party)
+      _buildVoucherDetailsCard(),
+      const SizedBox(height: 12),
+
+      // Card 2: Voucher Amount & Remarks
+      _buildAmountCard(),
+      const SizedBox(height: 12),
+
+      // Settlement Section: Outstanding Lists for Book Party and Account Party
+      _buildSettlementSection(),
+    ];
+    final Widget actionBar = _buildBottomActionBar();
+
     return Form(
       key: _formKey,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Card 1: Master Voucher Details (MST ID, Date, Cheque No, Book Party, Account Party)
-            _buildVoucherDetailsCard(),
-            const SizedBox(height: 12),
+      child: LayoutBuilder(builder: (context, box) {
+        if (box.maxWidth >= _pinnedActionsMinWidth && box.maxHeight.isFinite) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(14, 14, 14, 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: cards,
+                  ),
+                ),
+              ),
+              // Bottom Action Bar - always visible
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+                child: actionBar,
+              ),
+            ],
+          );
+        }
+        return SingleChildScrollView(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ...cards,
+              const SizedBox(height: 16),
 
-            // Card 2: Voucher Amount & Remarks
-            _buildAmountCard(),
-            const SizedBox(height: 12),
-
-            // Settlement Section: Outstanding Lists for Book Party and Account Party
-            _buildSettlementSection(),
-            const SizedBox(height: 16),
-
-            // Bottom Action Bar
-            _buildBottomActionBar(),
-          ],
-        ),
-      ),
+              // Bottom Action Bar
+              actionBar,
+            ],
+          ),
+        );
+      }),
     );
   }
 

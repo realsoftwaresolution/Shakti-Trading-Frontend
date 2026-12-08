@@ -1,4 +1,5 @@
 import 'dart:developer';
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 import 'package:real_web_rough_entry_system/common/widgets.dart';
@@ -7,6 +8,18 @@ import 'package:real_web_rough_entry_system/services/api_service.dart';
 /// Reusable generic CRUD service engine for ERP master entities.
 class MasterCrudService {
   final ApiService _api = ApiService.to;
+
+  /// The server's own message (e.g. "Charni ... cannot be deleted") when the
+  /// request failed with one, otherwise [fallback].
+  String _errorMessage(Object error, String fallback) {
+    if (error is DioException) {
+      final data = error.response?.data;
+      if (data is Map && data['message'] != null) {
+        return data['message'].toString();
+      }
+    }
+    return fallback;
+  }
 
   /// Generic fetch list supporting optional company code query param
   Future<List<T>?> fetchList<T>({
@@ -137,7 +150,7 @@ class MasterCrudService {
             messageText: 'Failed to Save Data: ${response.statusCode}');
       }
     } catch (error) {
-      errorDialog(messageText: 'An unexpected error occurred.');
+      errorDialog(messageText: _errorMessage(error, 'An unexpected error occurred.'));
       if (kDebugMode) {
         log('create error ($endpoint): $error');
       }
@@ -182,7 +195,7 @@ class MasterCrudService {
             messageText: 'Failed to Update Data: ${response.statusCode}');
       }
     } catch (error) {
-      errorDialog(messageText: 'An unexpected error occurred.');
+      errorDialog(messageText: _errorMessage(error, 'An unexpected error occurred.'));
       if (kDebugMode) {
         log('update error ($endpoint): $error');
       }
@@ -226,7 +239,7 @@ class MasterCrudService {
             messageText: 'Failed to Delete Data: ${response.statusCode}');
       }
     } catch (error) {
-      errorDialog(messageText: 'An unexpected error occurred.');
+      errorDialog(messageText: _errorMessage(error, 'An unexpected error occurred.'));
       if (kDebugMode) {
         log('delete error ($endpoint): $error');
       }

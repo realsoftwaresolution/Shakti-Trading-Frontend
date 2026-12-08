@@ -1132,7 +1132,7 @@ class DefaultController extends GetxController {
       }
     }
     if ((detail.charni == null || detail.charni!.isEmpty) && detail.charniCode != null) {
-      final ch = charniModelList.firstWhereOrNull((cr) => cr.charniCode == detail.charniCode || cr.charniMstID == detail.charniCode);
+      final ch = charniModelList.byCode(detail.charniCode);
       if (ch != null && ch.charniName != null) {
         detail.charni = ch.charniName;
       }
@@ -1946,7 +1946,7 @@ class DefaultController extends GetxController {
     );
   }
 
-  Future<void> addCharniData({
+  Future<bool> addCharniData({
     required String name,
     int? rptGroup,
     double? fromSize,
@@ -1957,7 +1957,7 @@ class DefaultController extends GetxController {
   }) async {
     final codeToUse = companyCodeParam ??
         companyCode.value;
-    await _masterService.create(
+    return await _masterService.create(
       endpoint: 'rough-entry/charni/add',
       payload: {
         'Name': name,
@@ -1975,7 +1975,7 @@ class DefaultController extends GetxController {
     );
   }
 
-  Future<void> updateCharniData({
+  Future<bool> updateCharniData({
     required dynamic id,
     required String name,
     int? rptGroup,
@@ -1987,7 +1987,7 @@ class DefaultController extends GetxController {
   }) async {
     final codeToUse = companyCodeParam ??
         companyCode.value;
-    await _masterService.update(
+    return await _masterService.update(
       endpoint: 'rough-entry/charni/$id',
       payload: {
         'Name': name,
@@ -2005,10 +2005,10 @@ class DefaultController extends GetxController {
     );
   }
 
-  Future<void> deleteCharniData({required dynamic id, int? companyCodeParam}) async {
+  Future<bool> deleteCharniData({required dynamic id, int? companyCodeParam}) async {
     final codeToUse = companyCodeParam ??
         (companyCode.value != 0 ? companyCode.value : null);
-    await _masterService.delete(
+    return await _masterService.delete(
       endpoint: 'rough-entry/charni/$id',
       isDeleteLoading: isDeleteLoading,
       defaultSuccessMsg: 'Charni Entry Deleted Successfully',
@@ -6803,7 +6803,7 @@ class DefaultController extends GetxController {
     final String invDateText = DateFormat('yyyy-MM-dd HH:mm:ss').format(invoiceDate);
     return {
       "PolishDate": invDateText,
-      // Only a placeholder on create - the server generates the real Invoice No
+      // Typed Invoice No is saved as-is; when blank the server generates one
       if (invoiceNo != null && invoiceNo.toString().isNotEmpty) "InvoiceNo": "$invoiceNo",
       // Inv Date field when given, else the Date (as before)
       "InvoiceDate": DateFormat('yyyy-MM-dd HH:mm:ss').format(invDate ?? invoiceDate),
@@ -6992,12 +6992,14 @@ class DefaultController extends GetxController {
     double? totalRateDollar,
     int? totalPcs,
     Map<String, dynamic>? summary,
+    invoiceNumber
   }) async {
     try {
       isLoading.value = true;
       final payload = {
         'master': _polishSaleMasterParams(
           sflag: 'I',
+          invoiceNo: invoiceNumber,
           invoiceDate: invoiceDate,
           invDate: invDate,
           partyCode: partyCode,
@@ -7054,7 +7056,7 @@ class DefaultController extends GetxController {
     }
   }
 
-  /// Update a Polish Sale in ONE server transaction. Invoice No never changes.
+  /// Update a Polish Sale in ONE server transaction. A changed Invoice No is saved.
   /// Items are updated / added / removed and the sale's ledger rows replaced
   /// together; a failed edit keeps the old sale as it was.
   Future<bool> updatePolishSaleData({
@@ -7083,6 +7085,8 @@ class DefaultController extends GetxController {
       final payload = {
         'master': _polishSaleMasterParams(
           sflag: 'U',
+          // Typed Invoice No is saved; blank keeps the old number
+          invoiceNo: invoiceNo,
           invoiceDate: invoiceDate,
           invDate: invDate,
           partyCode: partyCode,
