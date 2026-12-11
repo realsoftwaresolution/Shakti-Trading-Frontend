@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
-import 'package:intl/intl.dart';
 import 'package:syncfusion_flutter_datagrid/datagrid.dart';
 
 import 'package:real_web_rough_entry_system/app_theme.dart';
@@ -10,16 +9,23 @@ import 'package:real_web_rough_entry_system/common/components/app_data_grid.dart
 import 'package:real_web_rough_entry_system/common/components/app_dropdown.dart';
 import 'package:real_web_rough_entry_system/common/components/app_shortcuts.dart';
 import 'package:real_web_rough_entry_system/common/components/app_text_field.dart';
+import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
+import 'package:real_web_rough_entry_system/common/utils/currency_formatter.dart';
 import 'package:real_web_rough_entry_system/common/widgets.dart';
 import 'package:real_web_rough_entry_system/controllers/default_controller.dart';
 import 'package:real_web_rough_entry_system/credit-debit/credit_debit_model.dart';
 import 'package:real_web_rough_entry_system/header.dart';
 import 'package:real_web_rough_entry_system/party-ledger/credit_debit_datagrid.dart';
 import 'package:real_web_rough_entry_system/party-ledger/outstanding_payment_datagrid.dart';
-import 'package:real_web_rough_entry_system/party-ledger/outstanding_payment_details_model.dart';
 import 'package:real_web_rough_entry_system/responsive.dart';
-import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 
+/// Party Ledger: all credit / debit entries of one party between two dates,
+/// with opening balance, running closing balance and the party's unpaid invoices.
+///
+/// Balance = Party Master opening balance (Cr - Dr) + ledger Cr - ledger Dr.
+/// A positive balance is Cr, a negative balance is Dr (same formula as the
+/// party dropdown here and on the Payment screen). Amounts use the Amount ₹
+/// decimals of Company Master (Dec.amountRs).
 class PartyLedgerFormScreen extends StatefulWidget {
   final bool showHeader;
 
@@ -30,43 +36,59 @@ class PartyLedgerFormScreen extends StatefulWidget {
 }
 
 class _PartyLedgerFormScreenState extends State<PartyLedgerFormScreen> {
+  final DefaultController defaultController = Get.find<DefaultController>();
+
   DateTime? fromDate;
   DateTime? toDate;
 
   final TextEditingController fromDateController = TextEditingController();
   final TextEditingController toDateController = TextEditingController();
-  final TextEditingController creditTotalController = TextEditingController();
-  final TextEditingController debitTotalController = TextEditingController();
-  final TextEditingController debitBalanceController = TextEditingController();
-  final TextEditingController creditBalanceController = TextEditingController();
-
-  final TextEditingController crOpeningBalanceController = TextEditingController();
-  final TextEditingController drOpeningBalanceController = TextEditingController();
 
   final FocusNode _partyFocus = FocusNode();
   final FocusNode _fromDateFocus = FocusNode();
   final FocusNode _toDateFocus = FocusNode();
 
   final RxString _selectedTypeParty = ''.obs;
-  final RxBool _isFiltered = false.obs;
-  final RxDouble openingBalance = 0.00.obs;
+  final RxBool _loading = false.obs;
+  final RxBool _hasLedger = false.obs;
+  final RxBool _hasOutstanding = false.obs;
+  final RxInt _ledgerCount = 0.obs;
+  final RxInt _outstandingCount = 0.obs;
+
+  // + = Cr, - = Dr
+  final RxDouble openingBalance = 0.0.obs;
+  final RxDouble creditTotal = 0.0.obs;
+  final RxDouble debitTotal = 0.0.obs;
+  // same in $
+  final RxDouble openingDollar = 0.0.obs;
+  final RxDouble creditTotalDollar = 0.0.obs;
+  final RxDouble debitTotalDollar = 0.0.obs;
+
+  double get closingBalance => openingBalance.value + creditTotal.value - debitTotal.value;
+  double get closingDollar => openingDollar.value + creditTotalDollar.value - debitTotalDollar.value;
 
   final DataGridController _dataGridController = DataGridController();
   final DataGridController _outstandingDataGridController = DataGridController();
 
-  RxList<CreditDebitMstModel> filteredDataGridSource = <CreditDebitMstModel>[].obs;
-  RxList<CreditDebitMstModel> creditDebitDataGridSource = <CreditDebitMstModel>[].obs;
-  RxList<OutstandingPaymentDetails> outstandingPaymentDataGridSource = <OutstandingPaymentDetails>[].obs;
-
-  final DefaultController defaultController = Get.find<DefaultController>();
+  /// Kept for the life of the screen so the grid's column filters / sorting
+  /// stay when the data is shown again.
+  final CreditDebitDataGrid _ledgerSource = CreditDebitDataGrid();
+  final OutstandingPaymentDataGrid _outstandingSource = OutstandingPaymentDataGrid();
 
   @override
   void initState() {
     super.initState();
+    _setDefaultDates();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (defaultController.partyMstList.isEmpty) {
         defaultController.getPartyData();
       }
+      // party type names for the badges in the dropdown (else they show "Unknown")
+      if (defaultController.partyTypeMstList.isEmpty) {
+        defaultController.getPartyTypeData();
+      }
+      // party balances in the dropdown need the ledger entries
+      defaultController.getCreditDebitData();
     });
   }
 
@@ -74,21 +96,52 @@ class _PartyLedgerFormScreenState extends State<PartyLedgerFormScreen> {
   void dispose() {
     fromDateController.dispose();
     toDateController.dispose();
-    creditTotalController.dispose();
-    debitTotalController.dispose();
-    debitBalanceController.dispose();
-    creditBalanceController.dispose();
-    crOpeningBalanceController.dispose();
-    drOpeningBalanceController.dispose();
-
     _partyFocus.dispose();
     _fromDateFocus.dispose();
     _toDateFocus.dispose();
     super.dispose();
   }
 
+  /// One year up to the end of this month: To = last day of the current
+  /// month, From = first day of the month 11 months before
+  /// (e.g. in Dec 2026: 01-01-2026 to 31-12-2026).
+  void _setDefaultDates() {
+    final now = DateTime.now();
+    toDate = DateTime(now.year, now.month + 1, 0); // day 0 = last day of this month
+    fromDate = DateTime(now.year, now.month - 11, 1);
+    fromDateController.text = formatDateFromDateTime(fromDate!);
+    toDateController.text = formatDateFromDateTime(toDate!);
+  }
+
+  int? get _partyCode => int.tryParse(_selectedTypeParty.value);
+
+  String get _partyName {
+    final code = _partyCode;
+    return code == null ? '' : getPartyName(code);
+  }
+
+  String get _fromText => fromDate == null ? '' : formatDateFromDateTime(fromDate!);
+  String get _toText => toDate == null ? '' : formatDateFromDateTime(toDate!);
+
+  /// Ledger rows of the selected company (rows without a company are kept).
+  bool _ofCompany(CreditDebitMstModel e) =>
+      e.companyCode == null || e.companyCode == defaultController.companyCode.value;
+
+  /// Party Master opening balance, + = Cr, - = Dr ([dollar]: the $ opening balance).
+  double _partyOpening(int partyCode, {bool dollar = false}) {
+    final p = defaultController.partyMstList.firstWhereOrNull((x) =>
+        x.partyCode == partyCode &&
+        (x.companyCode == null || x.companyCode == defaultController.companyCode.value));
+    if (p == null) return 0.0;
+    return dollar
+        ? ledgerNum(p.creditOpBalDollar) - ledgerNum(p.debitOpBalDollar)
+        : ledgerNum(p.creditOpBalRs) - ledgerNum(p.debitOpBalRs);
+  }
+
   Future<void> _applyDateFilter() async {
-    if (_selectedTypeParty.value.isEmpty) {
+    if (_loading.value) return;
+    final partyCode = _partyCode;
+    if (partyCode == null) {
       infoDialog(messageText: 'Please select an Account / Party first.');
       _partyFocus.requestFocus();
       return;
@@ -97,165 +150,132 @@ class _PartyLedgerFormScreenState extends State<PartyLedgerFormScreen> {
       infoDialog(messageText: 'Please select both From Date and To Date');
       return;
     }
+    if (fromDate!.isAfter(toDate!)) {
+      infoDialog(messageText: 'From Date cannot be after To Date.');
+      _fromDateFocus.requestFocus();
+      return;
+    }
 
-    _isFiltered.value = true;
-
+    _loading.value = true;
     try {
-      defaultController.isLoading.value = true;
-      final partyCode = int.tryParse(_selectedTypeParty.value);
-      if (partyCode != null) {
-        outstandingPaymentDataGridSource.value =
-            await defaultController.getOutstandingPaymentDetails(
-                partyCode: partyCode,
-                fromDate: fromDate!,
-                toDate: toDate!);
-      }
+      final from = DateTime(fromDate!.year, fromDate!.month, fromDate!.day);
+      final to = DateTime(toDate!.year, toDate!.month, toDate!.day);
 
-      final openingBalanceEntries = defaultController.creditDebitDataList
-          .where((data) {
-            if (data.invDate == null) return false;
-            final invoiceDate = DateTime.tryParse(data.invDate!);
-            if (invoiceDate == null) return false;
-            return invoiceDate.isBefore(fromDate!);
-          })
-          .where((e) => e.partyCode.toString() == _selectedTypeParty.value)
+      // fresh ledger entries: payments / invoices may have been saved meanwhile
+      final outstandingFuture =
+          defaultController.getOutstandingPaymentDetails(partyCode: partyCode, fromDate: from, toDate: to);
+      await defaultController.getCreditDebitData(force: true);
+      final outstanding = (await outstandingFuture).toList();
+
+      final partyEntries = defaultController.creditDebitDataList
+          .where((e) => e.partyCode == partyCode && _ofCompany(e))
           .toList();
 
-      final openingCrTotal = openingBalanceEntries.fold<double>(
-        0.0,
-        (sum, item) => sum + (item.creditRs != null ? (double.tryParse(item.creditRs.toString()) ?? 0.0) : 0.0),
-      );
-      final openingDrTotal = openingBalanceEntries.fold<double>(
-        0.0,
-        (sum, item) => sum + (item.debitRs != null ? (double.tryParse(item.debitRs.toString()) ?? 0.0) : 0.0),
-      );
-      openingBalance.value = openingCrTotal - openingDrTotal;
-
-      if (openingBalance.value >= 0) {
-        crOpeningBalanceController.text = openingBalance.value.toStringAsFixed(Dec.amountRs);
-        drOpeningBalanceController.text = Dec.zero(Dec.amountRs);
-      } else {
-        drOpeningBalanceController.text = openingBalance.value.abs().toStringAsFixed(Dec.amountRs);
-        crOpeningBalanceController.text = Dec.zero(Dec.amountRs);
+      double openingCr = 0, openingDr = 0, openingCrD = 0, openingDrD = 0;
+      final inRange = <CreditDebitMstModel>[];
+      for (final e in partyEntries) {
+        final d = ledgerDate(e.invDate);
+        if (d == null) continue;
+        if (d.isBefore(from)) {
+          openingCr += ledgerNum(e.creditRs);
+          openingDr += ledgerNum(e.debitRs);
+          openingCrD += ledgerNum(e.creditDollar);
+          openingDrD += ledgerNum(e.debitDollar);
+        } else if (!d.isAfter(to)) {
+          inRange.add(e);
+        }
       }
 
-      // Filter transactions within the specified date range and selected party code
-      filteredDataGridSource.value = defaultController.creditDebitDataList
-          .where((transaction) {
-            if (transaction.invDate == null) return false;
-            final invoiceDate = DateTime.tryParse(transaction.invDate!);
-            if (invoiceDate == null) return false;
-            return invoiceDate.isAfter(fromDate!.subtract(const Duration(seconds: 1))) &&
-                invoiceDate.isBefore(toDate!.add(const Duration(days: 1)));
-          })
-          .where((e) => e.partyCode.toString() == _selectedTypeParty.value)
-          .toList();
+      openingBalance.value = Dec.roundAmountRs(_partyOpening(partyCode) + openingCr - openingDr);
+      creditTotal.value = Dec.roundAmountRs(inRange.fold(0.0, (s, e) => s + ledgerNum(e.creditRs)));
+      debitTotal.value = Dec.roundAmountRs(inRange.fold(0.0, (s, e) => s + ledgerNum(e.debitRs)));
+      openingDollar.value =
+          Dec.roundAmountDollar(_partyOpening(partyCode, dollar: true) + openingCrD - openingDrD);
+      creditTotalDollar.value =
+          Dec.roundAmountDollar(inRange.fold(0.0, (s, e) => s + ledgerNum(e.creditDollar)));
+      debitTotalDollar.value = Dec.roundAmountDollar(inRange.fold(0.0, (s, e) => s + ledgerNum(e.debitDollar)));
 
-      // Calculate the sums of Cr Rs and Dr Rs columns within the date range
-      final crTotal = filteredDataGridSource.fold<double>(
-        0.0,
-        (sum, item) => sum + (item.creditRs != null ? (double.tryParse(item.creditRs.toString()) ?? 0.0) : 0.0),
-      );
-      final drTotal = filteredDataGridSource.fold<double>(
-        0.0,
-        (sum, item) => sum + (item.debitRs != null ? (double.tryParse(item.debitRs.toString()) ?? 0.0) : 0.0),
-      );
-
-      creditTotalController.text = crTotal.toStringAsFixed(Dec.amountRs);
-      debitTotalController.text = drTotal.toStringAsFixed(Dec.amountRs);
-
-      final crOp = double.tryParse(crOpeningBalanceController.text) ?? 0.0;
-      final drOp = double.tryParse(drOpeningBalanceController.text) ?? 0.0;
-
-      // Net closing balance
-      final netBalance = (crTotal + crOp) - (drTotal + drOp);
-      if (netBalance >= 0) {
-        creditBalanceController.text = netBalance.toStringAsFixed(Dec.amountRs);
-        debitBalanceController.text = Dec.zero(Dec.amountRs);
-      } else {
-        debitBalanceController.text = netBalance.abs().toStringAsFixed(Dec.amountRs);
-        creditBalanceController.text = Dec.zero(Dec.amountRs);
-      }
-
-      creditDebitDataGridSource.value = filteredDataGridSource;
+      _ledgerSource.setData(inRange, openingBalance: openingBalance.value, openingDollar: openingDollar.value);
+      _outstandingSource.setData(outstanding);
+      _ledgerCount.value = _ledgerSource.rows.length;
+      _outstandingCount.value = _outstandingSource.rows.length;
+      _hasLedger.value = _ledgerSource.hasData;
+      _hasOutstanding.value = _outstandingSource.hasData;
     } finally {
-      defaultController.isLoading.value = false;
+      _loading.value = false;
     }
   }
 
   void _removeDateFilter() {
-    creditDebitDataGridSource.clear();
-    outstandingPaymentDataGridSource.clear();
-    toDateController.clear();
-    fromDateController.clear();
+    _ledgerSource.clear();
+    _outstandingSource.clear();
+    _hasLedger.value = false;
+    _hasOutstanding.value = false;
+    _ledgerCount.value = 0;
+    _outstandingCount.value = 0;
     _selectedTypeParty.value = '';
-    crOpeningBalanceController.clear();
-    drOpeningBalanceController.clear();
-    creditBalanceController.clear();
-    creditTotalController.clear();
-    debitBalanceController.clear();
-    debitTotalController.clear();
-    fromDate = null;
-    toDate = null;
-    _isFiltered.value = false;
+    openingBalance.value = 0;
+    creditTotal.value = 0;
+    debitTotal.value = 0;
+    openingDollar.value = 0;
+    creditTotalDollar.value = 0;
+    debitTotalDollar.value = 0;
+    setState(_setDefaultDates);
+    _partyFocus.requestFocus();
   }
 
   void _handlePrintPdf() {
-    if (creditDebitDataGridSource.isEmpty) {
+    if (!_hasLedger.value) {
       infoDialog(messageText: 'No ledger data available to print.');
       return;
     }
-    CreditDebitDataGrid(creditDebitDataGridSource, openingBalance.value).exportToPdf(
-      context,
-      getPartyName(int.tryParse(_selectedTypeParty.value)),
-      formatDateFromDateTime(fromDate ?? DateTime.now()),
-      formatDateFromDateTime(toDate ?? DateTime.now()),
-    );
+    _ledgerSource.exportToPdf(context, _partyName, _fromText, _toText);
   }
 
   void _handleExportExcel() {
-    if (creditDebitDataGridSource.isEmpty) {
+    if (!_hasLedger.value) {
       infoDialog(messageText: 'No ledger data available to export.');
       return;
     }
-    CreditDebitDataGrid(creditDebitDataGridSource, openingBalance.value).exportToExcel(
-      getPartyName(int.tryParse(_selectedTypeParty.value)),
-      formatDateFromDateTime(fromDate ?? DateTime.now()),
-      formatDateFromDateTime(toDate ?? DateTime.now()),
-    );
+    _ledgerSource.exportToExcel(_partyName, _fromText, _toText);
   }
 
   void _handlePrintOutstandingPdf() {
-    if (outstandingPaymentDataGridSource.isEmpty) {
+    if (!_hasOutstanding.value) {
       infoDialog(messageText: 'No outstanding data available to print.');
       return;
     }
-    OutstandingPaymentDataGrid(outstandingPaymentDataGridSource).exportToPdf(
-      context,
-      getPartyName(int.tryParse(_selectedTypeParty.value)),
-      formatDateFromDateTime(fromDate ?? DateTime.now()),
-      formatDateFromDateTime(toDate ?? DateTime.now()),
-    );
+    _outstandingSource.exportToPdf(context, _partyName, _fromText, _toText);
   }
 
-  // Dropdown list for parties
+  void _handleExportOutstandingExcel() {
+    if (!_hasOutstanding.value) {
+      infoDialog(messageText: 'No outstanding data available to export.');
+      return;
+    }
+    _outstandingSource.exportToExcel(_partyName, _fromText, _toText);
+  }
+
+  void _exit() => tabController.removeTab(tabController.currentIndex.value);
+
+  // Dropdown list for parties (balance = Party Master opening + all ledger entries)
   List<DropdownMenuItem<String>> get dropdownItemsParty {
+    final companyCode = defaultController.companyCode.value;
+    final ledgerBalance = <int, double>{};
+    for (final cd in defaultController.creditDebitDataList) {
+      final code = cd.partyCode;
+      if (code == null || !_ofCompany(cd)) continue;
+      ledgerBalance[code] = (ledgerBalance[code] ?? 0) + ledgerNum(cd.creditRs) - ledgerNum(cd.debitRs);
+    }
+
     final seenCodes = <int>{};
     return defaultController.partyMstList
-        .where((p) =>
-            p.companyCode == defaultController.companyCode.value &&
-            p.partyCode != null &&
-            seenCodes.add(p.partyCode!))
+        .where((p) => p.companyCode == companyCode && p.partyCode != null && seenCodes.add(p.partyCode!))
         .map((p) {
-      final partyTransactions = defaultController.creditDebitDataList
-          .where((cd) => cd.partyCode == p.partyCode)
-          .toList();
-
-      final double sumCredit = partyTransactions.fold(0.0, (prev, cd) => prev + (cd.creditRs != null ? (double.tryParse(cd.creditRs.toString()) ?? 0.0) : 0.0));
-      final double sumDebit = partyTransactions.fold(0.0, (prev, cd) => prev + (cd.debitRs != null ? (double.tryParse(cd.debitRs.toString()) ?? 0.0) : 0.0));
-      final double balance = (sumCredit - sumDebit) +
-          ((p.creditOpBalRs ?? 0.0) - (p.debitOpBalRs ?? 0.0));
-
+      final double balance =
+          (ledgerBalance[p.partyCode] ?? 0) + ledgerNum(p.creditOpBalRs) - ledgerNum(p.debitOpBalRs);
+      final bool isCr = balance >= 0;
+      final Color balColor = isCr ? AppColors.success : AppColors.danger;
       final Color badgeBg = getPartyTypeColor(p.typeCode ?? 0);
       final IconData badgeIcon = getPartyTypeIcon(p.typeCode ?? 0);
 
@@ -264,60 +284,57 @@ class _PartyLedgerFormScreenState extends State<PartyLedgerFormScreen> {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: badgeBg.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(4),
-                    border: Border.all(color: badgeBg.withValues(alpha: 0.3), width: 0.8),
+            Flexible(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: badgeBg.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(4),
+                      border: Border.all(color: badgeBg.withValues(alpha: 0.3), width: 0.8),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(badgeIcon, size: 10, color: badgeBg),
+                        const SizedBox(width: 3),
+                        Text(
+                          getPartyType(p.typeCode ?? 0),
+                          style: TextStyle(fontSize: 10, color: badgeBg, fontWeight: FontWeight.bold),
+                        ),
+                      ],
+                    ),
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(badgeIcon, size: 10, color: badgeBg),
-                      const SizedBox(width: 3),
-                      Text(
-                        getPartyType(p.typeCode ?? 0),
-                        style: TextStyle(fontSize: 10, color: badgeBg, fontWeight: FontWeight.bold),
-                      ),
-                    ],
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      p.partyName ?? '',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: AppColors.textPrimary),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  p.partyName ?? '',
-                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: AppColors.textPrimary),
-                ),
-              ],
+                ],
+              ),
             ),
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  '₹ ${balance.abs().toStringAsFixed(Dec.amountRs)}',
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 12,
-                    color: balance >= 0 ? AppColors.success : AppColors.danger,
-                  ),
+                  CurrencyFormatter.formatInr(balance.abs()),
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: balColor),
                 ),
                 const SizedBox(width: 4),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
                   decoration: BoxDecoration(
-                    color: (balance >= 0 ? AppColors.success : AppColors.danger).withValues(alpha: 0.1),
+                    color: balColor.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(3),
                   ),
                   child: Text(
-                    balance >= 0 ? 'Cr' : 'Dr',
-                    style: TextStyle(
-                      fontSize: 9,
-                      fontWeight: FontWeight.bold,
-                      color: balance >= 0 ? AppColors.success : AppColors.danger,
-                    ),
+                    isCr ? 'Cr' : 'Dr',
+                    style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: balColor),
                   ),
                 ),
               ],
@@ -330,83 +347,116 @@ class _PartyLedgerFormScreenState extends State<PartyLedgerFormScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Obx(
-      () => AppKeyboardShortcutHandler(
-        onSave: _applyDateFilter,
-        onCancel: _removeDateFilter,
-        onPrint: _handlePrintPdf,
-        onExit: () => tabController.removeTab(tabController.currentIndex.value),
-        child: Scaffold(
-          backgroundColor: AppColors.background,
-          body: SingleChildScrollView(
-            padding: EdgeInsets.symmetric(
-              horizontal: Responsive.isMobile(context) ? 10 : 20,
-              vertical: Responsive.isMobile(context) ? 10 : 16,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (widget.showHeader) ...[
-                  const Header(title: 'Party Ledger'),
-                  const SizedBox(height: 16),
-                ],
-
-                // Card 1: Filters & Action Buttons
-                _buildFilterCard(),
+    return AppKeyboardShortcutHandler(
+      onSave: _applyDateFilter,
+      onCancel: _removeDateFilter,
+      onPrint: _handlePrintPdf,
+      onExit: _exit,
+      child: Scaffold(
+        backgroundColor: AppColors.background,
+        body: SingleChildScrollView(
+          padding: EdgeInsets.symmetric(
+            horizontal: Responsive.isMobile(context) ? 10 : 20,
+            vertical: Responsive.isMobile(context) ? 10 : 16,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (widget.showHeader) ...[
+                const Header(title: 'Party Ledger'),
                 const SizedBox(height: 16),
-
-                // Card 2: Financial Balances Summary
-                _buildBalancesCard(),
-                const SizedBox(height: 16),
-
-                // Card 3: Ledger Transactions DataGrid
-                _buildTransactionsCard(),
-                const SizedBox(height: 16),
-
-                // Card 4: Outstanding Invoices DataGrid
-                _buildOutstandingCard(),
-                const SizedBox(height: 24),
               ],
-            ),
+              _buildFilterCard(),
+              const SizedBox(height: 16),
+              _buildBalancesCard(),
+              const SizedBox(height: 16),
+              _buildTransactionsCard(),
+              const SizedBox(height: 16),
+              _buildOutstandingCard(),
+              const SizedBox(height: 24),
+            ],
           ),
         ),
       ),
     );
   }
 
+  // ==================== SHARED PIECES ====================
+
+  BoxDecoration get _cardDecoration => BoxDecoration(
+        color: AppColors.cardBg,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.border),
+        boxShadow: const [BoxShadow(color: Color(0x08000000), blurRadius: 4, offset: Offset(0, 2))],
+      );
+
+  Widget _cardTitle(IconData icon, Color color, Widget title) => Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: Icon(icon, color: color, size: 18),
+          ),
+          const SizedBox(width: 8),
+          Expanded(child: title),
+        ],
+      );
+
+  Widget _titleText(String text) => Text(
+        text,
+        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+        overflow: TextOverflow.ellipsis,
+      );
+
+  /// Card heading with its buttons, stacked on narrow screens.
+  Widget _cardHeader(Widget title, Widget actions) => LayoutBuilder(
+        builder: (context, constraints) => constraints.maxWidth < 550
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  title,
+                  const SizedBox(height: 6),
+                  Align(alignment: Alignment.centerRight, child: actions),
+                ],
+              )
+            : Row(children: [Expanded(child: title), actions]),
+      );
+
+  GridColumn _col(String name, String label, Alignment align, {bool visible = true}) => GridColumn(
+        columnName: name,
+        visible: visible,
+        allowEditing: false,
+        label: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          alignment: align,
+          color: CreditDebitDataGrid.tintOf(name),
+          child: Text(label, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+        ),
+      );
+
+  GridTableSummaryRow _summaryRow(String firstColumn, List<String> summed) => GridTableSummaryRow(
+        showSummaryInRow: false,
+        position: GridTableSummaryRowPosition.bottom,
+        columns: <GridSummaryColumn>[
+          GridSummaryColumn(name: 'count', columnName: firstColumn, summaryType: GridSummaryType.count),
+          for (final c in summed) GridSummaryColumn(name: c, columnName: c, summaryType: GridSummaryType.sum),
+        ],
+      );
+
   // ==================== CARD 1: FILTERS & ACTIONS ====================
 
   Widget _buildFilterCard() {
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.cardBg,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.border),
-        boxShadow: const [
-          BoxShadow(color: Color(0x08000000), blurRadius: 4, offset: Offset(0, 2)),
-        ],
-      ),
+      decoration: _cardDecoration,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Icon(Icons.account_balance_wallet_rounded, color: AppColors.primary, size: 18),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                'Ledger Account & Date Range Filter',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
-              ),
-            ],
-          ),
+          _cardTitle(Icons.account_balance_wallet_rounded, AppColors.primary,
+              _titleText('Ledger Account & Date Range Filter')),
           const SizedBox(height: 14),
           LayoutBuilder(
             builder: (context, constraints) {
@@ -419,49 +469,17 @@ class _PartyLedgerFormScreenState extends State<PartyLedgerFormScreen> {
                   nextFocusNode: _fromDateFocus,
                   hintText: 'Select Party',
                   onChanged: (value) {
-                    if (value != null) {
-                      _selectedTypeParty.value = value;
-                    }
+                    if (value == null || value == _selectedTypeParty.value) return;
+                    _selectedTypeParty.value = value;
+                    // ledger already shown: show the new party right away
+                    if (_hasLedger.value || _hasOutstanding.value) _applyDateFilter();
                   },
                 ),
               );
 
-              final fromDateField = Focus(
-                onKeyEvent: (node, event) {
-                  if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.enter) {
-                    _pickFromDate();
-                    return KeyEventResult.handled;
-                  }
-                  return KeyEventResult.ignored;
-                },
-                child: AppTextField(
-                  label: 'From Date *',
-                  controller: fromDateController,
-                  focusNode: _fromDateFocus,
-                  nextFocusNode: _toDateFocus,
-                  readOnly: true,
-                  prefixIcon: Icon(Icons.calendar_today_rounded, size: 16, color: AppColors.primary),
-                  onTap: _pickFromDate,
-                ),
-              );
-
-              final toDateField = Focus(
-                onKeyEvent: (node, event) {
-                  if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.enter) {
-                    _pickToDate();
-                    return KeyEventResult.handled;
-                  }
-                  return KeyEventResult.ignored;
-                },
-                child: AppTextField(
-                  label: 'To Date *',
-                  controller: toDateController,
-                  focusNode: _toDateFocus,
-                  readOnly: true,
-                  prefixIcon: Icon(Icons.calendar_today_rounded, size: 16, color: AppColors.primary),
-                  onTap: _pickToDate,
-                ),
-              );
+              final fromDateField = _dateField('From Date *', fromDateController, _fromDateFocus, _pickFromDate,
+                  nextFocusNode: _toDateFocus);
+              final toDateField = _dateField('To Date *', toDateController, _toDateFocus, _pickToDate);
 
               if (constraints.maxWidth >= 750) {
                 return Row(
@@ -489,22 +507,19 @@ class _PartyLedgerFormScreenState extends State<PartyLedgerFormScreen> {
                     ),
                   ],
                 );
-              } else {
-                return Column(
-                  children: [
-                    partyField,
-                    const SizedBox(height: 10),
-                    fromDateField,
-                    const SizedBox(height: 10),
-                    toDateField,
-                  ],
-                );
               }
+              return Column(
+                children: [
+                  partyField,
+                  const SizedBox(height: 10),
+                  fromDateField,
+                  const SizedBox(height: 10),
+                  toDateField,
+                ],
+              );
             },
           ),
           const SizedBox(height: 14),
-
-          // Action Buttons Bar
           Obx(
             () => Align(
               alignment: Alignment.centerRight,
@@ -517,7 +532,7 @@ class _PartyLedgerFormScreenState extends State<PartyLedgerFormScreen> {
                     text: 'Show',
                     icon: Icons.visibility_rounded,
                     variant: AppButtonVariant.primary,
-                    isLoading: defaultController.isLoading.value,
+                    isLoading: _loading.value,
                     onPressed: _applyDateFilter,
                   ),
                   AppButton(
@@ -530,25 +545,47 @@ class _PartyLedgerFormScreenState extends State<PartyLedgerFormScreen> {
                     text: 'Print PDF',
                     icon: Icons.print_outlined,
                     variant: AppButtonVariant.outline,
-                    onPressed: creditDebitDataGridSource.isNotEmpty ? _handlePrintPdf : null,
+                    onPressed: _hasLedger.value ? _handlePrintPdf : null,
                   ),
                   AppButton(
                     text: 'Export Excel',
                     icon: Icons.table_view_rounded,
                     variant: AppButtonVariant.outline,
-                    onPressed: creditDebitDataGridSource.isNotEmpty ? _handleExportExcel : null,
+                    onPressed: _hasLedger.value ? _handleExportExcel : null,
                   ),
                   AppButton(
                     text: 'Exit',
                     icon: Icons.exit_to_app_rounded,
                     variant: AppButtonVariant.outline,
-                    onPressed: () => tabController.removeTab(tabController.currentIndex.value),
+                    onPressed: _exit,
                   ),
                 ],
               ),
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _dateField(String label, TextEditingController controller, FocusNode focusNode, VoidCallback onPick,
+      {FocusNode? nextFocusNode}) {
+    return Focus(
+      onKeyEvent: (node, event) {
+        if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.enter) {
+          onPick();
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },
+      child: AppTextField(
+        label: label,
+        controller: controller,
+        focusNode: focusNode,
+        nextFocusNode: nextFocusNode,
+        readOnly: true,
+        prefixIcon: Icon(Icons.calendar_today_rounded, size: 16, color: AppColors.primary),
+        onTap: onPick,
       ),
     );
   }
@@ -560,180 +597,102 @@ class _PartyLedgerFormScreenState extends State<PartyLedgerFormScreen> {
       firstDate: DateTime(2000),
       lastDate: DateTime(2100),
     );
-    if (pickedDate != null) {
-      setState(() {
-        fromDate = pickedDate;
-        fromDateController.text = DateFormat('dd-MM-yyyy').format(pickedDate);
-      });
-      Future.delayed(const Duration(milliseconds: 100), () {
-        _toDateFocus.requestFocus();
-      });
-      if (toDate != null) {
-        _applyDateFilter();
-      }
-    }
+    if (pickedDate == null || !mounted) return;
+    setState(() {
+      fromDate = pickedDate;
+      fromDateController.text = formatDateFromDateTime(pickedDate);
+    });
+    _toDateFocus.requestFocus();
+    if (toDate != null && _partyCode != null) _applyDateFilter();
   }
 
   Future<void> _pickToDate() async {
     final pickedDate = await showDatePicker(
       context: context,
       initialDate: toDate ?? DateTime.now(),
-      firstDate: DateTime(2000),
+      firstDate: fromDate ?? DateTime(2000),
       lastDate: DateTime(2100),
     );
-    if (pickedDate != null) {
-      setState(() {
-        toDate = pickedDate;
-        toDateController.text = DateFormat('dd-MM-yyyy').format(pickedDate);
-      });
-      if (fromDate != null) {
-        _applyDateFilter();
-      }
-    }
+    if (pickedDate == null || !mounted) return;
+    setState(() {
+      toDate = pickedDate;
+      toDateController.text = formatDateFromDateTime(pickedDate);
+    });
+    if (fromDate != null && _partyCode != null) _applyDateFilter();
   }
 
   // ==================== CARD 2: FINANCIAL BALANCES ====================
+  //
+  // Same boxes as the desktop ledger, each in ₹ and $:
+  //   CR Opening / DR Opening, Credit Total / Debit Total and
+  //   Balance on the Cr side (closing is Cr) or the Dr side (closing is Dr).
+
+  String _rs(double v) => CurrencyFormatter.formatInr(v);
+  String _usd(double v) => '\$ ${Dec.numberFormat(Dec.amountDollar).format(v)}';
 
   Widget _buildBalancesCard() {
-    final crClosing = double.tryParse(creditBalanceController.text) ?? 0.0;
-    final drClosing = double.tryParse(debitBalanceController.text) ?? 0.0;
-
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.cardBg,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.border),
-        boxShadow: const [
-          BoxShadow(color: Color(0x08000000), blurRadius: 4, offset: Offset(0, 2)),
-        ],
-      ),
+      decoration: _cardDecoration,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: AppColors.success.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Icon(Icons.analytics_rounded, color: AppColors.success, size: 18),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                'Financial Balances & Statement Summary',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
-              ),
-            ],
-          ),
+          _cardTitle(Icons.analytics_rounded, AppColors.success, _titleText('Financial Balances & Statement Summary')),
           const SizedBox(height: 14),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final crOpeningCard = _buildBalanceStatCard(
-                'CR OPENING',
-                '₹ ${crOpeningBalanceController.text.isEmpty ? Dec.zero(Dec.amountRs) : crOpeningBalanceController.text}',
-                AppColors.primary,
-                Icons.arrow_upward_rounded,
-              );
+          Obx(() {
+            final op = openingBalance.value, opD = openingDollar.value;
+            final cl = closingBalance, clD = closingDollar;
+            const crColor = Color(0xFF64748B); // Cr columns: grey
+            const drColor = Color(0xFFE11D48); // Dr columns: pink
+            final cards = <Widget>[
+              _buildAmountCard('CR OPENING BALANCE', op > 0 ? op : 0, opD > 0 ? opD : 0, crColor,
+                  Icons.arrow_upward_rounded),
+              _buildAmountCard('DR OPENING BALANCE', op < 0 ? -op : 0, opD < 0 ? -opD : 0, drColor,
+                  Icons.arrow_downward_rounded),
+              _buildAmountCard('CREDIT TOTAL', creditTotal.value, creditTotalDollar.value, crColor,
+                  Icons.add_circle_outline_rounded),
+              _buildAmountCard('DEBIT TOTAL', debitTotal.value, debitTotalDollar.value, drColor,
+                  Icons.remove_circle_outline_rounded),
+              _buildAmountCard('CR BALANCE', cl > 0 ? cl : 0, clD > 0 ? clD : 0, AppColors.success,
+                  Icons.account_balance_rounded,
+                  strong: true),
+              _buildAmountCard('DR BALANCE', cl < 0 ? -cl : 0, clD < 0 ? -clD : 0, AppColors.danger,
+                  Icons.account_balance_rounded,
+                  strong: true),
+            ];
 
-              final drOpeningCard = _buildBalanceStatCard(
-                'DR OPENING',
-                '₹ ${drOpeningBalanceController.text.isEmpty ? Dec.zero(Dec.amountRs) : drOpeningBalanceController.text}',
-                const Color(0xFF64748B),
-                Icons.arrow_downward_rounded,
-              );
-
-              final crTotalCard = _buildBalanceStatCard(
-                'TOTAL CREDIT (CR)',
-                '₹ ${creditTotalController.text.isEmpty ? Dec.zero(Dec.amountRs) : creditTotalController.text}',
-                AppColors.success,
-                Icons.add_circle_outline_rounded,
-              );
-
-              final drTotalCard = _buildBalanceStatCard(
-                'TOTAL DEBIT (DR)',
-                '₹ ${debitTotalController.text.isEmpty ? Dec.zero(Dec.amountRs) : debitTotalController.text}',
-                AppColors.danger,
-                Icons.remove_circle_outline_rounded,
-              );
-
-              final closingCard = _buildClosingBalanceStatCard(crClosing, drClosing);
-
-              if (constraints.maxWidth >= 950) {
-                return Row(
+            return LayoutBuilder(builder: (context, constraints) {
+              final perRow = constraints.maxWidth >= 1100 ? 6 : (constraints.maxWidth >= 600 ? 3 : 2);
+              final rows = <Widget>[];
+              for (int i = 0; i < cards.length; i += perRow) {
+                final part = cards.sublist(i, (i + perRow).clamp(0, cards.length));
+                rows.add(Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(child: crOpeningCard),
-                    const SizedBox(width: 10),
-                    Expanded(child: drOpeningCard),
-                    const SizedBox(width: 10),
-                    Expanded(child: crTotalCard),
-                    const SizedBox(width: 10),
-                    Expanded(child: drTotalCard),
-                    const SizedBox(width: 10),
-                    Expanded(child: closingCard),
+                    for (int j = 0; j < part.length; j++) ...[
+                      if (j > 0) const SizedBox(width: 10),
+                      Expanded(child: part[j]),
+                    ],
                   ],
-                );
-              } else if (constraints.maxWidth >= 600) {
-                return Column(
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(child: crOpeningCard),
-                        const SizedBox(width: 10),
-                        Expanded(child: drOpeningCard),
-                        const SizedBox(width: 10),
-                        Expanded(child: crTotalCard),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Expanded(child: drTotalCard),
-                        const SizedBox(width: 10),
-                        Expanded(child: closingCard),
-                      ],
-                    ),
-                  ],
-                );
-              } else {
-                return Column(
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(child: crOpeningCard),
-                        const SizedBox(width: 10),
-                        Expanded(child: drOpeningCard),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Expanded(child: crTotalCard),
-                        const SizedBox(width: 10),
-                        Expanded(child: drTotalCard),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    closingCard,
-                  ],
-                );
+                ));
+                if (i + perRow < cards.length) rows.add(const SizedBox(height: 10));
               }
-            },
-          ),
+              return Column(children: rows);
+            });
+          }),
         ],
       ),
     );
   }
 
-  Widget _buildBalanceStatCard(String label, String amount, Color color, IconData icon) {
+  /// One balance box with the ₹ amount and the $ amount under it.
+  Widget _buildAmountCard(String label, double rs, double usd, Color color, IconData icon, {bool strong = false}) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.05),
+        color: color.withValues(alpha: strong ? 0.08 : 0.05),
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: color.withValues(alpha: 0.2)),
+        border: Border.all(color: color.withValues(alpha: strong ? 0.3 : 0.2), width: strong ? 1.2 : 1),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -742,70 +701,26 @@ class _PartyLedgerFormScreenState extends State<PartyLedgerFormScreen> {
             children: [
               Icon(icon, size: 14, color: color),
               const SizedBox(width: 5),
-              Text(
-                label,
-                style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: color),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            amount,
-            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: color),
-            overflow: TextOverflow.ellipsis,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildClosingBalanceStatCard(double crClosing, double drClosing) {
-    final bool isCredit = crClosing > 0 || (crClosing == 0 && drClosing == 0);
-    final String amountStr = isCredit ? '₹ ${crClosing.toStringAsFixed(Dec.amountRs)}' : '₹ ${drClosing.toStringAsFixed(Dec.amountRs)}';
-    final Color color = isCredit ? AppColors.success : AppColors.danger;
-    final String badge = isCredit ? 'Cr' : 'Dr';
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: color.withValues(alpha: 0.3), width: 1.2),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                children: [
-                  Icon(Icons.account_balance_rounded, size: 14, color: color),
-                  const SizedBox(width: 5),
-                  Text(
-                    'NET CLOSING',
-                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: color),
-                  ),
-                ],
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                decoration: BoxDecoration(
-                  color: color,
-                  borderRadius: BorderRadius.circular(3),
-                ),
+              Expanded(
                 child: Text(
-                  badge,
-                  style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: Colors.white),
+                  label,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: color),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 6),
           Text(
-            amountStr,
-            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: color),
+            _rs(rs),
             overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: color),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            _usd(usd),
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: color.withValues(alpha: 0.85)),
           ),
         ],
       ),
@@ -817,89 +732,37 @@ class _PartyLedgerFormScreenState extends State<PartyLedgerFormScreen> {
   Widget _buildTransactionsCard() {
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.cardBg,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.border),
-        boxShadow: const [
-          BoxShadow(color: Color(0x08000000), blurRadius: 4, offset: Offset(0, 2)),
-        ],
-      ),
+      decoration: _cardDecoration,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final isNarrow = constraints.maxWidth < 550;
-              final headerContent = Row(
+          _cardHeader(
+            _cardTitle(Icons.receipt_rounded, AppColors.primary,
+                Obx(() => _titleText('Ledger Transactions (${_ledgerCount.value})'))),
+            Obx(
+              () => Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: AppColors.primary.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Icon(Icons.receipt_rounded, color: AppColors.primary, size: 18),
+                  IconButton(
+                    icon: Icon(Icons.print_outlined, size: 18, color: AppColors.primary),
+                    tooltip: 'Print Ledger PDF',
+                    splashRadius: 18,
+                    onPressed: _hasLedger.value ? _handlePrintPdf : null,
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Obx(
-                      () => Text(
-                        'Ledger Transactions (${creditDebitDataGridSource.length})',
-                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
+                  const SizedBox(width: 4),
+                  IconButton(
+                    icon: Icon(Icons.table_view_rounded, size: 18, color: AppColors.success),
+                    tooltip: 'Export Ledger to Excel',
+                    splashRadius: 18,
+                    onPressed: _hasLedger.value ? _handleExportExcel : null,
                   ),
                 ],
-              );
-
-              final actionButtons = Obx(
-                () => Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      icon: Icon(Icons.print_outlined, size: 18, color: AppColors.primary),
-                      tooltip: 'Print Ledger PDF',
-                      splashRadius: 18,
-                      onPressed: creditDebitDataGridSource.isNotEmpty ? _handlePrintPdf : null,
-                    ),
-                    const SizedBox(width: 4),
-                    IconButton(
-                      icon: Icon(Icons.table_view_rounded, size: 18, color: AppColors.success),
-                      tooltip: 'Export to Excel',
-                      splashRadius: 18,
-                      onPressed: creditDebitDataGridSource.isNotEmpty ? _handleExportExcel : null,
-                    ),
-                  ],
-                ),
-              );
-
-              return isNarrow
-                  ? Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        headerContent,
-                        const SizedBox(height: 6),
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: actionButtons,
-                        ),
-                      ],
-                    )
-                  : Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(child: headerContent),
-                        actionButtons,
-                      ],
-                    );
-            },
+              ),
+            ),
           ),
           const SizedBox(height: 12),
           Obx(
-            () => defaultController.isLoading.value
+            () => _loading.value
                 ? Padding(
                     padding: const EdgeInsets.symmetric(vertical: 8),
                     child: LinearProgressIndicator(color: AppColors.primary),
@@ -907,35 +770,22 @@ class _PartyLedgerFormScreenState extends State<PartyLedgerFormScreen> {
                 : const SizedBox.shrink(),
           ),
           Obx(
-            () => creditDebitDataGridSource.isEmpty
-                ? Container(
+            () => !_hasLedger.value
+                ? _emptyState(
+                    Icons.menu_book_rounded,
+                    AppColors.textMuted,
+                    'No ledger transactions displayed.',
+                    'Select an Account and Date Range above, then click Show.',
                     height: 140,
-                    alignment: Alignment.center,
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.menu_book_rounded, size: 38, color: AppColors.textMuted.withValues(alpha: 0.6)),
-                        const SizedBox(height: 8),
-                        Text(
-                          'No ledger transactions displayed.',
-                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          'Select an Account and Date Range above, then click Show (Alt+S).',
-                          style: TextStyle(fontSize: 11, color: AppColors.textMuted),
-                        ),
-                      ],
-                    ),
                   )
                 : SizedBox(
                     height: 350,
                     child: AppDataGrid(
                       controller: _dataGridController,
-                      source: CreditDebitDataGrid(creditDebitDataGridSource, openingBalance.value),
+                      source: _ledgerSource,
                       columnWidthMode: ColumnWidthMode.auto,
                       navigationMode: GridNavigationMode.cell,
-                      frozenColumnsCount: 1,
+                      frozenColumnsCount: 2, // hidden Id + Date
                       rowHeight: 30,
                       headerRowHeight: 36,
                       allowSorting: true,
@@ -944,83 +794,43 @@ class _PartyLedgerFormScreenState extends State<PartyLedgerFormScreen> {
                       allowFiltering: true,
                       allowColumnsResizing: true,
                       selectionMode: SelectionMode.single,
+                      tableSummaryRows: [_summaryRow('Date', CreditDebitDataGrid.summedColumns)],
                       columns: <GridColumn>[
-                        GridColumn(
-                          columnName: 'Id',
-                          visible: false,
-                          label: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            alignment: Alignment.center,
-                            child: const Text('Id', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                          ),
-                        ),
-                        GridColumn(
-                          columnName: 'Date',
-                          allowEditing: false,
-                          label: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            alignment: Alignment.centerLeft,
-                            child: const Text('Date', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                          ),
-                        ),
-                        GridColumn(
-                          columnName: 'Particulars',
-                          allowEditing: false,
-                          label: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            alignment: Alignment.centerLeft,
-                            child: const Text('Particulars', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                          ),
-                        ),
-                        GridColumn(
-                          columnName: 'Inv No',
-                          allowEditing: false,
-                          label: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            alignment: Alignment.centerLeft,
-                            child: const Text('Inv No', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                          ),
-                        ),
-                        GridColumn(
-                          columnName: 'Cr Rs',
-                          allowEditing: false,
-                          label: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            alignment: Alignment.centerRight,
-                            child: const Text('Cr Rs (₹)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                          ),
-                        ),
-                        GridColumn(
-                          columnName: 'Dr Rs',
-                          allowEditing: false,
-                          label: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            alignment: Alignment.centerRight,
-                            child: const Text('Dr Rs (₹)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                          ),
-                        ),
-                        GridColumn(
-                          columnName: 'Closing Rs',
-                          allowEditing: false,
-                          label: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            alignment: Alignment.centerRight,
-                            child: const Text('Closing Rs (₹)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                          ),
-                        ),
-                        GridColumn(
-                          columnName: 'Remarks 1',
-                          allowEditing: false,
-                          label: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            alignment: Alignment.centerLeft,
-                            child: const Text('Remarks', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                          ),
-                        ),
+                        _col('Id', 'Id', Alignment.center, visible: false),
+                        _col('Date', 'Date', Alignment.center),
+                        _col('Particulars', 'Particulars', Alignment.centerLeft),
+                        _col('Inv No', 'Inv No', Alignment.centerLeft),
+                        _col('Cr Rs', 'Cr Rs (₹)', Alignment.centerRight),
+                        _col(r'Cr $', r'Cr $', Alignment.centerRight),
+                        _col('Dr Rs', 'Dr Rs (₹)', Alignment.centerRight),
+                        _col(r'Dr $', r'Dr $', Alignment.centerRight),
+                        _col('Closing Rs', 'Closing Rs (₹)', Alignment.centerRight),
+                        _col(r'Closing $', r'Closing $', Alignment.centerRight),
+                        _col('Remarks 1', 'Remarks 1', Alignment.centerLeft),
+                        _col('Remarks 2', 'Remarks 2', Alignment.centerLeft),
                       ],
                     ),
                   ),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _emptyState(IconData icon, Color color, String title, String? subtitle, {double height = 100}) {
+    return Container(
+      height: height,
+      alignment: Alignment.center,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, size: 34, color: color.withValues(alpha: 0.6)),
+          const SizedBox(height: 8),
+          Text(title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textSecondary)),
+          if (subtitle != null) ...[
+            const SizedBox(height: 2),
+            Text(subtitle, style: TextStyle(fontSize: 11, color: AppColors.textMuted)),
+          ],
         ],
       ),
     );
@@ -1031,96 +841,50 @@ class _PartyLedgerFormScreenState extends State<PartyLedgerFormScreen> {
   Widget _buildOutstandingCard() {
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.cardBg,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.border),
-        boxShadow: const [
-          BoxShadow(color: Color(0x08000000), blurRadius: 4, offset: Offset(0, 2)),
-        ],
-      ),
+      decoration: _cardDecoration,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final isNarrow = constraints.maxWidth < 550;
-              final headerContent = Row(
+          _cardHeader(
+            _cardTitle(Icons.pending_actions_rounded, AppColors.warning,
+                Obx(() => _titleText('Outstanding Unpaid Invoices (${_outstandingCount.value})'))),
+            Obx(
+              () => Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: AppColors.warning.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Icon(Icons.pending_actions_rounded, color: AppColors.warning, size: 18),
+                  IconButton(
+                    icon: Icon(Icons.print_outlined, size: 18, color: AppColors.warning),
+                    tooltip: 'Print Outstanding PDF',
+                    splashRadius: 18,
+                    onPressed: _hasOutstanding.value ? _handlePrintOutstandingPdf : null,
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Obx(
-                      () => Text(
-                        'Outstanding Unpaid Invoices (${outstandingPaymentDataGridSource.where((e) => e.status == 'UNPAID').length})',
-                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
+                  const SizedBox(width: 4),
+                  IconButton(
+                    icon: Icon(Icons.table_view_rounded, size: 18, color: AppColors.success),
+                    tooltip: 'Export Outstanding to Excel',
+                    splashRadius: 18,
+                    onPressed: _hasOutstanding.value ? _handleExportOutstandingExcel : null,
                   ),
                 ],
-              );
-
-              final actionButton = Obx(
-                () => IconButton(
-                  icon: Icon(Icons.print_outlined, size: 18, color: AppColors.warning),
-                  tooltip: 'Print Outstanding PDF',
-                  splashRadius: 18,
-                  onPressed: outstandingPaymentDataGridSource.isNotEmpty ? _handlePrintOutstandingPdf : null,
-                ),
-              );
-
-              return isNarrow
-                  ? Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        headerContent,
-                        const SizedBox(height: 6),
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: actionButton,
-                        ),
-                      ],
-                    )
-                  : Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(child: headerContent),
-                        actionButton,
-                      ],
-                    );
-            },
+              ),
+            ),
           ),
           const SizedBox(height: 12),
           Obx(
-            () => outstandingPaymentDataGridSource.isEmpty
-                ? Container(
-                    height: 100,
-                    alignment: Alignment.center,
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.check_circle_outline_rounded, size: 32, color: AppColors.success.withValues(alpha: 0.6)),
-                        const SizedBox(height: 6),
-                        Text(
-                          'No outstanding unpaid invoices for this account.',
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
-                        ),
-                      ],
-                    ),
+            () => !_hasOutstanding.value
+                ? _emptyState(
+                    Icons.check_circle_outline_rounded,
+                    AppColors.success,
+                    _hasLedger.value
+                        ? 'No outstanding unpaid invoices for this account.'
+                        : 'Unpaid invoices of the party are shown here.',
+                    null,
                   )
                 : SizedBox(
                     height: 280,
                     child: AppDataGrid(
                       controller: _outstandingDataGridController,
-                      source: OutstandingPaymentDataGrid(outstandingPaymentDataGridSource),
+                      source: _outstandingSource,
                       columnWidthMode: ColumnWidthMode.auto,
                       navigationMode: GridNavigationMode.cell,
                       frozenColumnsCount: 1,
@@ -1132,104 +896,23 @@ class _PartyLedgerFormScreenState extends State<PartyLedgerFormScreen> {
                       allowFiltering: true,
                       allowColumnsResizing: true,
                       selectionMode: SelectionMode.single,
+                      tableSummaryRows: [_summaryRow('Inv No', OutstandingPaymentDataGrid.summedColumns)],
                       columns: <GridColumn>[
-                        GridColumn(
-                          columnName: 'Inv No',
-                          allowEditing: false,
-                          label: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            alignment: Alignment.centerLeft,
-                            child: const Text('Inv No', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                          ),
-                        ),
-                        GridColumn(
-                          columnName: 'Inv Date',
-                          allowEditing: false,
-                          label: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            alignment: Alignment.centerLeft,
-                            child: const Text('Inv Date', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                          ),
-                        ),
-                        GridColumn(
-                          columnName: 'Due Days',
-                          allowEditing: false,
-                          label: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            alignment: Alignment.centerRight,
-                            child: const Text('Due Days', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                          ),
-                        ),
-                        GridColumn(
-                          columnName: 'Due Date',
-                          label: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            alignment: Alignment.centerLeft,
-                            child: const Text('Due Date', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                          ),
-                        ),
-                        GridColumn(
-                          columnName: 'Trn Type',
-                          label: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            alignment: Alignment.center,
-                            child: const Text('Trn Type', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                          ),
-                        ),
-                        GridColumn(
-                          columnName: 'Dr/Cr',
-                          allowEditing: false,
-                          label: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            alignment: Alignment.center,
-                            child: const Text('Dr/Cr', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                          ),
-                        ),
-                        GridColumn(
-                          columnName: 'Amt Rs',
-                          allowEditing: false,
-                          label: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            alignment: Alignment.centerRight,
-                            child: const Text('Amt Rs (₹)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                          ),
-                        ),
-                        GridColumn(
-                          columnName: 'Balance AmtRs',
-                          allowEditing: false,
-                          label: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            alignment: Alignment.centerRight,
-                            child: const Text('Balance (₹)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                          ),
-                        ),
-                        GridColumn(
-                          columnName: 'Status',
-                          allowEditing: false,
-                          label: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            alignment: Alignment.center,
-                            child: const Text('Status', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                          ),
-                        ),
-                        GridColumn(
-                          columnName: 'Avg Days',
-                          allowEditing: false,
-                          label: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            alignment: Alignment.centerRight,
-                            child: const Text('Avg Days', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                          ),
-                        ),
-                        GridColumn(
-                          columnName: 'Late Days',
-                          allowEditing: false,
-                          label: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            alignment: Alignment.centerRight,
-                            child: const Text('Late Days', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                          ),
-                        ),
+                        _col('Inv No', 'Inv No', Alignment.centerLeft),
+                        _col('Inv Date', 'Inv Date', Alignment.center),
+                        _col('Due Days', 'Due Days', Alignment.centerRight),
+                        _col('Due Date', 'Due Date', Alignment.center),
+                        _col('Trn Type', 'Trn Type', Alignment.center),
+                        _col('Dr/Cr', 'Dr/Cr', Alignment.center),
+                        _col('Amt Rs', 'Amt Rs (₹)', Alignment.centerRight),
+                        _col(r'Amt $', r'Amt $', Alignment.centerRight),
+                        _col('Balance Rs', 'Balance Rs (₹)', Alignment.centerRight),
+                        _col('Bal Rs Dr/Cr', 'Dr/Cr', Alignment.center),
+                        _col(r'Balance $', r'Balance $', Alignment.centerRight),
+                        _col(r'Bal $ Dr/Cr', 'Dr/Cr', Alignment.center),
+                        _col('Status', 'Status', Alignment.center),
+                        _col('Avg Days', 'Avg Days', Alignment.centerRight),
+                        _col('Late Days', 'Late Days', Alignment.centerRight),
                       ],
                     ),
                   ),

@@ -1,3 +1,9 @@
+// Numbers from the API can come as int, double or text; on Windows / mobile an
+// int put into a double field throws, so convert them here.
+double? _toDouble(dynamic v) =>
+    v == null ? null : (v is num ? v.toDouble() : double.tryParse(v.toString()));
+int? _toInt(dynamic v) => v == null ? null : (v is num ? v.toInt() : int.tryParse(v.toString()));
+
 class OutstandingPaymentDetails {
   String? invNo;
   String? orgInvDate;
@@ -43,22 +49,22 @@ class OutstandingPaymentDetails {
   OutstandingPaymentDetails.fromJson(Map<String, dynamic> json) {
     invNo = json['InvNo'];
     orgInvDate = json['OrgInvDate'];
-    dueDays = json['DueDays'];
+    dueDays = _toInt(json['DueDays']);
     dueDate = json['DueDate'];
     traType = json['TraType'];
     drCr = json['DrCr'];
-    amtRs = json['AmtRs'];
-    amtDollar = json['AmtDollar'];
-    bAmtRs = json['BAmtRs'];
+    amtRs = _toDouble(json['AmtRs']);
+    amtDollar = _toDouble(json['AmtDollar']);
+    bAmtRs = _toDouble(json['BAmtRs']);
     bRDrCr = json['BRDrCr'];
-    bAmtDollar = json['BAmtDollar'];
+    bAmtDollar = _toDouble(json['BAmtDollar']);
     bDDrCr = json['BDDrCr'];
-    subRefID = json['SubRefID'];
-    mstID = json['MstID'];
+    subRefID = _toInt(json['SubRefID']);
+    mstID = _toInt(json['MstID']);
     status = json['Status'];
-    avgDays = json['AvgDays'];
-    lateDays = json['LateDays'];
-    partyCode = json['PartyCode'];
+    avgDays = _toDouble(json['AvgDays']);
+    lateDays = _toDouble(json['LateDays']);
+    partyCode = _toInt(json['PartyCode']);
     formType = json['FormType'];
   }
 

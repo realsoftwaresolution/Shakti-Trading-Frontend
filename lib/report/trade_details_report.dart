@@ -22,7 +22,12 @@ import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 ///   invoices = one row per invoice, items = one row per item.
 /// The screen shows either "Item Wise" or "Invoice Wise".
 /// importEntry = Import screen entries (Import Details report).
-enum TradeDetailsKind { purchase, sale, importEntry }
+/// memoIssue / memoReceive = Memo Issue / Memo Receive reports
+///   (GET rough-entry/report/memo-issue and /memo-receive).
+/// branchTransfer / internalTransfer = Branch Transfer / Internal Stock Transfer
+///   reports (GET rough-entry/report/branch-transfer and /internal-transfer);
+///   every item has Status Pending / Confirm (Transfer Confirm screen).
+enum TradeDetailsKind { purchase, sale, importEntry, memoIssue, memoReceive, branchTransfer, internalTransfer }
 
 class TradeDetailsData {
   final List<Map<String, dynamic>> invoices;
@@ -39,11 +44,15 @@ class TradeDetailsApi {
   /// [purchaseType] (purchase only): 'ROUGH' / 'POLISH' = only that purchase.
   Future<TradeDetailsData?> fetch(TradeDetailsKind kind, {String? purchaseType}) async {
     final dc = Get.find<DefaultController>();
-    final path = kind == TradeDetailsKind.purchase
-        ? 'purchase-details'
-        : kind == TradeDetailsKind.sale
-            ? 'sales-details'
-            : 'import-details';
+    final path = switch (kind) {
+      TradeDetailsKind.purchase => 'purchase-details',
+      TradeDetailsKind.sale => 'sales-details',
+      TradeDetailsKind.importEntry => 'import-details',
+      TradeDetailsKind.memoIssue => 'memo-issue',
+      TradeDetailsKind.memoReceive => 'memo-receive',
+      TradeDetailsKind.branchTransfer => 'branch-transfer',
+      TradeDetailsKind.internalTransfer => 'internal-transfer',
+    };
     isLoading.value = true;
     try {
       final res = await ApiService.to.dio.get(
@@ -114,6 +123,23 @@ class TradeDetailsDataGridSource extends DataGridSource {
 
   bool get isPurchase => kind == TradeDetailsKind.purchase;
   bool get isImport => kind == TradeDetailsKind.importEntry;
+  bool get isMemoIssue => kind == TradeDetailsKind.memoIssue;
+  bool get isMemoReceive => kind == TradeDetailsKind.memoReceive;
+  bool get isMemo => isMemoIssue || isMemoReceive;
+  bool get isBranchTransfer => kind == TradeDetailsKind.branchTransfer;
+  bool get isTransfer => isBranchTransfer || kind == TradeDetailsKind.internalTransfer;
+
+  /// Name of one line in Invoice Wise view (grid count, Excel / PDF heading).
+  String get docWord => isTransfer
+      ? 'Transfer'
+      : isImport
+          ? 'Entry'
+          : (isMemoIssue ? 'Memo' : (isMemoReceive ? 'Entry' : 'Invoice'));
+  String get docWords => isTransfer
+      ? 'Transfers'
+      : isImport
+          ? 'Entries'
+          : (isMemoIssue ? 'Memos' : (isMemoReceive ? 'Entries' : 'Invoices'));
 
   TradeDetailsData _data = TradeDetailsData(const [], const []);
   bool get hasData => _data.invoices.isNotEmpty || _data.items.isNotEmpty;
@@ -129,16 +155,49 @@ class TradeDetailsDataGridSource extends DataGridSource {
   List<int>? selectedParties;
   List<int>? selectedBrokers;
 
-  /// Rough Type filter: names of the picked rough types (empty = all).
-  /// Only for reports that have rough items (see [supportsRoughType]).
-  List<String> roughTypeNames = [];
+  /// Manager filter (CounterMstID of the user; empty = all).
+  List<int> managerIds = [];
+
+  /// Item filters (codes / values picked in the dropdowns; empty = all).
+  /// Item Wise: the item itself must match; Invoice Wise: the invoice must have
+  /// a matching item.
+  List<int> roughTypeCodes = []; // see [supportsRoughType]
+  List<int> shapeCodes = []; // see [supportsSpec]
+  List<int> clarityCodes = []; // ClarityMstID
+  List<int> colorCodes = [];
+  List<String> kapanNos = []; // Import only
+
+  /// Transfers: To Manager (CounterMstID) and Status ('Pending' / 'Confirm'); empty = all.
+  List<int> toManagerIds = [];
+  List<String> statuses = [];
   bool _invoiceWiseChoice = false;
 
-  /// Rough Purchase / Purchase (both) / Sales items carry a Rough Type.
-  bool get supportsRoughType => (isPurchase && !isPolish) || kind == TradeDetailsKind.sale;
+  /// Rough Purchase / Purchase (both) / Sales / Memo items carry a Rough Type.
+  bool get supportsRoughType => (isPurchase && !isPolish) || kind == TradeDetailsKind.sale || isMemo || isTransfer;
 
-  /// Import entries have no party / broker.
-  bool get supportsPartyBroker => !isImport;
+  /// Polish Purchase / Sales / Import / Memo items carry Shape / Clarity / Color.
+  bool get supportsSpec =>
+      (isPurchase && !isRough) || kind == TradeDetailsKind.sale || isImport || isMemo || isTransfer;
+
+  /// Import entries carry a Kapan No.
+  bool get supportsKapan => isImport;
+
+  /// Import entries and transfers have no party / broker.
+  bool get supportsPartyBroker => !isImport && !isTransfer;
+
+  /// Transfers: From / To Manager and Pending / Confirm status.
+  bool get supportsStatus => isTransfer;
+  bool get supportsToManager => isTransfer;
+
+  /// Kapan Nos of the loaded data (for the Kno dropdown).
+  List<String> get kapanValues {
+    final set = <String>{};
+    for (final r in [..._data.items, ..._data.invoices]) {
+      final v = (r['KapanNo'] ?? '').toString().trim();
+      if (v.isNotEmpty) set.add(v);
+    }
+    return set.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+  }
 
   /// Invoice Wise (one line per invoice) or Item Wise (one line per item).
   bool get invoiceWise => fixedInvoiceWise ?? _invoiceWiseChoice;
@@ -154,7 +213,14 @@ class TradeDetailsDataGridSource extends DataGridSource {
     toDate = null;
     selectedParties = null;
     selectedBrokers = null;
-    roughTypeNames = [];
+    managerIds = [];
+    roughTypeCodes = [];
+    shapeCodes = [];
+    clarityCodes = [];
+    colorCodes = [];
+    kapanNos = [];
+    toManagerIds = [];
+    statuses = [];
     refresh();
   }
 
@@ -187,9 +253,124 @@ class TradeDetailsDataGridSource extends DataGridSource {
     ];
   }
 
+  /// Memo Issue: issued Wt and what came back on Memo Receive (Rec / Sale /
+  /// Out / Loss) with the Wt still pending. Memo Receive: what came back,
+  /// with the Memo No it was issued on.
+  List<_Col> _memoColumns(List<Map<String, dynamic>> rows) {
+    final dollar = _anyDollar(rows);
+    // Out / Sale / Loss columns only when something was saved in them
+    bool any(String k) => rows.any((r) => _d(r[k]) != 0);
+    final sale = any('SaleWt'), out = any('OutWt'), loss = any('LossWt');
+    final spec = <_Col>[
+      _Col('SrNo', 'Sr', _ColType.integer),
+      _Col('StoneType', 'Stone Type', _ColType.text),
+      _Col('PurchaseInvNo', 'Pur Invoice', _ColType.text),
+      _Col('ItemType', 'Rough Type', _ColType.text),
+      _Col('QualityClarity', 'Quality / Clarity', _ColType.text),
+      _Col('Shape', 'Shape', _ColType.text),
+      _Col('Color', 'Color', _ColType.text),
+      _Col('Charni', 'Charni', _ColType.text),
+    ];
+    if (isMemoIssue) {
+      return [
+        _Col('InvoiceNo', 'Memo No', _ColType.text),
+        _Col('InvoiceDate', 'Memo Date', _ColType.date),
+        _Col('PartyName', 'Party', _ColType.text),
+        _Col('BrokerName', 'Broker', _ColType.text),
+        _Col('ManagerName', 'Manager', _ColType.text),
+        if (invoiceWise) _Col('RateType', 'Rs/\$', _ColType.text),
+        if (!invoiceWise) ...spec,
+        _Col('Pcs', 'Pcs', _ColType.integer),
+        _Col('Wt', 'Issue Wt', _ColType.weight),
+        _Col('RecPcs', 'Rec Pcs', _ColType.integer),
+        _Col('RecWt', 'Rec Wt', _ColType.weight),
+        if (sale) _Col('SaleWt', 'Sale Wt', _ColType.weight),
+        if (out) _Col('OutWt', 'Out Wt', _ColType.weight),
+        if (loss) _Col('LossWt', 'Loss Wt', _ColType.weight),
+        _Col('PendingWt', 'Pending Wt', _ColType.weight),
+        if (invoiceWise) _Col('AvgRate', 'Avg Rate', _ColType.rate) else _Col('RateRs', 'Rate', _ColType.rate),
+        _Col('AmountRs', 'Amount', _ColType.money),
+        if (dollar && !invoiceWise) _Col('RateDollar', 'Rate \$', _ColType.rate),
+        if (dollar) _Col('AmountDollar', 'Amount \$', _ColType.money),
+        if (invoiceWise) _Col('DueDate', 'Due Date', _ColType.date),
+        _Col('Status', 'Status', _ColType.text),
+        if (!invoiceWise) _Col('Description', 'Description', _ColType.text),
+      ];
+    }
+    return [
+      _Col('InvoiceNo', 'Rec No', _ColType.text),
+      _Col('InvoiceDate', 'Rec Date', _ColType.date),
+      _Col('PartyName', 'Party', _ColType.text),
+      _Col('BrokerName', 'Broker', _ColType.text),
+      _Col('ManagerName', 'Manager', _ColType.text),
+      _Col('MemoNo', 'Memo No', _ColType.text),
+      if (!invoiceWise) _Col('MemoDate', 'Memo Date', _ColType.date),
+      if (!invoiceWise) ...spec,
+      _Col('Pcs', 'Pcs', _ColType.integer),
+      _Col('IssueWt', 'Issue Wt', _ColType.weight),
+      _Col('RecPcs', 'Rec Pcs', _ColType.integer),
+      _Col('RecWt', 'Rec Wt', _ColType.weight),
+      if (sale) _Col('SaleWt', 'Sale Wt', _ColType.weight),
+      if (out) _Col('OutWt', 'Out Wt', _ColType.weight),
+      if (loss) _Col('LossWt', 'Loss Wt', _ColType.weight),
+      if (invoiceWise) _Col('AvgRate', 'Avg Rate', _ColType.rate) else _Col('RateRs', 'Rate', _ColType.rate),
+      _Col('AmountRs', 'Amount', _ColType.money),
+      if (dollar && !invoiceWise) _Col('RateDollar', 'Rate \$', _ColType.rate),
+      if (dollar) _Col('AmountDollar', 'Amount \$', _ColType.money),
+    ];
+  }
+
+  /// Branch Transfer / Internal Stock Transfer: Transfer Wise (one line per
+  /// transfer, Pending / Confirm Wt) or Item Wise (Status of each item).
+  List<_Col> _transferColumns() {
+    final branch = isBranchTransfer;
+    final head = <_Col>[
+      _Col('InvoiceNo', 'Transfer No', _ColType.text),
+      _Col('InvoiceDate', 'Transfer Date', _ColType.date),
+      _Col('ManagerName', 'From Manager', _ColType.text),
+      if (branch) _Col('FromBranch', 'From Branch', _ColType.text),
+      _Col('ToManagerName', 'To Manager', _ColType.text),
+      if (branch) _Col('ToBranch', 'To Branch', _ColType.text),
+    ];
+    if (invoiceWise) {
+      return [
+        ...head,
+        _Col('Items', 'Items', _ColType.integer),
+        _Col('Pcs', 'Pcs', _ColType.integer),
+        _Col('Wt', 'Wt', _ColType.weight),
+        _Col('PendingWt', 'Pending Wt', _ColType.weight),
+        _Col('ConfirmWt', 'Confirm Wt', _ColType.weight),
+        _Col('AvgRate', 'Avg Rate', _ColType.rate),
+        _Col('AmountRs', 'Amount', _ColType.money),
+        _Col('Status', 'Status', _ColType.text),
+        _Col('ConfirmDate', 'Confirm Date', _ColType.date),
+      ];
+    }
+    return [
+      ...head,
+      _Col('SrNo', 'Sr', _ColType.integer),
+      _Col('StoneType', 'Stone Type', _ColType.text),
+      _Col('PurchaseInvNo', 'Pur Invoice', _ColType.text),
+      _Col('ItemType', 'Rough / Polish Type', _ColType.text),
+      _Col('QualityClarity', 'Quality / Clarity', _ColType.text),
+      _Col('Shape', 'Shape', _ColType.text),
+      _Col('Color', 'Color', _ColType.text),
+      _Col('Charni', 'Charni', _ColType.text),
+      _Col('Pcs', 'Pcs', _ColType.integer),
+      _Col('Wt', 'Wt', _ColType.weight),
+      _Col('RateRs', 'Rate', _ColType.rate),
+      _Col('AmountRs', 'Amount', _ColType.money),
+      _Col('Status', 'Status', _ColType.text),
+      _Col('ConfirmDate', 'Confirm Date', _ColType.date),
+      _Col('ConfirmBy', 'Confirm By', _ColType.text),
+    ];
+  }
+
   List<_Col> get columns {
     final rows = invoiceWise ? _data.invoices : _data.items;
+    if (isTransfer) return _transferColumns();
     if (isImport) return _importColumns(rows);
+    if (isMemo) return _memoColumns(rows);
     final dollar = _anyDollar(rows);
     if (invoiceWise) {
       return [
@@ -257,28 +438,44 @@ class TradeDetailsDataGridSource extends DataGridSource {
       final end = DateTime(toDate!.year, toDate!.month, toDate!.day, 23, 59, 59);
       if (d == null || d.isAfter(end)) return false;
     }
-    if (isImport) return true; // Import entries have no party / broker
-    if (selectedParties != null && selectedParties!.isNotEmpty && !selectedParties!.contains(_i(r['PartyCode']))) {
-      return false;
+    if (managerIds.isNotEmpty && !managerIds.contains(_i(r['ManagerId']))) return false;
+    if (supportsToManager && toManagerIds.isNotEmpty && !toManagerIds.contains(_i(r['ToManagerId']))) return false;
+    if (supportsPartyBroker) {
+      // Import entries / transfers have no party / broker
+      if (selectedParties != null && selectedParties!.isNotEmpty && !selectedParties!.contains(_i(r['PartyCode']))) {
+        return false;
+      }
+      if (selectedBrokers != null && selectedBrokers!.isNotEmpty && !selectedBrokers!.contains(_i(r['BrokerCode']))) {
+        return false;
+      }
     }
-    if (selectedBrokers != null && selectedBrokers!.isNotEmpty && !selectedBrokers!.contains(_i(r['BrokerCode']))) {
-      return false;
-    }
-    if (_roughOn) {
-      // item: its own rough type; invoice: has an item of a picked rough type
-      if (invoiceWise) return _invoicesWithRough.contains(_docKey(r));
-      return _itemOfRough(r);
+    if (_itemFilterOn) {
+      // item: its own values; invoice: has an item that matches
+      if (invoiceWise) return _invoicesWithItem.contains(_docKey(r));
+      return _itemMatches(r);
     }
     return true;
   }
 
-  bool get _roughOn => supportsRoughType && roughTypeNames.isNotEmpty;
-  Set<String> _invoicesWithRough = {};
+  bool get _roughOn => supportsRoughType && roughTypeCodes.isNotEmpty;
+  bool get _specOn => supportsSpec && (shapeCodes.isNotEmpty || clarityCodes.isNotEmpty || colorCodes.isNotEmpty);
+  bool get _kapanOn => supportsKapan && kapanNos.isNotEmpty;
+  // Status of the item (Transfer Wise: the transfer has an item with that status)
+  bool get _statusOn => supportsStatus && statuses.isNotEmpty;
+  bool get _itemFilterOn => _roughOn || _specOn || _kapanOn || _statusOn;
+  Set<String> _invoicesWithItem = {};
   String _docKey(Map<String, dynamic> r) => '${r['Kind']}|${r['DocId']}';
-  bool _itemOfRough(Map<String, dynamic> r) {
-    // Polish Purchase items have a Polish Type in ItemType, not a rough type
-    if (isPurchase && (r['Kind'] ?? '').toString().toUpperCase() != 'ROUGH') return false;
-    return roughTypeNames.contains((r['ItemType'] ?? '').toString().trim());
+  bool _itemMatches(Map<String, dynamic> r) {
+    // Polish items have no rough type (RoughTypeCode null), rough items no shape / clarity / color
+    if (_roughOn && !roughTypeCodes.contains(_i(r['RoughTypeCode']))) return false;
+    if (supportsSpec) {
+      if (shapeCodes.isNotEmpty && !shapeCodes.contains(_i(r['ShapeCode']))) return false;
+      if (clarityCodes.isNotEmpty && !clarityCodes.contains(_i(r['ClarityCode']))) return false;
+      if (colorCodes.isNotEmpty && !colorCodes.contains(_i(r['ColorCode']))) return false;
+    }
+    if (_kapanOn && !kapanNos.contains((r['KapanNo'] ?? '').toString().trim())) return false;
+    if (_statusOn && !statuses.contains((r['Status'] ?? '').toString().trim())) return false;
+    return true;
   }
 
   dynamic _cellValue(_Col c, Map<String, dynamic> r) {
@@ -299,7 +496,7 @@ class TradeDetailsDataGridSource extends DataGridSource {
 
   void refresh() {
     _cols = columns;
-    _invoicesWithRough = _roughOn ? _data.items.where(_itemOfRough).map(_docKey).toSet() : {};
+    _invoicesWithItem = _itemFilterOn ? _data.items.where(_itemMatches).map(_docKey).toSet() : {};
     final source = (invoiceWise ? _data.invoices : _data.items).where(_inFilter);
     _rows = source
         .map((r) => DataGridRow(cells: [
@@ -312,7 +509,7 @@ class TradeDetailsDataGridSource extends DataGridSource {
   }
 
   // ---------- Excel ----------
-  String get viewName => canSwitchView ? (invoiceWise ? (isImport ? 'Entry Wise' : 'Invoice Wise') : 'Item Wise') : '';
+  String get viewName => canSwitchView ? (invoiceWise ? '$docWord Wise' : 'Item Wise') : '';
 
   List<ReportCol> get exportColumns => _cols.map((c) {
         switch (c.type) {
@@ -380,7 +577,10 @@ class TradeDetailsDataGridSource extends DataGridSource {
     return DataGridRowAdapter(
       color: i.isEven ? AppColors.tableRowAlt : AppColors.surface,
       cells: row.getCells().map<Widget>((c) {
-        final bold = c.columnName == 'Final Amt' || (c.columnName == 'Amount' && !invoiceWise);
+        final bold = c.columnName == 'Final Amt' ||
+            (c.columnName == 'Amount' && !invoiceWise) ||
+            (c.columnName == 'Pending Wt' && (c.value is num) && (c.value as num) > 0) ||
+            (isTransfer && c.columnName == 'Status' && c.value == 'Pending');
         return Container(
           alignment: alignOf(c.columnName),
           padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -405,11 +605,12 @@ class TradeDetailsDataGridSource extends DataGridSource {
     final v = double.tryParse(summaryValue);
     String text = summaryValue;
     if (v != null) {
+      final type = _colByLabel(summaryColumn.columnName)?.type;
       if (summaryColumn.name == 'count') {
-        text = '${v.toInt()} ${invoiceWise ? (isImport ? 'Entries' : 'Invoices') : 'Items'}';
-      } else if (summaryColumn.columnName == 'Pcs') {
+        text = '${v.toInt()} ${invoiceWise ? docWords : 'Items'}';
+      } else if (type == _ColType.integer) {
         text = v.toInt().toString();
-      } else if (summaryColumn.columnName == 'Wt') {
+      } else if (type == _ColType.weight) {
         text = Dec.numberFormat(Dec.weight).format(v);
       } else {
         text = Dec.numberFormat(Dec.forLabel(summaryColumn.columnName)).format(v);
@@ -438,13 +639,13 @@ class TradeDetailsDataGridSource extends DataGridSource {
     final g = page.graphics;
     final width = page.getClientSize().width;
 
-    final view = canSwitchView ? ' (${invoiceWise ? 'Invoice Wise' : 'Item Wise'})' : '';
+    final view = canSwitchView ? ' ($viewName)' : '';
     final heading = '.:: $reportTitle$view ::.';
     g.drawString(heading, PdfStandardFont(PdfFontFamily.helvetica, 13, style: PdfFontStyle.bold),
         bounds: Rect.fromLTWH(0, 0, width, 18), format: PdfStringFormat(alignment: PdfTextAlignment.center));
     final fmt = DateFormat('dd-MMM-yy');
     final range = (fromDate != null || toDate != null)
-        ? 'Invoice Date: ${fromDate != null ? fmt.format(fromDate!) : '...'} to ${toDate != null ? fmt.format(toDate!) : '...'}   '
+        ? '${isTransfer ? 'Transfer' : isMemoIssue ? 'Memo' : isMemoReceive ? 'Receive' : 'Invoice'} Date: ${fromDate != null ? fmt.format(fromDate!) : '...'} to ${toDate != null ? fmt.format(toDate!) : '...'}   '
         : '';
     g.drawString('${range}Printed: ${DateFormat('dd-MMM-yy hh:mm a').format(DateTime.now())}',
         PdfStandardFont(PdfFontFamily.helvetica, 8),
@@ -490,7 +691,7 @@ class TradeDetailsDataGridSource extends DataGridSource {
           final v = r.getCells()[i].value;
           if (v is num) s += v.toDouble();
         }
-        total.cells[i].value = label == 'Pcs' ? s.toInt().toString() : textOf(label, s);
+        total.cells[i].value = _cols[i].type == _ColType.integer ? s.toInt().toString() : textOf(label, s);
         total.cells[i].stringFormat = cellFormat(label);
       } else {
         total.cells[i].value = '';

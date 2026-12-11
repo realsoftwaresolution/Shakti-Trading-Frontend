@@ -157,6 +157,141 @@ Future<void> exportReportExcel({
   }
 }
 
+/// One group of a grouped export: a heading line, its rows and a Total line.
+class ReportExportGroup {
+  final String label;
+  final List<DataGridRow> rows;
+  const ReportExportGroup(this.label, this.rows);
+}
+
+/// Like [exportReportExcel], with the rows under a heading per group, a Total
+/// line after each group and a Grand Total at the end.
+/// [averages]: rate column -> [amount column, weight column]; its Total is
+/// amount / weight (average rate) instead of empty.
+Future<void> exportGroupedReportExcel({
+  required String title,
+  String view = '',
+  List<String> info = const [],
+  required List<ReportCol> columns,
+  required List<ReportExportGroup> groups,
+  Set<String> summed = const {},
+  Map<String, List<String>> averages = const {},
+  String? fileTitle,
+}) async {
+  if (groups.isEmpty) {
+    infoDialog(messageText: 'No data available to export.');
+    return;
+  }
+  final workbook = xlsio.Workbook();
+  try {
+    final sheet = workbook.worksheets[0];
+    sheet.name = _sheetName(title);
+    final n = columns.length < 1 ? 1 : columns.length;
+    final index = {for (int c = 0; c < columns.length; c++) columns[c].label: c};
+    int r = 1;
+
+    final head = sheet.getRangeByIndex(r, 1, r, n);
+    head.merge();
+    head.setText(view.isEmpty ? title : '$title ($view)');
+    head.cellStyle.bold = true;
+    head.cellStyle.fontSize = 13;
+    head.cellStyle.hAlign = xlsio.HAlignType.center;
+    r++;
+    for (final l in [
+      ...info.where((l) => l.trim().isNotEmpty),
+      'Printed: ${DateFormat('dd-MM-yyyy hh:mm a').format(DateTime.now())}',
+    ]) {
+      final range = sheet.getRangeByIndex(r, 1, r, n);
+      range.merge();
+      range.setText(l);
+      range.cellStyle.fontSize = 9;
+      range.cellStyle.hAlign = xlsio.HAlignType.center;
+      r++;
+    }
+    r++;
+
+    final headerRow = r;
+    for (int c = 0; c < columns.length; c++) {
+      final cell = sheet.getRangeByIndex(r, c + 1);
+      cell.setText(columns[c].label);
+      cell.cellStyle.bold = true;
+      cell.cellStyle.backColor = '#E2E8F0';
+      cell.cellStyle.hAlign = _align(columns[c]);
+      cell.cellStyle.borders.all.lineStyle = xlsio.LineStyle.thin;
+    }
+    r++;
+
+    // first number column: the Total text is written in the columns before it
+    final firstNumber = columns.indexWhere((c) => c.kind == ReportColKind.number || c.kind == ReportColKind.integer);
+
+    void totalLine(String label, List<double> sums, String color) {
+      final first = sheet.getRangeByIndex(r, 1);
+      first.setText(label);
+      for (int c = 0; c < columns.length; c++) {
+        final col = columns[c];
+        final cell = sheet.getRangeByIndex(r, c + 1);
+        double? v;
+        if (summed.contains(col.label)) {
+          v = sums[c];
+        } else if (averages.containsKey(col.label)) {
+          final a = index[averages[col.label]![0]], w = index[averages[col.label]![1]];
+          if (a != null && w != null) v = sums[w].abs() > 0.0000001 ? sums[a] / sums[w] : 0.0;
+        }
+        if (v != null && (firstNumber < 0 || c >= firstNumber)) {
+          cell.setNumber(v);
+          cell.numberFormat = _numberFormat(col.kind == ReportColKind.integer ? 0 : col.decimals);
+          cell.cellStyle.hAlign = xlsio.HAlignType.right;
+        }
+        cell.cellStyle.bold = true;
+        cell.cellStyle.backColor = color;
+        cell.cellStyle.borders.top.lineStyle = xlsio.LineStyle.thin;
+      }
+      r++;
+    }
+
+    final grand = List<double>.filled(columns.length, 0);
+    int lines = 0;
+    for (final g in groups) {
+      final range = sheet.getRangeByIndex(r, 1, r, n);
+      range.merge();
+      range.setText(g.label);
+      range.cellStyle.bold = true;
+      range.cellStyle.backColor = '#DBEAFE';
+      r++;
+      final sums = List<double>.filled(columns.length, 0);
+      for (final row in g.rows) {
+        final byName = {for (final cell in row.getCells()) cell.columnName: cell.value};
+        for (int c = 0; c < columns.length; c++) {
+          final col = columns[c];
+          final v = byName[col.label];
+          _write(sheet.getRangeByIndex(r, c + 1), col, v);
+          if (v is num) {
+            sums[c] += v.toDouble();
+            grand[c] += v.toDouble();
+          }
+        }
+        r++;
+        lines++;
+      }
+      totalLine('Total (${g.rows.length})', sums, '#F1F5F9');
+    }
+    totalLine('Grand Total (${groups.length} groups, $lines lines)', grand, '#CBD5E1');
+
+    for (int c = 1; c <= n; c++) {
+      sheet.autoFitColumn(c);
+    }
+    sheet.getRangeByIndex(headerRow + 1, 1).freezePanes();
+
+    final bytes = workbook.saveAsStream();
+    final name = '${_safeFileName(fileTitle ?? title)} ${DateFormat('yyyy-MM-dd').format(DateTime.now())}.xlsx';
+    await _download(bytes, name);
+  } catch (e) {
+    errorDialog(messageText: 'Could not create the Excel file: $e');
+  } finally {
+    workbook.dispose();
+  }
+}
+
 void _write(xlsio.Range cell, ReportCol col, dynamic v) {
   if (v == null) return;
   switch (col.kind) {

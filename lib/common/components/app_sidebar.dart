@@ -119,6 +119,17 @@ class _AppSidebarState extends State<AppSidebar> {
     final String formLower = form.toLowerCase();
     final String nameLower = name.toLowerCase();
 
+    // REPORT menu (FormName from menu API): checked first so these
+    // never fall into the "party" / placeholder branches below.
+    if (formLower == 'frmreports' || formLower == 'frmreport') {
+      _openTab(name, icon, const ReportScreen(showHeader: false));
+      return;
+    }
+    if (formLower == 'frmpartyledger' || nameLower == 'party ledger') {
+      _openTab(name, icon, const PartyLedgerFormScreen(showHeader: false));
+      return;
+    }
+
     // 1. Party Form
     if (formLower == 'frmpartyform' || nameLower == 'party') {
       _openTab(name, icon, const PartyFormScreen(showHeader: false));
@@ -517,8 +528,12 @@ class _AppSidebarState extends State<AppSidebar> {
 
                   final List<MainMenuModel> displayMenus =
                   List<MainMenuModel>.from(_defaultController.menuList)
-                    ..sort((a, b) =>
-                        (a.mainMenuMstID ?? 0).compareTo(b.mainMenuMstID ?? 0));
+                    ..sort((a, b) {
+                      // Same order as the menu API: MainMenuSrno, then MainMenuMstID
+                      final bySrno = (a.mainMenuSrno ?? 0).compareTo(b.mainMenuSrno ?? 0);
+                      if (bySrno != 0) return bySrno;
+                      return (a.mainMenuMstID ?? 0).compareTo(b.mainMenuMstID ?? 0);
+                    });
 
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -565,8 +580,11 @@ class _AppSidebarState extends State<AppSidebar> {
                                 categoryKey: catIndex,
                               ))
                               .toList()
-                            ..sort((a, b) =>
-                                (a.sortID ?? 0).compareTo(b.sortID ?? 0));
+                            ..sort((a, b) {
+                              final bySort = (a.sortID ?? 0).compareTo(b.sortID ?? 0);
+                              if (bySort != 0) return bySort;
+                              return (a.menuSrno ?? 0).compareTo(b.menuSrno ?? 0);
+                            });
 
                           // CASE A: Menu has submenus (Accordion Category)
                           if (validSubMenus.isNotEmpty) {

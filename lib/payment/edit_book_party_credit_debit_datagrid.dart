@@ -143,6 +143,44 @@ class EditBookPartyCreditDebitDataGrid extends DataGridSource {
     );
   }
 
+  bool _limitDialogShown = false;
+
+  /// Jama Rs / Udhar Rs typed on a row can't be more than that row's
+  /// Out AmtRs (the balance before this payment). The cell stays in edit
+  /// mode until a valid amount is entered.
+  @override
+  Future<bool> canSubmitCell(DataGridRow dataGridRow,
+      RowColumnIndex rowColumnIndex, GridColumn column) async {
+    if (column.columnName != 'Jama Rs' && column.columnName != 'Udhar Rs') {
+      return true;
+    }
+    if (newCellValue == null) return true;
+    final double entered = double.tryParse(newCellValue.toString()) ?? 0.0;
+
+    final int? key = dataGridRow
+        .getCells()
+        .firstWhereOrNull((cell) => cell.columnName == 'Id')
+        ?.value as int?;
+    if (key == null) return true;
+    final row = defaultController.bookPartyPaymentDetailsList
+        .firstWhereOrNull((data) => data.mstID == key);
+    if (row == null) return true;
+
+    final dynamic b = row.bAmtRs;
+    final double bAmt = b is num ? b.toDouble() : (double.tryParse('${b ?? ''}') ?? 0.0);
+    final double outAmt = Dec.roundAmountRs(bAmt.abs());
+    if (Dec.roundAmountRs(entered) <= outAmt) return true;
+
+    if (!_limitDialogShown) {
+      _limitDialogShown = true;
+      infoDialog(
+          messageText:
+              '${column.columnName} (${entered.toStringAsFixed(Dec.amountRs)}) cannot be greater than Out AmtRs (${outAmt.toStringAsFixed(Dec.amountRs)}).');
+      Future.delayed(const Duration(milliseconds: 800), () => _limitDialogShown = false);
+    }
+    return false;
+  }
+
   @override
   Future<void> onCellSubmit(DataGridRow dataGridRow,
       RowColumnIndex rowColumnIndex, GridColumn column) async {

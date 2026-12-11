@@ -132,6 +132,7 @@ class StockReportDataGridSource extends DataGridSource {
   /// names picked in the spec filters (empty = all)
   List<String> shapes = [];
   List<String> clarities = [];
+  List<String> colors = [];
   List<String> roughTypes = [];
   List<String> invoices = [];
   List<String> kinds = []; // All Stock: 'Rough' / 'Polish'
@@ -142,6 +143,7 @@ class StockReportDataGridSource extends DataGridSource {
     items = [];
     shapes = [];
     clarities = [];
+    colors = [];
     roughTypes = [];
     invoices = [];
     refresh();
@@ -161,7 +163,7 @@ class StockReportDataGridSource extends DataGridSource {
   bool _inFilter(Map<String, dynamic> r) {
     bool ok(List<String> picked, String key) => picked.isEmpty || picked.contains(_s(r[key]));
     if (all) return (kinds.isEmpty || kinds.contains(_kindLabel(r))) && ok(items, 'Item');
-    if (polish) return ok(shapes, 'Shape') && ok(clarities, 'Clarity');
+    if (polish) return ok(shapes, 'Shape') && ok(clarities, 'Clarity') && ok(colors, 'Color');
     return ok(roughTypes, 'RoughType') && ok(invoices, 'InvoiceNo');
   }
 
@@ -178,6 +180,7 @@ class StockReportDataGridSource extends DataGridSource {
         ...manager,
         const _Col('KindLabel', 'Type', _T.text),
         const _Col('InvoiceNo', 'Invoice No', _T.text),
+        const _Col('PartyName', 'Party', _T.text),
         const _Col('Item', 'Rough Type / Shape', _T.text),
         const _Col('QualityClarity', 'Quality / Clarity', _T.text),
         const _Col('Charni', 'Charni', _T.text),
@@ -202,6 +205,8 @@ class StockReportDataGridSource extends DataGridSource {
     return [
       ...manager,
       const _Col('InvoiceNo', 'Invoice No', _T.text),
+      const _Col('InvoiceDate', 'Inv Date', _T.text),
+      const _Col('PartyName', 'Party', _T.text),
       const _Col('RoughType', 'Rough Type', _T.text),
       const _Col('Quality', 'Quality', _T.text),
       const _Col('Charni', 'Charni', _T.text),
@@ -428,7 +433,8 @@ class StockReportDataGridSource extends DataGridSource {
   }
 
   // ---------- PDF ----------
-  Future<void> exportToPdf({String managers = ''}) async {
+  /// [managers] = manager line of the heading, [info] = filters used (same as Excel)
+  Future<void> exportToPdf({String managers = '', List<String> info = const []}) async {
     final shown = visibleReportRows(this);
     if (shown.isEmpty) {
       infoDialog(messageText: 'No data available to print.');
@@ -447,11 +453,22 @@ class StockReportDataGridSource extends DataGridSource {
     g.drawString('$who   Printed: ${DateFormat('dd-MMM-yy hh:mm a').format(DateTime.now())}',
         PdfStandardFont(PdfFontFamily.helvetica, 8),
         bounds: Rect.fromLTWH(0, 18, width, 12), format: PdfStringFormat(alignment: PdfTextAlignment.center));
+    // filters used (spec filters + grid column filters), manager line is printed above
+    final filters = [...info.where((e) => e.trim().isNotEmpty && !e.startsWith('Manager:')), gridFilterText(this)]
+        .where((e) => e.trim().isNotEmpty)
+        .join('   ');
+    double top = 34;
+    if (filters.isNotEmpty) {
+      g.drawString(filters, PdfStandardFont(PdfFontFamily.helvetica, 8),
+          bounds: Rect.fromLTWH(0, 30, width, 12), format: PdfStringFormat(alignment: PdfTextAlignment.center));
+      top = 46;
+    }
 
     PdfStringFormat cellFormat(String label) => PdfStringFormat(
         alignment: alignOf(label) == Alignment.centerLeft ? PdfTextAlignment.left : PdfTextAlignment.right);
 
     final grid = PdfGrid();
+    grid.repeatHeader = true; // column headings on every page
     grid.columns.add(count: _cols.length);
     final header = grid.headers.add(1)[0];
     for (int i = 0; i < _cols.length; i++) {
@@ -492,7 +509,7 @@ class StockReportDataGridSource extends DataGridSource {
       cellPadding: PdfPaddings(left: 2, right: 2, top: 1, bottom: 1),
       font: PdfStandardFont(PdfFontFamily.helvetica, 8),
     );
-    grid.draw(page: page, bounds: Rect.fromLTWH(0, 34, width, page.getClientSize().height - 34));
+    grid.draw(page: page, bounds: Rect.fromLTWH(0, top, width, page.getClientSize().height - top));
 
     final bytes = await document.save();
     document.dispose();

@@ -864,16 +864,6 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
       _roughFocus.requestFocus();
       return;
     }
-    if (_selectedQuality.value.trim().isEmpty) {
-      infoDialog(messageText: 'Please select Quality');
-      _qualityFocus.requestFocus();
-      return;
-    }
-    if (_selectedCharni.value.trim().isEmpty) {
-      infoDialog(messageText: 'Please select Charni');
-      _charniFocus.requestFocus();
-      return;
-    }
     if (wtController.text.trim().isEmpty || wt <= 0) {
       infoDialog(messageText: 'Please enter valid weight');
       _wtFocus.requestFocus();
@@ -892,9 +882,10 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
     final entryData = {
       if (selectedRoughId.value.isNotEmpty) 'id': selectedRoughId.value,
       'rough': _selectedType.value,
-      'site': itemSiteController.text.trim(),
-      'quality': _selectedQuality.value,
-      'charni': _selectedCharni.value,
+      // Site, Quality and Charni are hidden on this screen and saved as null
+      'site': null,
+      'quality': null,
+      'charni': null,
       'pc': pcsController.text.trim().isEmpty ? '0' : pcsController.text.trim(),
       'wt': wt.toStringAsFixed(Dec.weight),
       'rateRs': rateRs.toStringAsFixed(Dec.rateRs),
@@ -948,14 +939,6 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
       final e = entries[i];
       if (e['rough'] == null || e['rough'].toString().trim().isEmpty) {
         infoDialog(messageText: 'Row ${i + 1}: Please select Rough Type');
-        return;
-      }
-      if (e['quality'] == null || e['quality'].toString().trim().isEmpty) {
-        infoDialog(messageText: 'Row ${i + 1}: Please select Quality');
-        return;
-      }
-      if (e['charni'] == null || e['charni'].toString().trim().isEmpty) {
-        infoDialog(messageText: 'Row ${i + 1}: Please select Charni');
         return;
       }
       final double entryWt = double.tryParse(e['wt']?.toString() ?? '') ?? 0.0;
@@ -2343,48 +2326,13 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
                       final roughTypeField = AppDropdown<String>(
                         label: 'Rough Type *',
                         focusNode: _roughFocus,
-                        nextFocusNode: _itemSiteFocus,
+                        nextFocusNode: _pcsFocus,
                         isEnabled: _isEnabled,
                         value: _selectedType.value.isEmpty ? null : _selectedType.value,
                         items: dropdownItemsRough,
                         hintText: 'Select Rough',
                         onChanged: (val) {
                           _selectedType.value = val ?? '';
-                        },
-                      );
-
-                      final itemSiteField = AppTextField(
-                        label: 'Site',
-                        controller: itemSiteController,
-                        focusNode: _itemSiteFocus,
-                        nextFocusNode: _qualityFocus,
-                        enabled: _isEnabled,
-                        hintText: 'Site',
-                      );
-
-                      final qualityField = AppDropdown<String>(
-                        label: 'Quality *',
-                        focusNode: _qualityFocus,
-                        nextFocusNode: _charniFocus,
-                        isEnabled: _isEnabled,
-                        value: _selectedQuality.value.isEmpty ? null : _selectedQuality.value,
-                        items: dropdownItemsQuality,
-                        hintText: 'Quality',
-                        onChanged: (val) {
-                          _selectedQuality.value = val ?? '';
-                        },
-                      );
-
-                      final charniField = AppDropdown<String>(
-                        label: 'Charni (+/-) *',
-                        focusNode: _charniFocus,
-                        nextFocusNode: _pcsFocus,
-                        isEnabled: _isEnabled,
-                        value: _selectedCharni.value.isEmpty ? null : _selectedCharni.value,
-                        items: dropdownItemsCharni,
-                        hintText: 'Charni',
-                        onChanged: (val) {
-                          _selectedCharni.value = val ?? '';
                         },
                       );
 
@@ -2484,34 +2432,28 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
 
                       return LayoutBuilder(
                         builder: (context, constraints) {
-                          final double availWidth = constraints.maxWidth.isFinite ? constraints.maxWidth : 1215.0;
-                          final double totalWidth = availWidth > 1215.0 ? availWidth : 1215.0;
-                          final double extra = totalWidth - 1215.0;
+                          final double availWidth = constraints.maxWidth.isFinite ? constraints.maxWidth : 895.0;
+                          final double totalWidth = availWidth > 895.0 ? availWidth : 895.0;
+                          final double extra = totalWidth - 895.0;
 
                           return SingleChildScrollView(
                             scrollDirection: Axis.horizontal,
                             child: Row(
                               crossAxisAlignment: CrossAxisAlignment.end,
                               children: [
-                                SizedBox(width: 140 + (extra * 0.14), child: roughTypeField),
+                                SizedBox(width: 140 + (extra * 0.20), child: roughTypeField),
                                 const SizedBox(width: 8),
-                                SizedBox(width: 80 + (extra * 0.06), child: itemSiteField),
+                                SizedBox(width: 75 + (extra * 0.08), child: pcsField),
                                 const SizedBox(width: 8),
-                                SizedBox(width: 110 + (extra * 0.10), child: qualityField),
+                                SizedBox(width: 90 + (extra * 0.12), child: wtField),
                                 const SizedBox(width: 8),
-                                SizedBox(width: 115 + (extra * 0.10), child: charniField),
+                                SizedBox(width: 100 + (extra * 0.13), child: rateRsField),
                                 const SizedBox(width: 8),
-                                SizedBox(width: 75 + (extra * 0.05), child: pcsField),
+                                SizedBox(width: 115 + (extra * 0.15), child: amountRsField),
                                 const SizedBox(width: 8),
-                                SizedBox(width: 90 + (extra * 0.08), child: wtField),
+                                SizedBox(width: 100 + (extra * 0.13), child: rateDollarField),
                                 const SizedBox(width: 8),
-                                SizedBox(width: 100 + (extra * 0.10), child: rateRsField),
-                                const SizedBox(width: 8),
-                                SizedBox(width: 115 + (extra * 0.12), child: amountRsField),
-                                const SizedBox(width: 8),
-                                SizedBox(width: 100 + (extra * 0.10), child: rateDollarField),
-                                const SizedBox(width: 8),
-                                SizedBox(width: 115 + (extra * 0.15), child: amountDollarField),
+                                SizedBox(width: 115 + (extra * 0.19), child: amountDollarField),
                                 const SizedBox(width: 8),
                                 addButton,
                               ],
@@ -2693,16 +2635,13 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
               columnWidths: const {
                 0: FixedColumnWidth(48),  // SR
                 1: FlexColumnWidth(2.5),  // Rough
-                2: FixedColumnWidth(75),  // Site
-                3: FlexColumnWidth(2.0),  // Quality
-                4: FlexColumnWidth(2.0),  // Charni
-                5: FixedColumnWidth(60),  // Pc
-                6: FixedColumnWidth(85),  // Wt
-                7: FixedColumnWidth(90),  // Rate Rs
-                8: FixedColumnWidth(105), // Amt Rs
-                9: FixedColumnWidth(85),  // Rate Dollar
-                10: FixedColumnWidth(100), // Amt Dollar
-                11: FixedColumnWidth(85),  // Actions
+                2: FixedColumnWidth(60),  // Pc
+                3: FixedColumnWidth(85),  // Wt
+                4: FixedColumnWidth(90),  // Rate Rs
+                5: FixedColumnWidth(105), // Amt Rs
+                6: FixedColumnWidth(85),  // Rate Dollar
+                7: FixedColumnWidth(100), // Amt Dollar
+                8: FixedColumnWidth(85),  // Actions
               },
               children: [
                 // Header
@@ -2711,9 +2650,6 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
                   children: [
                     _buildTableCell('SR.', isHeader: true, align: TextAlign.center),
                     _buildTableCell('ROUGH TYPE', isHeader: true),
-                    _buildTableCell('SITE', isHeader: true),
-                    _buildTableCell('QUALITY', isHeader: true),
-                    _buildTableCell('CHARNI', isHeader: true),
                     _buildTableCell('PC', isHeader: true, align: TextAlign.right),
                     _buildTableCell('WT (CTS)', isHeader: true, align: TextAlign.right),
                     _buildTableCell('RATE (₹)', isHeader: true, align: TextAlign.right),
@@ -2735,9 +2671,6 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
                     children: [
                       _buildTableCell('${i + 1}', align: TextAlign.center),
                       _buildTableCell(getRoughName(entries[i]['rough']?.toString())),
-                      _buildTableCell(entries[i]['site']?.toString() ?? '-'),
-                      _buildTableCell(getQualityName(entries[i]['quality'])),
-                      _buildTableCell(getCharniName(entries[i]['charni'])),
                       _buildTableCell(entries[i]['pc']?.toString() ?? '0', align: TextAlign.right),
                       _buildTableCell(entries[i]['wt']?.toString() ?? Dec.zero(Dec.weight), align: TextAlign.right),
                       _buildTableCell(entries[i]['rateRs']?.toString() ?? '0.00', align: TextAlign.right),
@@ -2762,9 +2695,6 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
                               onPressed: _isEnabled ? () {
                                 selectedRoughId.value = entries[i]['id']?.toString() ?? '';
                                 _selectedType.value = entries[i]['rough']?.toString() ?? '';
-                                itemSiteController.text = entries[i]['site']?.toString() ?? '';
-                                _selectedQuality.value = entries[i]['quality']?.toString() ?? '';
-                                _selectedCharni.value = entries[i]['charni']?.toString() ?? '';
                                 pcsController.text = entries[i]['pc']?.toString() ?? '0';
                                 wtController.text = entries[i]['wt']?.toString() ?? '';
                                 rateRsController.text = entries[i]['rateRs']?.toString() ?? '';
@@ -2819,9 +2749,6 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
                   children: [
                     _buildTableCell('', isHeader: true),
                     _buildTableCell('TOTAL', isHeader: true),
-                    _buildTableCell('', isHeader: true),
-                    _buildTableCell('', isHeader: true),
-                    _buildTableCell('', isHeader: true),
                     _buildTableCell(totalPc.toString(), isHeader: true, align: TextAlign.right),
                     _buildTableCell(totalWt.toStringAsFixed(Dec.weight), isHeader: true, align: TextAlign.right),
                     _buildTableCell(totalRateRs.toStringAsFixed(Dec.rateRs), isHeader: true, align: TextAlign.right),

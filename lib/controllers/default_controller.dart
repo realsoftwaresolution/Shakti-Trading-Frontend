@@ -302,6 +302,9 @@ class DefaultController extends GetxController {
     if (actionType == '2' && !canUserEdit.value) return false;
     if (actionType == '3' && !canUserDelete.value) return false;
 
+    // ADMIN / SUPERADMIN see every menu the API marks Valid
+    if (actionType == '0' && isAdmin) return true;
+
     // If ua is not configured/empty, fallback to admin or allow
     if (userAccessMap.isEmpty) {
       if (isAdmin) return true;
@@ -6217,24 +6220,23 @@ class DefaultController extends GetxController {
       final amtDollar = value['amtDollar'] ?? amount;
       final pc = value['pc'] != null ? int.tryParse(value['pc'].toString()) : null;
       final roughName = value['rough'];
-      final roughQualityCode = value['quality'] != null ? int.tryParse(value['quality'].toString()) : null;
-      final roughCharniCode = value['charni'] != null ? int.tryParse(value['charni'].toString()) : null;
-      final site = value['site'];
       final description = value['description'];
       final int? detId = int.tryParse(value['id']?.toString() ?? '');
       rows.add({
         if (detId != null) "RoughPurDetID": detId,
         "Srno": i + 1,
         "RoughTypeCode": roughName is int ? roughName : (int.tryParse(roughName?.toString() ?? '') ?? 1),
-        if (roughQualityCode != null) "RoughQualityCode": roughQualityCode,
-        if (roughCharniCode != null) "RoughCharniCode": roughCharniCode,
+        // Quality, Charni and Site are no longer entered on the Rough Purchase
+        // screen: always send null so edited items are cleared too.
+        "RoughQualityCode": null,
+        "RoughCharniCode": null,
+        "Site": null,
         if (pc != null) "Pc": pc,
         "Wt": wt is num ? wt : (double.tryParse(wt?.toString() ?? '0') ?? 0.0),
         "RateRs": rateRs is num ? rateRs : (double.tryParse((rateRs ?? rate)?.toString() ?? '0') ?? 0.0),
         "AmtRs": amtRs is num ? amtRs : (double.tryParse((amtRs ?? amount)?.toString() ?? '0') ?? 0.0),
         "RateDollar": rateDollar is num ? rateDollar : (double.tryParse((rateDollar ?? rate)?.toString() ?? '0') ?? 0.0),
         "AmtDollar": amtDollar is num ? amtDollar : (double.tryParse((amtDollar ?? amount)?.toString() ?? '0') ?? 0.0),
-        if (site != null && site.toString().isNotEmpty) "Site": site.toString(),
         if (description != null && description.toString().isNotEmpty) "Description": description.toString(),
       });
     }
@@ -7044,8 +7046,8 @@ class DefaultController extends GetxController {
           brokerCode: brokerCode,
           dueDays: dueDays,
           dueDate: dueDate,
-          // party ledger = Final Rs Amount (items + GST, after rounding)
-          totalAmt: (summary?['FinalRsAmount'] as num?)?.toDouble() ?? totalAmt,
+          // party ledger = Net Rs Amount (NetRsAmount of the sale)
+          totalAmt: (summary?['NetRsAmount'] as num?)?.toDouble() ?? totalAmt,
           totalWt: totalWt,
         ),
       };
@@ -7131,8 +7133,8 @@ class DefaultController extends GetxController {
           brokerCode: brokerCode,
           dueDays: dueDays,
           dueDate: dueDate,
-          // party ledger = Final Rs Amount (items + GST, after rounding)
-          totalAmt: (summary?['FinalRsAmount'] as num?)?.toDouble() ?? totalAmt,
+          // party ledger = Net Rs Amount (NetRsAmount of the sale)
+          totalAmt: (summary?['NetRsAmount'] as num?)?.toDouble() ?? totalAmt,
           totalWt: totalWt,
         ),
       };

@@ -9,12 +9,24 @@ import 'package:real_web_rough_entry_system/common/components/app_shortcuts.dart
 import 'package:real_web_rough_entry_system/common/components/app_text_field.dart';
 import 'package:real_web_rough_entry_system/common/widgets.dart';
 import 'package:real_web_rough_entry_system/header.dart';
+import 'package:real_web_rough_entry_system/report/cash_bank_report.dart';
 import 'package:real_web_rough_entry_system/report/memo_pending_report_datagrid.dart';
 import 'package:real_web_rough_entry_system/report/party_outstanding_report.dart';
 import 'package:real_web_rough_entry_system/report/report_master.dart';
 import 'package:real_web_rough_entry_system/report/stock_report.dart';
+import 'package:real_web_rough_entry_system/report/stock_summary_report.dart';
 import 'package:real_web_rough_entry_system/report/trade_details_report.dart';
+import 'package:real_web_rough_entry_system/report/trial_balance_report.dart';
 import 'package:syncfusion_flutter_datagrid/datagrid.dart';
+
+/// Dropdown filters of the Report screen (desktop: Party, Bank, Bro, Man,
+/// Kno, Shape, Clarity, Color, Expense, ExpGrp). Each report shows only the
+/// ones it uses, see [_ReportScreenState._activeFilters].
+/// status / toManager: Branch Transfer and Internal Stock Transfer reports.
+enum _RF {
+  party, bank, broker, status, manager, toManager, kno, roughType, shape, clarity, color, expense, expGroup,
+  stockType, stockItem, stockInvoice, stockBranch
+}
 
 class ReportScreen extends StatefulWidget {
   final bool showHeader;
@@ -43,6 +55,17 @@ class _ReportScreenState extends State<ReportScreen> {
   final RxList<String> _selectedTypeParties = <String>[].obs;
   final RxList<String> _selectedTypeBrokers = <String>[].obs;
   final RxList<String> _selectedTypeRoughs = <String>[].obs;
+  // dropdown filters after the To Date (codes as text; empty = all)
+  final RxList<String> _selectedManagers = <String>[].obs;
+  final RxList<String> _selectedShapes = <String>[].obs;
+  final RxList<String> _selectedClarities = <String>[].obs;
+  final RxList<String> _selectedColors = <String>[].obs;
+  final RxList<String> _selectedKapans = <String>[].obs;
+  final RxList<String> _selectedExpenses = <String>[].obs;
+  final RxList<String> _selectedExpGroups = <String>[].obs;
+  // Branch / Internal Stock Transfer: Pending / Confirm and To Manager
+  final RxList<String> _selectedStatuses = <String>[].obs;
+  final RxList<String> _selectedToManagers = <String>[].obs;
 
   final DataGridController _dataGridController = DataGridController();
 
@@ -57,6 +80,36 @@ class _ReportScreenState extends State<ReportScreen> {
   final RxList<String> _selectedStockManagers = <String>[].obs;
   final Rx<StockView> _stockView = StockView.combined.obs;
   final RxBool _withStockOnly = true.obs;
+  // Rough / Polish Stock - Branch Wise / Manager Wise Summary (same data as the
+  // stock reports; a branch / manager line opens to its stock lines)
+  final Map<String, StockSummaryReport> _summarySources = {
+    'ROUGH STOCK BRANCH SUMMARY':
+        StockSummaryReport(polish: false, branchWise: true, reportTitle: 'Rough Stock Branch Wise Summary'),
+    'ROUGH STOCK MANAGER SUMMARY':
+        StockSummaryReport(polish: false, branchWise: false, reportTitle: 'Rough Stock Manager Wise Summary'),
+    'POLISH STOCK BRANCH SUMMARY':
+        StockSummaryReport(polish: true, branchWise: true, reportTitle: 'Polish Stock Branch Wise Summary'),
+    'POLISH STOCK MANAGER SUMMARY':
+        StockSummaryReport(polish: true, branchWise: false, reportTitle: 'Polish Stock Manager Wise Summary'),
+  };
+
+  // Cash And Bank (ledger of the Payment screen's Cash / Bank books)
+  final CashBankDataGridSource _cashBankSource = CashBankDataGridSource();
+  final CashBankReportApi _cashBankApi = CashBankReportApi.to;
+  final RxList<String> _selectedBooks = <String>[].obs;
+
+  // Trial Balance Closing TypeWise Summary (closing Dr / Cr per party type)
+  final TrialBalanceReport _trialBalance = TrialBalanceReport();
+  final TrialBalanceApi _trialBalanceApi = TrialBalanceApi.to;
+  // Trial Balance New (opening / transaction / closing per party)
+  //  'TRIAL BALANCE' = every party, 'TRIAL BALANCE NEW' = zero-closing parties left out
+  final Map<String, TrialBalanceNewDataGridSource> _trialBalanceSources = {
+    'TRIAL BALANCE': TrialBalanceNewDataGridSource(reportTitle: 'Trial Balance', allParties: true),
+    'TRIAL BALANCE NEW': TrialBalanceNewDataGridSource(reportTitle: 'Trial Balance New'),
+  };
+  TrialBalanceNewDataGridSource get _trialBalanceNew =>
+      _trialBalanceSources[_selectedTypeReport.value] ?? _trialBalanceSources['TRIAL BALANCE NEW']!;
+  final TrialBalanceNewApi _trialBalanceNewApi = TrialBalanceNewApi.to;
 
   // Reports worked out on the server, by screen key (ReportMst.WebKey):
   //  outstanding (Party Payable / Receivable, Purchase / Sale OutStanding [As On Date])
@@ -92,6 +145,13 @@ class _ReportScreenState extends State<ReportScreen> {
     'SALES DETAILS': TradeDetailsDataGridSource(TradeDetailsKind.sale, 'Sales Details'),
     // Import Details (Import type): Item Wise / Entry Wise switch
     'IMPORT DETAILS': TradeDetailsDataGridSource(TradeDetailsKind.importEntry, 'Import Details'),
+    // Memo Issue (with received / pending Wt) and Memo Receive: Item Wise / Memo (Entry) Wise switch
+    'MEMO ISSUE': TradeDetailsDataGridSource(TradeDetailsKind.memoIssue, 'Memo Issue Details'),
+    'MEMO RECEIVE': TradeDetailsDataGridSource(TradeDetailsKind.memoReceive, 'Memo Receive Details'),
+    // Branch Transfer / Internal Stock Transfer (Status Pending / Confirm): Item Wise / Transfer Wise switch
+    'BRANCH TRANSFER': TradeDetailsDataGridSource(TradeDetailsKind.branchTransfer, 'Branch Transfer Details'),
+    'INTERNAL TRANSFER':
+        TradeDetailsDataGridSource(TradeDetailsKind.internalTransfer, 'Internal Stock Transfer Details'),
   };
 
   // view options of those reports
@@ -107,29 +167,71 @@ class _ReportScreenState extends State<ReportScreen> {
   bool get _isDetailsReport => _detailSource != null;
   StockReportDataGridSource? get _stockSource => _stockSources[_selectedTypeReport.value];
   bool get _isStockReport => _stockSource != null;
-  bool get _isServerReport => _isPartyReport || _isDetailsReport || _isStockReport;
+  StockSummaryReport? get _summarySource => _summarySources[_selectedTypeReport.value];
+  bool get _isStockSummary => _summarySource != null;
+
+  /// Stock reports and stock summaries: stock as of now, picked managers loaded from the server.
+  bool get _isAnyStock => _isStockReport || _isStockSummary;
+  bool get _isCashBank => _selectedTypeReport.value == 'CASH BANK';
+  bool get _isTrialBalance => _selectedTypeReport.value == 'TRIAL BALANCE TYPEWISE';
+  bool get _isTrialBalanceNew => _trialBalanceSources.containsKey(_selectedTypeReport.value);
+  bool get _isServerReport =>
+      _isPartyReport ||
+      _isDetailsReport ||
+      _isStockReport ||
+      _isStockSummary ||
+      _isCashBank ||
+      _isTrialBalance ||
+      _isTrialBalanceNew;
   bool get _isAsOnReport => _partySource?.asOn ?? false;
   bool get _isMemoPending => _selectedTypeReport.value == 'MEMO PENDING';
 
   /// Grid source of the report on screen (null = no grid).
   DataGridSource? get _gridSource =>
-      _isMemoPending ? memoPendingDataGridSource : (_partySource ?? _detailSource ?? _stockSource);
+      _isMemoPending
+          ? memoPendingDataGridSource
+          : _isTrialBalanceNew
+              ? _trialBalanceNew
+              : (_isCashBank ? _cashBankSource : (_partySource ?? _detailSource ?? _stockSource));
 
-  /// Party / Broker filters do something for this report.
-  bool get _partyBrokerUsed => _isMemoPending || _isPartyReport || (_detailSource?.supportsPartyBroker ?? false);
+  /// Dropdown filters shown for the selected report: only the fields that the
+  /// report really has (and filters on).
+  List<_RF> get _activeFilters {
+    if (_isMemoPending) return const [_RF.party, _RF.broker, _RF.roughType];
+    if (_isPartyReport) return const [_RF.party, _RF.broker];
+    final d = _detailSource;
+    if (d != null) {
+      return [
+        if (d.supportsStatus) _RF.status,
+        if (d.supportsPartyBroker) ...[_RF.party, _RF.broker],
+        _RF.manager,
+        if (d.supportsToManager) _RF.toManager,
+        if (d.supportsKapan) _RF.kno,
+        if (d.supportsRoughType) _RF.roughType,
+        if (d.supportsSpec) ...[_RF.shape, _RF.clarity, _RF.color],
+      ];
+    }
+    final st = _stockSource;
+    if (st != null) {
+      if (st.all) return const [_RF.manager, _RF.stockType, _RF.stockItem];
+      if (st.polish) return const [_RF.manager, _RF.shape, _RF.clarity, _RF.color];
+      return const [_RF.manager, _RF.roughType, _RF.stockInvoice];
+    }
+    final sm = _summarySource;
+    if (sm != null) {
+      return sm.polish
+          ? const [_RF.stockBranch, _RF.manager, _RF.shape, _RF.clarity, _RF.color]
+          : const [_RF.stockBranch, _RF.manager, _RF.roughType];
+    }
+    if (_isCashBank) return const [_RF.bank, _RF.party, _RF.expense, _RF.expGroup];
+    if (_isTrialBalance || _isTrialBalanceNew) return const [_RF.party];
+    return const [];
+  }
 
-  /// Rough Type filter does something for this report.
-  bool get _roughUsed => _isMemoPending || (_detailSource?.supportsRoughType ?? false);
+  /// Reports whose dropdown filters are applied on the server (load again on change).
+  bool get _serverFiltered => _isAnyStock || _isCashBank || _isTrialBalance || _isTrialBalanceNew;
 
-  /// Names of the picked rough types (the details reports filter by name).
-  List<String> get _selectedRoughNames => _selectedTypeRoughs
-      .map((c) => defaultController.roughModel
-          .firstWhereOrNull((r) => r.roughTypeCode.toString() == c)
-          ?.roughTypeName
-          ?.trim())
-      .whereType<String>()
-      .where((n) => n.isNotEmpty)
-      .toList();
+  static List<int> _ints(Iterable<String> v) => v.map((e) => int.tryParse(e) ?? 0).where((e) => e > 0).toList();
 
   /// Removes the grid's own column filters and sorting (header filter icons).
   void _clearGridFilters(DataGridSource? s) {
@@ -157,6 +259,12 @@ class _ReportScreenState extends State<ReportScreen> {
       if (defaultController.roughModel.isEmpty) {
         defaultController.getRoughData();
       }
+      // masters of the dropdown filters
+      if (defaultController.shapeModelList.isEmpty) defaultController.getShapeData();
+      if (defaultController.clarityModelList.isEmpty) defaultController.getClarityData();
+      if (defaultController.colorModelList.isEmpty) defaultController.getColorData();
+      if (defaultController.expenseModelList.isEmpty) defaultController.getExpenseData();
+      if (defaultController.expenseGroupModelList.isEmpty) defaultController.getExpenseGroupData();
       _loadMemoData();
     });
   }
@@ -187,7 +295,6 @@ class _ReportScreenState extends State<ReportScreen> {
     memoPendingDataGridSource.setSelectedParties(partiesInt.isNotEmpty ? partiesInt : null);
     memoPendingDataGridSource.setSelectedBrokers(brokersInt.isNotEmpty ? brokersInt : null);
     memoPendingDataGridSource.setSelectedRoughs(roughsInt);
-    final roughNames = _selectedRoughNames;
 
     for (final src in _partySources.values) {
       src.fromDate = fromDate;
@@ -203,13 +310,24 @@ class _ReportScreenState extends State<ReportScreen> {
       src.toDate = toDate;
       src.selectedParties = partiesInt.isNotEmpty ? partiesInt : null;
       src.selectedBrokers = brokersInt.isNotEmpty ? brokersInt : null;
-      src.roughTypeNames = roughNames;
+      src.managerIds = _ints(_selectedManagers);
+      src.roughTypeCodes = roughsInt.where((e) => e > 0).toList();
+      src.shapeCodes = _ints(_selectedShapes);
+      src.clarityCodes = _ints(_selectedClarities);
+      src.colorCodes = _ints(_selectedColors);
+      src.kapanNos = _selectedKapans.toList();
+      src.toManagerIds = _ints(_selectedToManagers);
+      src.statuses = _selectedStatuses.toList();
       src.invoiceWise = _invoiceWise.value;
       src.refresh();
     }
 
     for (final src in _stockSources.values) {
       src.view = _stockView.value;
+      src.withStockOnly = _withStockOnly.value;
+      src.refresh();
+    }
+    for (final src in _summarySources.values) {
       src.withStockOnly = _withStockOnly.value;
       src.refresh();
     }
@@ -237,13 +355,78 @@ class _ReportScreenState extends State<ReportScreen> {
       setState(() {});
       return;
     }
+    if (_isCashBank) {
+      final books = _selectedBooks.map((e) => int.tryParse(e) ?? 0).where((e) => e > 0).toList();
+      final from = fromDate, to = toDate;
+      final data = await _cashBankApi.fetch(
+          fromDate: from,
+          toDate: to,
+          bookCodes: books,
+          partyCodes: _ints(_selectedTypeParties),
+          expenseIds: _ints(_selectedExpenses),
+          expGroupCodes: _ints(_selectedExpGroups));
+      if (!mounted) return;
+      if (data != null) _cashBankSource.setData(data, from: from, to: to, books: _selectedBookNames);
+      setState(() {});
+      return;
+    }
+    if (_isTrialBalanceNew) {
+      final src = _trialBalanceNew;
+      final from = fromDate, to = toDate;
+      final data = await _trialBalanceNewApi.fetch(
+          fromDate: from, toDate: to, partyCodes: _ints(_selectedTypeParties), all: src.allParties);
+      if (!mounted) return;
+      if (data != null) src.setData(data, from: from, to: to);
+      setState(() {});
+      return;
+    }
+    if (_isTrialBalance) {
+      final from = fromDate, to = toDate;
+      final data = await _trialBalanceApi.fetch(fromDate: from, toDate: to, partyCodes: _ints(_selectedTypeParties));
+      if (!mounted) return;
+      if (data != null) _trialBalance.setData(data, from: from, to: to);
+      setState(() {});
+      return;
+    }
     final stock = _stockSource;
     if (stock != null) {
       final data = await _stockApi.fetch(polish: stock.polish, all: stock.all, managerIds: _stockManagerIdsToLoad);
       if (!mounted) return;
       if (data != null) stock.setData(data);
       setState(() {});
+      return;
     }
+    final summary = _summarySource;
+    if (summary != null) {
+      final data = await _stockApi.fetch(polish: summary.polish, managerIds: _stockManagerIdsToLoad);
+      if (!mounted) return;
+      if (data != null) summary.setData(data);
+      setState(() {});
+    }
+  }
+
+  // ==================== CASH AND BANK (books) ====================
+
+  /// Cash / Bank books for the Book filter (from the report data; the party
+  /// list as long as the report was not loaded yet).
+  List<AppDropdownItem<String>> get _bookItems {
+    if (_cashBankApi.books.isNotEmpty) {
+      return _cashBankApi.books
+          .map((b) => AppDropdownItem<String>(value: b.code.toString(), label: b.name, subtitle: b.kind))
+          .toList();
+    }
+    return defaultController.partyMstList
+        .where((p) =>
+            (p.typeCode == 3 || p.typeCode == 4) && p.companyCode == defaultController.companyCode.value)
+        .map((p) => AppDropdownItem<String>(
+            value: p.partyCode.toString(), label: p.partyName ?? '', subtitle: p.typeCode == 3 ? 'CASH' : 'BANK'))
+        .toList();
+  }
+
+  String get _selectedBookNames {
+    if (_selectedBooks.isEmpty) return '';
+    final items = _bookItems;
+    return _selectedBooks.map((v) => items.firstWhereOrNull((i) => i.value == v)?.label ?? v).join(', ');
   }
 
   // ==================== STOCK (managers) ====================
@@ -314,7 +497,33 @@ class _ReportScreenState extends State<ReportScreen> {
       src.withStockOnly = v;
       src.refresh();
     }
+    for (final src in _summarySources.values) {
+      src.withStockOnly = v;
+      src.refresh();
+    }
     setState(() {});
+  }
+
+  /// Branch / spec filter of a stock summary, on the values of the loaded stock.
+  Widget _summaryFilterDropdown(String label, String hint, String key, List<String> selected,
+      void Function(StockSummaryReport src, List<String> values) apply) {
+    final src = _summarySource;
+    final values = src?.valuesOf(key) ?? const <String>[];
+    return AppDropdown<String>(
+      key: ValueKey('summary-$key-${src?.reportTitle}-${values.length}'),
+      label: label,
+      isMultiSelect: true,
+      selectedValues: List<String>.from(selected),
+      dropdownItems: values.map((v) => AppDropdownItem<String>(value: v, label: v)).toList(),
+      hintText: hint,
+      onMultiChanged: (vals) {
+        final s = _summarySource;
+        if (s == null) return;
+        apply(s, List<String>.from(vals));
+        s.refresh();
+        setState(() {});
+      },
+    );
   }
 
   Widget _stockFilterDropdown(String label, String hint, String key, List<String> selected,
@@ -367,7 +576,11 @@ class _ReportScreenState extends State<ReportScreen> {
   void _onReportChanged(ReportItem? report) {
     final wasAsOn = _isAsOnReport;
     // the column filters / sorting of the report being left must not stay on it
-    if (report?.screenKey != _selectedTypeReport.value) _clearGridFilters(_gridSource);
+    if (report?.screenKey != _selectedTypeReport.value) {
+      _clearGridFilters(_gridSource);
+      // every report starts with nothing picked in its dropdown filters (= all)
+      _clearDropdownFilters();
+    }
     _selectedReport.value = report;
     _selectedTypeReport.value = report?.screenKey ?? '';
     // leaving an As On Date report: its date is not a To Date for other reports
@@ -409,11 +622,48 @@ class _ReportScreenState extends State<ReportScreen> {
     if (_isServerReport) _loadServerReport();
   }
 
+  /// Dropdown filters back to nothing selected (= all).
+  void _clearDropdownFilters() {
+    _selectedTypeParties.clear();
+    _selectedTypeBrokers.clear();
+    _selectedTypeRoughs.clear();
+    _selectedManagers.clear();
+    _selectedShapes.clear();
+    _selectedClarities.clear();
+    _selectedColors.clear();
+    _selectedKapans.clear();
+    _selectedExpenses.clear();
+    _selectedExpGroups.clear();
+    _selectedStatuses.clear();
+    _selectedToManagers.clear();
+    _selectedStockManagers.clear();
+    _selectedBooks.clear();
+    for (final src in _stockSources.values) {
+      src.kinds = [];
+      src.items = [];
+      src.shapes = [];
+      src.clarities = [];
+      src.colors = [];
+      src.roughTypes = [];
+      src.invoices = [];
+    }
+    for (final src in _summarySources.values) {
+      src.branches = [];
+      src.roughTypes = [];
+      src.shapes = [];
+      src.clarities = [];
+      src.colors = [];
+    }
+  }
+
   void _resetFilters() {
     // header (column) filters and sorting of the grid too
     _clearGridFilters(_gridSource);
     memoPendingDataGridSource.clearFilter();
     for (final src in _stockSources.values) {
+      src.clearFilter();
+    }
+    for (final src in _summarySources.values) {
       src.clearFilter();
     }
     for (final src in _partySources.values) {
@@ -422,34 +672,49 @@ class _ReportScreenState extends State<ReportScreen> {
     for (final src in _detailSources.values) {
       src.clearFilter();
     }
+    _trialBalance.clear();
+    for (final src in _trialBalanceSources.values) {
+      src.clearFilter();
+    }
 
     fromDate = null;
     toDate = null;
     fromDateController.clear();
     toDateController.clear();
 
-    _selectedTypeParties.clear();
-    _selectedTypeBrokers.clear();
-    _selectedTypeRoughs.clear();
     final hadManagers = _selectedStockManagers.isNotEmpty;
-    _selectedStockManagers.clear();
+    _clearDropdownFilters();
 
     setState(() {});
     // As On Date report: back to today
     if (_isAsOnReport) _onReportChanged(_selectedReport.value);
     // Stock report: load again for every manager
-    if (hadManagers && _isStockReport) _loadServerReport();
+    if (hadManagers && _isAnyStock) _loadServerReport();
+    // Cash And Bank: all dates and books again
+    if (_isCashBank || _isTrialBalance || _isTrialBalanceNew) _loadServerReport();
   }
 
   void _printPdf() {
-    if (_partySource != null) {
+    if (_isTrialBalanceNew) {
+      _trialBalanceNew.exportToPdf();
+    } else if (_isTrialBalance) {
+      _trialBalance.exportToPdf();
+    } else if (_isCashBank) {
+      _cashBankSource.exportToPdf();
+    } else if (_partySource != null) {
       _partySource!.exportToPdf();
     } else if (_detailSource != null) {
       _detailSource!.exportToPdf();
     } else if (_stockSource != null) {
-      _stockSource!.exportToPdf(managers: _stockManagerNames);
+      _stockSource!.exportToPdf(
+          managers: _stockManagerNames.isEmpty ? (_isUserTypeUser ? 'My Stock' : '') : _stockManagerNames,
+          info: _filterInfo);
+    } else if (_summarySource != null) {
+      _summarySource!.exportToPdf(
+          managers: _stockManagerNames.isEmpty ? (_isUserTypeUser ? 'My Stock' : '') : _stockManagerNames,
+          info: _filterInfo);
     } else {
-      infoDialog(messageText: 'PDF Print is available for the Outstanding, Details, Party and Stock reports.');
+      infoDialog(messageText: 'PDF Print is available for the Outstanding, Details, Party, Stock and Cash And Bank reports.');
     }
   }
 
@@ -459,8 +724,30 @@ class _ReportScreenState extends State<ReportScreen> {
     String names(List<String> picked, List<AppDropdownItem<String>> items) =>
         picked.map((v) => items.firstWhereOrNull((i) => i.value == v)?.label ?? v).join(', ');
     final fmt = DateFormat('dd-MM-yyyy');
+    if (_isCashBank || _isTrialBalance || _isTrialBalanceNew) {
+      // dates and books are added by the report itself
+      for (final f in _activeFilters) {
+        final def = _filterDef(f);
+        if (f == _RF.bank || def == null || def.selected == null || def.selected!.isEmpty) continue;
+        out.add('${def.label}: ${names(def.selected!, def.items)}');
+      }
+      return out;
+    }
     if (!_isStockReport && !_isPartyReport && (fromDate != null || toDate != null)) {
       out.add('Date: ${fromDate != null ? fmt.format(fromDate!) : '...'} to ${toDate != null ? fmt.format(toDate!) : '...'}');
+    }
+    final summary = _summarySource;
+    if (summary != null) {
+      out.add('Manager: ${_stockManagerNames.isEmpty ? (_isUserTypeUser ? 'My Stock' : 'All Managers') : _stockManagerNames}');
+      void add(String label, List<String> v) {
+        if (v.isNotEmpty) out.add('$label: ${v.join(', ')}');
+      }
+      add('Branch', summary.branches);
+      add('Rough Type', summary.roughTypes);
+      add('Shape', summary.shapes);
+      add('Clarity', summary.clarities);
+      add('Color', summary.colors);
+      return out;
     }
     final stock = _stockSource;
     if (stock != null) {
@@ -472,31 +759,36 @@ class _ReportScreenState extends State<ReportScreen> {
       add('Rough Type / Shape', stock.items);
       add('Shape', stock.shapes);
       add('Clarity', stock.clarities);
+      add('Color', stock.colors);
       add('Rough Type', stock.roughTypes);
       add('Invoice', stock.invoices);
       if (!stock.withStockOnly) out.add('All Groups');
       return out;
     }
-    if (_partyBrokerUsed && _selectedTypeParties.isNotEmpty) {
-      out.add('Party: ${names(_selectedTypeParties, multiDropdownItemsParty)}');
-    }
-    if (_partyBrokerUsed && _selectedTypeBrokers.isNotEmpty) {
-      out.add('Broker: ${names(_selectedTypeBrokers, multiDropdownItemsBroker)}');
-    }
-    if (_roughUsed && _selectedTypeRoughs.isNotEmpty) {
-      out.add('Rough Type: ${names(_selectedTypeRoughs, dropdownItemsRough)}');
+    for (final f in _activeFilters) {
+      final def = _filterDef(f);
+      if (def == null || def.selected == null || def.selected!.isEmpty) continue;
+      out.add('${def.label}: ${names(def.selected!, def.items)}');
     }
     return out;
   }
 
   void _exportExcel() {
     final info = _filterInfo;
-    if (_partySource != null) {
+    if (_isTrialBalanceNew) {
+      _trialBalanceNew.exportToExcel(info: info);
+    } else if (_isTrialBalance) {
+      _trialBalance.exportToExcel(info: info);
+    } else if (_isCashBank) {
+      _cashBankSource.exportToExcel(info: info);
+    } else if (_partySource != null) {
       _partySource!.exportToExcel(info: info);
     } else if (_detailSource != null) {
       _detailSource!.exportToExcel(info: info);
     } else if (_stockSource != null) {
       _stockSource!.exportToExcel(info: info);
+    } else if (_summarySource != null) {
+      _summarySource!.exportToExcel(info: info);
     } else if (_isMemoPending) {
       memoPendingDataGridSource.exportToExcel(info: info);
     } else {
@@ -521,6 +813,8 @@ class _ReportScreenState extends State<ReportScreen> {
         fromDateController.text = DateFormat('dd-MM-yyyy').format(picked);
       });
       _applyFilters();
+      // Cash And Bank: opening balance and rows are worked out for the dates
+      if (_isCashBank || _isTrialBalance || _isTrialBalanceNew) _loadServerReport();
     }
   }
 
@@ -538,7 +832,7 @@ class _ReportScreenState extends State<ReportScreen> {
       });
       _applyFilters();
       // As On Date report: balances are worked out again for the new date
-      if (_isAsOnReport) _loadServerReport();
+      if (_isAsOnReport || _isCashBank || _isTrialBalance || _isTrialBalanceNew) _loadServerReport();
     }
   }
 
@@ -546,8 +840,19 @@ class _ReportScreenState extends State<ReportScreen> {
     switch (_selectedTypeReport.value) {
       case 'MEMO PENDING':
         return memoPendingDataGridSource.rows.length;
+      case 'CASH BANK':
+        return _cashBankSource.rows.length;
+      case 'TRIAL BALANCE TYPEWISE':
+        return _trialBalance.types.length;
+      case 'TRIAL BALANCE':
+      case 'TRIAL BALANCE NEW':
+        return _trialBalanceNew.rows.length;
       default:
-        return _partySource?.rows.length ?? _detailSource?.rows.length ?? _stockSource?.rows.length ?? 0;
+        return _partySource?.rows.length ??
+            _detailSource?.rows.length ??
+            _stockSource?.rows.length ??
+            _summarySource?.groups.length ??
+            0;
     }
   }
 
@@ -584,6 +889,186 @@ class _ReportScreenState extends State<ReportScreen> {
         label: rough.roughTypeName ?? '',
       );
     }).toList();
+  }
+
+  // ==================== DROPDOWN FILTERS (after the To Date) ====================
+
+  /// Every party of the company (Cash And Bank: other party of the entry;
+  /// Trial Balance: one line per party, any type).
+  List<AppDropdownItem<String>> get _allPartyItems => defaultController.partyMstList
+      .where((p) => p.companyCode == defaultController.companyCode.value && p.partyCode != null)
+      .map((p) => AppDropdownItem<String>(value: p.partyCode.toString(), label: p.partyName ?? ''))
+      .toList();
+
+  /// Every user (Manager of the entry = the user who saved it).
+  List<AppDropdownItem<String>> get _allManagerItems =>
+      defaultController.userModelList.where((u) => u.counterMstId != null).map((u) {
+        final id = u.counterMstId as int;
+        final name = (u.userName ?? '').toString().trim();
+        final login = (u.loginName ?? '').toString().trim();
+        return AppDropdownItem<String>(
+            value: id.toString(), label: name.isNotEmpty ? name : (login.isNotEmpty ? login : 'User #$id'));
+      }).toList();
+
+  List<AppDropdownItem<String>> get _shapeItems => defaultController.shapeModelList
+      .where((m) => m.shapeCode != null)
+      .map((m) => AppDropdownItem<String>(value: m.shapeCode.toString(), label: m.shapeName ?? ''))
+      .toList();
+
+  List<AppDropdownItem<String>> get _clarityItems => defaultController.clarityModelList
+      .where((m) => m.clarityMstID != null)
+      .map((m) => AppDropdownItem<String>(value: m.clarityMstID.toString(), label: m.clarityName ?? ''))
+      .toList();
+
+  List<AppDropdownItem<String>> get _colorItems => defaultController.colorModelList
+      .where((m) => m.colorCode != null)
+      .map((m) => AppDropdownItem<String>(value: m.colorCode.toString(), label: m.colorName ?? ''))
+      .toList();
+
+  List<AppDropdownItem<String>> get _expenseItems => defaultController.expenseModelList
+      .where((m) => m.expMstId != null)
+      .map((m) => AppDropdownItem<String>(
+          value: m.expMstId.toString(), label: m.expName ?? '', subtitle: m.expGroupName))
+      .toList();
+
+  List<AppDropdownItem<String>> get _expGroupItems => defaultController.expenseGroupModelList
+      .where((m) => m.expGroupCode != null)
+      .map((m) => AppDropdownItem<String>(value: m.expGroupCode.toString(), label: m.expGroupName ?? ''))
+      .toList();
+
+  /// Status of a transfer item (Transfer Confirm screen).
+  static final List<AppDropdownItem<String>> _statusItems = [
+    AppDropdownItem<String>(value: 'Pending', label: 'Pending', subtitle: 'Not confirmed yet'),
+    AppDropdownItem<String>(value: 'Confirm', label: 'Confirm', subtitle: 'Confirmed by the To Manager'),
+  ];
+
+  List<AppDropdownItem<String>> get _kapanItems => (_detailSource?.kapanValues ?? const <String>[])
+      .map((k) => AppDropdownItem<String>(value: k, label: k))
+      .toList();
+
+  /// Label, picked values and items of a dropdown filter (null = stock spec
+  /// filter, built by [_stockFilterDropdown]).
+  _FilterDef? _filterDef(_RF f) {
+    final serverParty = _isCashBank || _isTrialBalance || _isTrialBalanceNew;
+    switch (f) {
+      case _RF.party:
+        return _FilterDef('Party', 'All Parties...', _selectedTypeParties,
+            serverParty ? _allPartyItems : multiDropdownItemsParty);
+      case _RF.bank:
+        return _FilterDef('Bank / Cash', 'All Books...', _selectedBooks, _bookItems);
+      case _RF.broker:
+        return _FilterDef('Broker', 'All Brokers...', _selectedTypeBrokers, multiDropdownItemsBroker);
+      case _RF.status:
+        return _FilterDef('Status', 'Pending + Confirm...', _selectedStatuses, _statusItems);
+      case _RF.manager:
+        if (_detailSource?.isTransfer ?? false) {
+          return _FilterDef('From Manager', 'All Managers...', _selectedManagers, _allManagerItems);
+        }
+        return _isAnyStock
+            ? _FilterDef('Manager', _isUserTypeUser ? 'My Stock' : 'All Managers...', _selectedStockManagers,
+                _stockManagerItems)
+            : _FilterDef('Manager', 'All Managers...', _selectedManagers, _allManagerItems);
+      case _RF.toManager:
+        return _FilterDef('To Manager', 'All Managers...', _selectedToManagers, _allManagerItems);
+      case _RF.kno:
+        return _FilterDef('Kapan No', 'All Kapans...', _selectedKapans, _kapanItems);
+      case _RF.roughType:
+        return _isAnyStock
+            ? null
+            : _FilterDef('Rough Type', 'All Rough Types...', _selectedTypeRoughs, dropdownItemsRough);
+      case _RF.shape:
+        return _isAnyStock ? null : _FilterDef('Shape', 'All Shapes...', _selectedShapes, _shapeItems);
+      case _RF.clarity:
+        return _isAnyStock
+            ? null
+            : _FilterDef('Clarity', 'All Clarities...', _selectedClarities, _clarityItems);
+      case _RF.color:
+        return _isAnyStock ? null : _FilterDef('Color', 'All Colors...', _selectedColors, _colorItems);
+      case _RF.expense:
+        return _FilterDef('Expense', 'All Expenses...', _selectedExpenses, _expenseItems);
+      case _RF.expGroup:
+        return _FilterDef('Exp Group', 'All Groups...', _selectedExpGroups, _expGroupItems);
+      case _RF.stockType:
+      case _RF.stockItem:
+      case _RF.stockInvoice:
+      case _RF.stockBranch:
+        return null;
+    }
+  }
+
+  /// A picked value changed: reports filtered on the server load again, the
+  /// others filter the loaded rows.
+  void _onDropdownFilterChanged() {
+    if (_serverFiltered) {
+      _loadServerReport();
+    } else {
+      _applyFilters();
+    }
+  }
+
+  Widget _filterField(_RF f) {
+    // Stock summaries: Branch / spec filters on the values of the loaded stock
+    if (_isStockSummary && f != _RF.manager) {
+      final sm = _summarySource!;
+      switch (f) {
+        case _RF.stockBranch:
+          return _summaryFilterDropdown('Branch', 'All Branches...', 'BranchName', sm.branches, (s, v) => s.branches = v);
+        case _RF.roughType:
+          return _summaryFilterDropdown(
+              'Rough Type', 'All Rough Types...', 'RoughType', sm.roughTypes, (s, v) => s.roughTypes = v);
+        case _RF.shape:
+          return _summaryFilterDropdown('Shape', 'All Shapes...', 'Shape', sm.shapes, (s, v) => s.shapes = v);
+        case _RF.clarity:
+          return _summaryFilterDropdown('Clarity', 'All Clarities...', 'Clarity', sm.clarities, (s, v) => s.clarities = v);
+        case _RF.color:
+          return _summaryFilterDropdown('Color', 'All Colors...', 'Color', sm.colors, (s, v) => s.colors = v);
+        default:
+          return const SizedBox.shrink();
+      }
+    }
+    // Rough / Polish / All Stock: spec filters on the values of the loaded stock
+    if (_isStockReport && f != _RF.manager) {
+      final st = _stockSource!;
+      switch (f) {
+        case _RF.stockType:
+          return _stockFilterDropdown('Type', 'Rough + Polish...', 'Kind', st.kinds, (s, v) => s.kinds = v);
+        case _RF.stockItem:
+          return _stockFilterDropdown('Rough Type / Shape', 'All Items...', 'Item', st.items, (s, v) => s.items = v);
+        case _RF.shape:
+          return _stockFilterDropdown('Shape', 'All Shapes...', 'Shape', st.shapes, (s, v) => s.shapes = v);
+        case _RF.clarity:
+          return _stockFilterDropdown('Clarity', 'All Clarities...', 'Clarity', st.clarities, (s, v) => s.clarities = v);
+        case _RF.color:
+          return _stockFilterDropdown('Color', 'All Colors...', 'Color', st.colors, (s, v) => s.colors = v);
+        case _RF.roughType:
+          return _stockFilterDropdown(
+              'Rough Type', 'All Rough Types...', 'RoughType', st.roughTypes, (s, v) => s.roughTypes = v);
+        case _RF.stockInvoice:
+          return _stockFilterDropdown('Invoice', 'All Invoices...', 'InvoiceNo', st.invoices, (s, v) => s.invoices = v);
+        default:
+          return const SizedBox.shrink();
+      }
+    }
+    return Obx(() {
+      final def = _filterDef(f);
+      if (def == null || def.selected == null) return const SizedBox.shrink();
+      final selected = def.selected!;
+      final picked = selected.toList(); // read here so the field rebuilds
+      // the book list is filled by the first load
+      final booksLoaded = f == _RF.bank ? _cashBankApi.books.length : 0;
+      return AppDropdown<String>(
+        key: ValueKey('rf-${f.name}-${_selectedTypeReport.value}-${def.items.length}-$booksLoaded'),
+        label: def.label,
+        isMultiSelect: true,
+        selectedValues: picked,
+        dropdownItems: def.items,
+        hintText: def.hint,
+        onMultiChanged: (values) {
+          selected.assignAll(values);
+          _onDropdownFilterChanged();
+        },
+      );
+    });
   }
 
   @override
@@ -710,7 +1195,7 @@ class _ReportScreenState extends State<ReportScreen> {
 
               final bool asOn = _isAsOnReport;
               // Stock reports: stock as of now, dates not used
-              final bool stock = _isStockReport;
+              final bool stock = _isAnyStock;
               final fromDateField = AppTextField(
                 label: 'From Date',
                 controller: fromDateController,
@@ -729,6 +1214,7 @@ class _ReportScreenState extends State<ReportScreen> {
                             fromDateController.clear();
                           });
                           _applyFilters();
+                          if (_isCashBank || _isTrialBalance || _isTrialBalanceNew) _loadServerReport();
                         },
                       )
                     : null,
@@ -751,199 +1237,27 @@ class _ReportScreenState extends State<ReportScreen> {
                             toDateController.clear();
                           });
                           _applyFilters();
+                          if (_isCashBank || _isTrialBalance || _isTrialBalanceNew) _loadServerReport();
                         },
                       )
                     : null,
               );
 
-              final partyFilterField = Obx(
-                () => AppDropdown<String>(
-                  label: 'Party Filter',
-                  isMultiSelect: true,
-                  isEnabled: _partyBrokerUsed,
-                  selectedValues: _selectedTypeParties.toList(),
-                  dropdownItems: multiDropdownItemsParty,
-                  hintText: _partyBrokerUsed ? 'All Parties...' : 'Not used for this report',
-                  onMultiChanged: (values) {
-                    _selectedTypeParties.assignAll(values);
-                    final selectedInt = _selectedTypeParties.map((p) => int.parse(p)).toList();
-                    memoPendingDataGridSource.setSelectedParties(selectedInt.isNotEmpty ? selectedInt : null);
-                    for (final src in _partySources.values) {
-                      src.setSelectedParties(selectedInt.isNotEmpty ? selectedInt : null);
-                    }
-                    for (final src in _detailSources.values) {
-                      src.selectedParties = selectedInt.isNotEmpty ? selectedInt : null;
-                      src.refresh();
-                    }
-                    setState(() {});
-                  },
-                ),
+              // Dropdown filters of this report, right after the To Date
+              // (only the ones the report uses; nothing picked = all)
+              final filterFields = _activeFilters.map(_filterField).toList();
+              final fields = <Widget>[typeField, reportField, fromDateField, toDateField, ...filterFields];
+
+              const gap = 12.0;
+              final w = constraints.maxWidth;
+              final int perRow = ((w + gap) / (190 + gap)).floor().clamp(1, 8).toInt();
+              final fieldWidth = ((w - gap * (perRow - 1)) / perRow).floorToDouble();
+              return Wrap(
+                spacing: gap,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.end,
+                children: [for (final f in fields) SizedBox(width: fieldWidth, child: f)],
               );
-
-              final brokerFilterField = Obx(
-                () => AppDropdown<String>(
-                  label: 'Broker Filter',
-                  isMultiSelect: true,
-                  isEnabled: _partyBrokerUsed,
-                  selectedValues: _selectedTypeBrokers.toList(),
-                  dropdownItems: multiDropdownItemsBroker,
-                  hintText: _partyBrokerUsed ? 'All Brokers...' : 'Not used for this report',
-                  onMultiChanged: (values) {
-                    _selectedTypeBrokers.assignAll(values);
-                    final selectedInt = _selectedTypeBrokers.map((b) => int.parse(b)).toList();
-                    memoPendingDataGridSource.setSelectedBrokers(selectedInt.isNotEmpty ? selectedInt : null);
-                    for (final src in _partySources.values) {
-                      src.setSelectedBrokers(selectedInt.isNotEmpty ? selectedInt : null);
-                    }
-                    for (final src in _detailSources.values) {
-                      src.selectedBrokers = selectedInt.isNotEmpty ? selectedInt : null;
-                      src.refresh();
-                    }
-                    setState(() {});
-                  },
-                ),
-              );
-
-              final roughFilterField = Obx(
-                () => AppDropdown<String>(
-                  label: 'Rough Type Filter',
-                  isMultiSelect: true,
-                  isEnabled: _roughUsed,
-                  selectedValues: _selectedTypeRoughs.toList(),
-                  dropdownItems: dropdownItemsRough,
-                  hintText: _roughUsed ? 'All Rough Types...' : 'Not used for this report',
-                  onMultiChanged: (values) {
-                    _selectedTypeRoughs.assignAll(values);
-                    final selectedInt = _selectedTypeRoughs.map((r) => int.parse(r)).toList();
-                    memoPendingDataGridSource.setSelectedRoughs(selectedInt);
-                    // Rough Purchase / Purchase / Sales details filter by rough type too
-                    final names = _selectedRoughNames;
-                    for (final src in _detailSources.values) {
-                      src.roughTypeNames = names;
-                      src.refresh();
-                    }
-                    setState(() {});
-                  },
-                ),
-              );
-
-              // Stock reports: Manager + spec filters in place of Party / Broker / Rough
-              Widget partyField = partyFilterField;
-              Widget brokerField = brokerFilterField;
-              Widget roughField = roughFilterField;
-              final stockSrc = _stockSource;
-              if (stockSrc != null) {
-                partyField = Obx(
-                  () => AppDropdown<String>(
-                    label: 'Manager Filter',
-                    isMultiSelect: true,
-                    selectedValues: _selectedStockManagers.toList(),
-                    dropdownItems: _stockManagerItems,
-                    hintText: _isUserTypeUser ? 'My Stock' : 'All Managers...',
-                    onMultiChanged: (values) {
-                      _selectedStockManagers.assignAll(values);
-                      _loadServerReport();
-                    },
-                  ),
-                );
-                if (stockSrc.all) {
-                  brokerField = _stockFilterDropdown(
-                      'Type Filter', 'Rough + Polish...', 'Kind', stockSrc.kinds, (s, v) => s.kinds = v);
-                  roughField = _stockFilterDropdown(
-                      'Rough Type / Shape Filter', 'All Items...', 'Item', stockSrc.items, (s, v) => s.items = v);
-                } else if (stockSrc.polish) {
-                  brokerField = _stockFilterDropdown(
-                      'Shape Filter', 'All Shapes...', 'Shape', stockSrc.shapes, (s, v) => s.shapes = v);
-                  roughField = _stockFilterDropdown(
-                      'Clarity Filter', 'All Clarities...', 'Clarity', stockSrc.clarities, (s, v) => s.clarities = v);
-                } else {
-                  brokerField = _stockFilterDropdown(
-                      'Rough Type Filter', 'All Rough Types...', 'RoughType', stockSrc.roughTypes, (s, v) => s.roughTypes = v);
-                  roughField = _stockFilterDropdown(
-                      'Invoice Filter', 'All Invoices...', 'InvoiceNo', stockSrc.invoices, (s, v) => s.invoices = v);
-                }
-              }
-
-              if (constraints.maxWidth >= 1000) {
-                return Column(
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Expanded(flex: 2, child: typeField),
-                        const SizedBox(width: 12),
-                        Expanded(flex: 3, child: reportField),
-                        const SizedBox(width: 12),
-                        Expanded(flex: 2, child: fromDateField),
-                        const SizedBox(width: 12),
-                        Expanded(flex: 2, child: toDateField),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(child: partyField),
-                        const SizedBox(width: 12),
-                        Expanded(child: brokerField),
-                        const SizedBox(width: 12),
-                        Expanded(child: roughField),
-                      ],
-                    ),
-                  ],
-                );
-              } else if (constraints.maxWidth >= 650) {
-                return Column(
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Expanded(flex: 2, child: typeField),
-                        const SizedBox(width: 12),
-                        Expanded(flex: 3, child: reportField),
-                        const SizedBox(width: 12),
-                        Expanded(flex: 2, child: fromDateField),
-                        const SizedBox(width: 12),
-                        Expanded(flex: 2, child: toDateField),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(child: partyField),
-                        const SizedBox(width: 12),
-                        Expanded(child: brokerField),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    roughField,
-                  ],
-                );
-              } else {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    typeField,
-                    const SizedBox(height: 10),
-                    reportField,
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Expanded(child: fromDateField),
-                        const SizedBox(width: 10),
-                        Expanded(child: toDateField),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    partyField,
-                    const SizedBox(height: 10),
-                    brokerField,
-                    const SizedBox(height: 10),
-                    roughField,
-                  ],
-                );
-              }
             },
           ),
         ],
@@ -962,10 +1276,14 @@ class _ReportScreenState extends State<ReportScreen> {
       final bool invoiceWise = _invoiceWise.value;
       final bool partyLoading = (_isPartyReport && _partyApi.isLoading.value) ||
           (_isDetailsReport && _detailsApi.isLoading.value) ||
-          (_isStockReport && _stockApi.isLoading.value);
+          (_isAnyStock && _stockApi.isLoading.value) ||
+          (_isCashBank && _cashBankApi.isLoading.value) ||
+          (_isTrialBalance && _trialBalanceApi.isLoading.value) ||
+          (_isTrialBalanceNew && _trialBalanceNewApi.isLoading.value);
       final StockView stockView = _stockView.value;
       final bool withStockOnly = _withStockOnly.value;
       final stockSrc = _stockSource;
+      final summarySrc = _summarySource;
       final bool allowAllInvoices = _partySource?.allowAllInvoices ?? false;
 
       return Container(
@@ -1081,6 +1399,16 @@ class _ReportScreenState extends State<ReportScreen> {
                           _optionChip('All Groups', !withStockOnly, () => _setWithStockOnly(false)),
                         ],
                       )
+                : summarySrc != null
+                    ? Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          _optionChip('With Stock', withStockOnly, () => _setWithStockOnly(true)),
+                          _optionChip('All Groups', !withStockOnly, () => _setWithStockOnly(false)),
+                        ],
+                      )
                 : (_detailSource?.canSwitchView ?? false)
                     ? Wrap(
                         spacing: 6,
@@ -1088,7 +1416,7 @@ class _ReportScreenState extends State<ReportScreen> {
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           _optionChip('Item Wise', !invoiceWise, () => _setInvoiceWise(false)),
-                          _optionChip((_detailSource?.isImport ?? false) ? 'Entry Wise' : 'Invoice Wise', invoiceWise,
+                          _optionChip('${_detailSource?.docWord ?? 'Invoice'} Wise', invoiceWise,
                               () => _setInvoiceWise(true)),
                         ],
                       )
@@ -1188,8 +1516,16 @@ class _ReportScreenState extends State<ReportScreen> {
           switch (_selectedTypeReport.value) {
             case 'MEMO PENDING':
               return _buildMemoPendingDataGrid();
+            case 'CASH BANK':
+              return _buildCashBankGrid();
+            case 'TRIAL BALANCE TYPEWISE':
+              return _buildTrialBalanceGrid();
+            case 'TRIAL BALANCE':
+            case 'TRIAL BALANCE NEW':
+              return _buildTrialBalanceNewGrid();
             default:
               if (_stockSource != null) return _buildStockReportGrid(_stockSource!);
+              if (_summarySource != null) return _buildStockSummaryGrid(_summarySource!);
               if (_partySource != null) return _buildPartyOutstandingDataGrid(_partySource!);
               if (_detailSource != null) return _buildDetailsDataGrid(_detailSource!);
               // WebKey set in the database but no screen for it in this app version
@@ -1278,6 +1614,215 @@ class _ReportScreenState extends State<ReportScreen> {
           _noteBar('Stock Wt = Pur Wt + Import Wt (polish) + Trf In Wt - Trf Out Wt - Sale Wt - Memo Wt '
               '(memo not received back). Same stock as the Pen Wt on the Sale, Memo Issue and Transfer screens. '
               'Transfer In counts after Confirm. Avg Rate = average purchase rate of the stock left.'),
+        ],
+      );
+    });
+  }
+
+  Widget _buildStockSummaryGrid(StockSummaryReport src) {
+    return Obx(() {
+      final loading = _stockApi.isLoading.value;
+      if (loading && !src.hasData) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      if (src.loaded && !src.hasData) {
+        return _reportPlaceholder(
+            Icons.inventory_2_outlined, src.reportTitle, 'No stock found for the selected managers.');
+      }
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: StockSummaryView(report: src)),
+          if (src.warnings.isNotEmpty)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              color: const Color(0xFFFFF7ED),
+              child: Text(
+                src.warnings.join('  '),
+                style: const TextStyle(fontSize: 11, color: Color(0xFFC2410C), fontWeight: FontWeight.w600),
+              ),
+            ),
+          _noteBar('Click a ${src.branchWise ? 'branch' : 'manager'} to see its stock lines (same columns as the '
+              '${src.polish ? 'Polish' : 'Rough'} Stock report). Stock Wt = Pur Wt + Import Wt (polish) + Trf In Wt '
+              '- Trf Out Wt - Sale Wt - Memo Wt (memo not received back). Branch = branch of the manager in User Master. '
+              'Avg Rate = average purchase rate of the stock left.'),
+        ],
+      );
+    });
+  }
+
+  Widget _buildCashBankGrid() {
+    return Obx(() {
+      final loading = _cashBankApi.isLoading.value;
+      final src = _cashBankSource;
+      if (loading && !src.hasData) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      if (src.loaded && !src.hasData) {
+        return _reportPlaceholder(Icons.account_balance_wallet_outlined, src.reportTitle,
+            'No Cash / Bank entries for the selected dates and books.\n${src.openingText}');
+      }
+      final columns = src.columnNames;
+      final band = Color.lerp(AppColors.tableRowAlt, AppColors.primary, 0.08);
+      Widget bandCell(String text) => Container(
+            alignment: Alignment.center,
+            color: band,
+            child: Text(text, style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
+          );
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // opening / closing balance of the period
+          Expanded(
+            child: AppDataGrid(
+              key: const ValueKey('cash-bank-grid'),
+              controller: _dataGridController,
+              source: src,
+              columnWidthMode: ColumnWidthMode.fill,
+              rowHeight: 25,
+              headerRowHeight: 30,
+              allowSorting: true,
+              allowMultiColumnSorting: true,
+              showSortNumbers: true,
+              allowFiltering: true,
+              allowColumnsResizing: true,
+              selectionMode: SelectionMode.singleDeselect,
+              stackedHeaderRows: [
+                StackedHeaderRow(cells: [
+                  StackedHeaderCell(columnNames: const ['Date', 'Book', 'Party'], child: bandCell('MAIN')),
+                  StackedHeaderCell(
+                      columnNames: const [CashBankDataGridSource.colPayDollar, CashBankDataGridSource.colPayRs],
+                      child: bandCell('Payment')),
+                  StackedHeaderCell(
+                      columnNames: const [CashBankDataGridSource.colRecDollar, CashBankDataGridSource.colRecRs],
+                      child: bandCell('Receive')),
+                  StackedHeaderCell(
+                      columnNames: const [CashBankDataGridSource.colBalDollar, CashBankDataGridSource.colBalRs],
+                      child: bandCell('Balance')),
+                  StackedHeaderCell(columnNames: const ['Remarks1', 'Remarks2'], child: bandCell('Remarks')),
+                ]),
+              ],
+              columns: <GridColumn>[
+                for (final c in columns)
+                  GridColumn(columnName: c, label: _gridHeader(src.headerOf(c), alignment: src.alignOf(c))),
+              ],
+              tableSummaryRows: [
+                GridTableSummaryRow(
+                  showSummaryInRow: false,
+                  position: GridTableSummaryRowPosition.bottom,
+                  columns: <GridSummaryColumn>[
+                    GridSummaryColumn(name: 'count', columnName: columns.first, summaryType: GridSummaryType.count),
+                    for (final c in CashBankDataGridSource.summedColumns)
+                      GridSummaryColumn(name: c, columnName: c, summaryType: GridSummaryType.sum),
+                    // closing balance (not a sum)
+                    for (final c in CashBankDataGridSource.balanceColumns)
+                      GridSummaryColumn(name: c, columnName: c, summaryType: GridSummaryType.sum),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          _noteBar('Payment = money paid out of the Cash / Bank book (Udhar on the Payment screen).  '
+              'Receive = money received into it (Jama).  Balance = Opening + Receive - Payment, running over the '
+              'selected books.  Opening = book opening balance + entries before the From Date.'),
+        ],
+      );
+    });
+  }
+
+  // ==================== TRIAL BALANCE ====================
+
+  Widget _buildTrialBalanceGrid() {
+    return Obx(() {
+      final loading = _trialBalanceApi.isLoading.value;
+      final src = _trialBalance;
+      if (loading && !src.hasData) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      if (src.loaded && !src.hasData) {
+        return _reportPlaceholder(Icons.account_balance_outlined, src.reportTitle,
+            'No closing balances for the selected dates.');
+      }
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: TrialBalanceView(report: src)),
+          _noteBar('Closing = party opening balance (Party Master) + every ledger entry up to the To Date. '
+              'More than zero = Dr, less than zero = Cr. Click a type to see its parties.'),
+        ],
+      );
+    });
+  }
+
+  Widget _buildTrialBalanceNewGrid() {
+    return Obx(() {
+      final loading = _trialBalanceNewApi.isLoading.value;
+      final src = _trialBalanceNew;
+      if (loading && !src.hasData) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      if (src.loaded && !src.hasData) {
+        return _reportPlaceholder(Icons.account_balance_outlined, src.reportTitle,
+            'No balances or entries for the selected dates.');
+      }
+      final columns = src.columnNames;
+      final band = Color.lerp(AppColors.tableRowAlt, AppColors.primary, 0.08);
+      Widget bandCell(String text) => Container(
+            alignment: Alignment.centerLeft,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            color: band,
+            child: Text(text, style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
+          );
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: AppDataGrid(
+              key: ValueKey('trial-balance-grid-${src.reportTitle}'),
+              controller: _dataGridController,
+              source: src,
+              columnWidthMode: ColumnWidthMode.fill,
+              rowHeight: 25,
+              headerRowHeight: 30,
+              allowSorting: true,
+              allowMultiColumnSorting: true,
+              showSortNumbers: true,
+              allowFiltering: true,
+              allowColumnsResizing: true,
+              selectionMode: SelectionMode.singleDeselect,
+              stackedHeaderRows: [
+                StackedHeaderRow(cells: [
+                  StackedHeaderCell(columnNames: TrialBalanceNewDataGridSource.detailsColumns, child: bandCell('DETAILS')),
+                  StackedHeaderCell(
+                      columnNames: TrialBalanceNewDataGridSource.openingColumns, child: bandCell('OPENING BALANCE')),
+                  StackedHeaderCell(
+                      columnNames: TrialBalanceNewDataGridSource.transactionColumns, child: bandCell('TRANSACTION')),
+                  StackedHeaderCell(
+                      columnNames: TrialBalanceNewDataGridSource.closingColumns, child: bandCell('CLOSING BALANCE')),
+                ]),
+              ],
+              columns: <GridColumn>[
+                for (final c in columns)
+                  GridColumn(columnName: c, label: _gridHeader(src.headerOf(c), alignment: src.alignOf(c))),
+              ],
+              tableSummaryRows: [
+                GridTableSummaryRow(
+                  showSummaryInRow: false,
+                  position: GridTableSummaryRowPosition.bottom,
+                  columns: <GridSummaryColumn>[
+                    GridSummaryColumn(name: 'count', columnName: 'Party', summaryType: GridSummaryType.count),
+                    for (final c in TrialBalanceNewDataGridSource.summedColumns)
+                      GridSummaryColumn(name: c, columnName: c, summaryType: GridSummaryType.sum),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          _noteBar('Opening = party opening balance (Party Master) + entries before the From Date.  '
+              'Transaction = entries from the From Date to the To Date.  '
+              'Closing = Opening + Transaction (more than zero = Dr, less than zero = Cr).  Rs and \$ separately.'
+              '${src.allParties ? '  Every party is listed.' : '  Parties with a zero closing balance are not shown.'}'),
         ],
       );
     });
@@ -1441,14 +1986,10 @@ class _ReportScreenState extends State<ReportScreen> {
               ],
             ),
           ),
-          // _noteBar(src.isImport
-          //     ? (src.invoiceWise
-          //         ? 'Import entries: Less Amount = Wt x Less Rate, Round Of = Amount - Final Amt. Filter by date above.'
-          //         : 'Import items, one line per item with its entry and Kapan No. Filter by date above.')
-          //     : src.invoiceWise
-          //         ? '$what invoices as saved: Amount = items total, Final Amt = invoice amount after charges / round off. '
-          //             'Filter by invoice date, party and broker above.'
-          //         : '$what items, one line per item with its invoice. Filter by invoice date, party and broker above.'),
+          if (src.isTransfer)
+            _noteBar('Status: Pending = not confirmed yet on the Transfer Confirm screen, Confirm = confirmed by the '
+                'To Manager. Transfer Wise: Partly Confirm = some items confirmed; with a Status filter, transfers '
+                'that have an item with that status are shown (see Pending Wt / Confirm Wt).'),
         ],
       );
     });
@@ -1530,4 +2071,13 @@ class _ReportScreenState extends State<ReportScreen> {
       ),
     );
   }
+}
+
+/// One dropdown filter of the Report screen.
+class _FilterDef {
+  final String label;
+  final String hint;
+  final RxList<String>? selected;
+  final List<AppDropdownItem<String>> items;
+  _FilterDef(this.label, this.hint, this.selected, this.items);
 }

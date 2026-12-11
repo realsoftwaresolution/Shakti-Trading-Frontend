@@ -67,6 +67,11 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
   final TextEditingController bookCreditController = TextEditingController();
   final TextEditingController accountUdharController = TextEditingController();
   final TextEditingController accountCreditController = TextEditingController();
+  // Ex.Rate and Amount [$] (same as the desktop Payment Entry): $ = Rs / Ex.Rate
+  final TextEditingController exRateController = TextEditingController();
+  final TextEditingController jamaDollarController = TextEditingController();
+  final TextEditingController udharDollarController = TextEditingController();
+  bool _syncingDollar = false; // stops the Rs / $ / Ex.Rate listeners calling each other
 
   // Search Filter Controllers
   final TextEditingController fromDateController = TextEditingController();
@@ -79,6 +84,9 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
   final FocusNode _accountPartyFocus = FocusNode();
   final FocusNode _jamaCreditFocus = FocusNode();
   final FocusNode _udharDebitFocus = FocusNode();
+  final FocusNode _exRateFocus = FocusNode();
+  final FocusNode _jamaDollarFocus = FocusNode();
+  final FocusNode _udharDollarFocus = FocusNode();
   final FocusNode _remarks1Focus = FocusNode();
   final FocusNode _searchKeyBoardFocus = FocusNode();
 
@@ -182,6 +190,81 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
 
     // Udhar (Debit) Listener: Typing disables Credit & syncs on-account controllers
     udharDebitController.addListener(_onUdharChanged);
+
+    // Amount [$] follows Amount [Rs] / Ex.Rate; typing $ sets Ex.Rate = Rs / $
+    jamaCreditController.addListener(_onJamaRsForDollar);
+    udharDebitController.addListener(_onUdharRsForDollar);
+    exRateController.addListener(_onExRateChanged);
+    jamaDollarController.addListener(_onJamaDollarChanged);
+    udharDollarController.addListener(_onUdharDollarChanged);
+  }
+
+  // ==================== EX.RATE / AMOUNT [$] ====================
+
+  double _num(TextEditingController c) => double.tryParse(c.text.trim()) ?? 0.0;
+
+  double _toDouble(dynamic v) => v is num ? v.toDouble() : (double.tryParse('${v ?? ''}') ?? 0.0);
+
+  void _setSilently(TextEditingController c, String text) {
+    if (c.text == text) return;
+    _syncingDollar = true;
+    c.text = text;
+    _syncingDollar = false;
+  }
+
+  /// $ = Rs / Ex.Rate (e.g. 500 / 0.83333 = 600). Clearing Rs clears $.
+  void _syncDollarFromRs(TextEditingController rs, TextEditingController usd) {
+    if (rs.text.trim().isEmpty) {
+      _setSilently(usd, '');
+      return;
+    }
+    final double ex = _num(exRateController);
+    if (ex <= 0) return;
+    _setSilently(usd, Dec.roundAmountDollar(_num(rs) / ex).toStringAsFixed(Dec.amountDollar));
+  }
+
+  /// Typing $ when Rs is filled works out the Ex.Rate = Rs / $.
+  void _syncExRateFromDollar(TextEditingController rs, TextEditingController usd) {
+    final double r = _num(rs);
+    final double d = _num(usd);
+    if (r <= 0 || d <= 0) return;
+    _setSilently(exRateController, Dec.roundExchangeRate(r / d).toStringAsFixed(Dec.exchangeRate));
+    // keep the other side's $ in step with the new rate
+    if (identical(usd, jamaDollarController)) {
+      _syncDollarFromRs(udharDebitController, udharDollarController);
+    } else {
+      _syncDollarFromRs(jamaCreditController, jamaDollarController);
+    }
+  }
+
+  void _onJamaRsForDollar() {
+    if (!_syncingDollar) _syncDollarFromRs(jamaCreditController, jamaDollarController);
+  }
+
+  void _onUdharRsForDollar() {
+    if (!_syncingDollar) _syncDollarFromRs(udharDebitController, udharDollarController);
+  }
+
+  void _onExRateChanged() {
+    if (_syncingDollar) return;
+    _syncDollarFromRs(jamaCreditController, jamaDollarController);
+    _syncDollarFromRs(udharDebitController, udharDollarController);
+  }
+
+  void _onJamaDollarChanged() {
+    if (!_syncingDollar) _syncExRateFromDollar(jamaCreditController, jamaDollarController);
+  }
+
+  void _onUdharDollarChanged() {
+    if (!_syncingDollar) _syncExRateFromDollar(udharDebitController, udharDollarController);
+  }
+
+  void _clearDollarFields({bool keepExRate = false}) {
+    _syncingDollar = true;
+    if (!keepExRate) exRateController.clear();
+    jamaDollarController.clear();
+    udharDollarController.clear();
+    _syncingDollar = false;
   }
 
   void _onJamaChanged() {
@@ -237,6 +320,11 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
     _listWorker?.dispose();
     jamaCreditController.removeListener(_onJamaChanged);
     udharDebitController.removeListener(_onUdharChanged);
+    jamaCreditController.removeListener(_onJamaRsForDollar);
+    udharDebitController.removeListener(_onUdharRsForDollar);
+    exRateController.removeListener(_onExRateChanged);
+    jamaDollarController.removeListener(_onJamaDollarChanged);
+    udharDollarController.removeListener(_onUdharDollarChanged);
 
     invNoController.dispose();
     dateController.dispose();
@@ -252,6 +340,9 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
     bookCreditController.dispose();
     accountUdharController.dispose();
     accountCreditController.dispose();
+    exRateController.dispose();
+    jamaDollarController.dispose();
+    udharDollarController.dispose();
     fromDateController.dispose();
     toDateController.dispose();
 
@@ -261,6 +352,9 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
     _accountPartyFocus.dispose();
     _jamaCreditFocus.dispose();
     _udharDebitFocus.dispose();
+    _exRateFocus.dispose();
+    _jamaDollarFocus.dispose();
+    _udharDollarFocus.dispose();
     _remarks1Focus.dispose();
     _searchKeyBoardFocus.dispose();
     super.dispose();
@@ -362,6 +456,9 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
         remarks1: remarks1Controller.text,
         pAmtRs: double.tryParse(udharDebitController.text) ?? 0.00,
         aAmtRs: double.tryParse(jamaCreditController.text) ?? 0.00,
+        exRate: _num(exRateController),
+        jAmtDollar: _num(jamaDollarController),
+        uAmtDollar: _num(udharDollarController),
         partyCode: int.parse(selectedTypeBookParty.value),
         accountCode: int.parse(selectedTypeAccountParty.value),
       );
@@ -395,6 +492,9 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
           remarks1: remarks1Controller.text,
           pAmtRs: udhar,
           aAmtRs: jama,
+          exRate: _num(exRateController),
+          jAmtDollar: _num(jamaDollarController),
+          uAmtDollar: _num(udharDollarController),
           partyCode: int.parse(selectedTypeBookParty.value),
           accountCode: int.parse(selectedTypeAccountParty.value),
         );
@@ -433,6 +533,7 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
     bookCreditController.clear();
     accountCreditController.clear();
     accountUdharController.clear();
+    _clearDollarFields();
     mstIdController.clear();
     selectedTypeBookParty.value = '';
     selectedTypeAccountParty.value = '';
@@ -478,6 +579,13 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
     paymentDay = selectedPaymentData.paymentDay;
     jamaCreditController.text = (selectedPaymentData.jAmtRs ?? 0.00).toStringAsFixed(Dec.amountRs);
     udharDebitController.text = (selectedPaymentData.uAmtRs ?? 0.00).toStringAsFixed(Dec.amountRs);
+    // Saved Ex.Rate / Amount [$] exactly as stored (not recalculated)
+    final double savedExRate = _toDouble(selectedPaymentData.exRate);
+    final double savedJDollar = _toDouble(selectedPaymentData.jAmtDollar);
+    final double savedUDollar = _toDouble(selectedPaymentData.uAmtDollar);
+    _setSilently(exRateController, savedExRate > 0 ? savedExRate.toStringAsFixed(Dec.exchangeRate) : '');
+    _setSilently(jamaDollarController, savedJDollar > 0 ? savedJDollar.toStringAsFixed(Dec.amountDollar) : '');
+    _setSilently(udharDollarController, savedUDollar > 0 ? savedUDollar.toStringAsFixed(Dec.amountDollar) : '');
     remarks1Controller.text = selectedPaymentData.remarks1 ?? '';
     selectedTypeBookParty.value = selectedPaymentData.partyCode.toString();
     selectedTypeAccountParty.value = selectedPaymentData.accountCode.toString();
@@ -670,6 +778,7 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
     bookUdharController.clear();
     accountCreditController.clear();
     accountUdharController.clear();
+    _clearDollarFields(keepExRate: true);
     _isCreditEnabled = true;
     _isDebitEnabled = true;
   }
@@ -768,7 +877,7 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
     }
 
     Future.delayed(const Duration(milliseconds: 100), () {
-      _jamaCreditFocus.requestFocus();
+      _exRateFocus.requestFocus();
     });
   }
 
@@ -1451,7 +1560,7 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
                     value: selectedTypeAccountParty.value.isEmpty ? null : selectedTypeAccountParty.value,
                     items: dropdownItemsAccountParty,
                     focusNode: _accountPartyFocus,
-                    nextFocusNode: _jamaCreditFocus,
+                    nextFocusNode: _exRateFocus,
                     hintText: 'Select Account Party',
                     isEnabled: _isEnabled,
                     itemHeight: 40.0,
@@ -1554,31 +1663,70 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
                 final isCompact = constraints.maxWidth < 800;
 
                 final jamaField = AppTextField(
-                  label: 'JAMA (CREDIT / RECEIPT)',
+                  label: 'JAMA AMOUNT [RS] (CREDIT)',
                   controller: jamaCreditController,
                   inputFormatters: [Dec.inputFormatter(Dec.amountRs)],
                   focusNode: _jamaCreditFocus,
                   enabled: _isEnabled && _isCreditEnabled,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   prefixIcon: Icon(Icons.arrow_downward_rounded, size: 16, color: AppColors.success),
+                  onFieldSubmitted: (_) => _jamaDollarFocus.requestFocus(),
+                );
+
+                final exRateField = AppTextField(
+                  label: 'Ex.Rate',
+                  controller: exRateController,
+                  inputFormatters: [Dec.inputFormatter(Dec.exchangeRate)],
+                  focusNode: _exRateFocus,
+                  enabled: _isEnabled,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  prefixIcon: Icon(Icons.currency_exchange_rounded, size: 16, color: AppColors.textSecondary),
                   onFieldSubmitted: (_) {
-                    if (_isDebitEnabled) {
-                       _udharDebitFocus.requestFocus();
+                    if (_isCreditEnabled) {
+                      _jamaCreditFocus.requestFocus();
                     } else {
-                       _remarks1Focus.requestFocus();
+                      _udharDebitFocus.requestFocus();
                     }
                   },
                 );
 
+                final jamaDollarField = AppTextField(
+                  label: 'JAMA AMOUNT [\$]',
+                  controller: jamaDollarController,
+                  inputFormatters: [Dec.inputFormatter(Dec.amountDollar)],
+                  focusNode: _jamaDollarFocus,
+                  enabled: _isEnabled && _isCreditEnabled,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  prefixIcon: Icon(Icons.attach_money_rounded, size: 16, color: AppColors.success),
+                  onFieldSubmitted: (_) {
+                    if (_isDebitEnabled) {
+                      _udharDebitFocus.requestFocus();
+                    } else {
+                      _remarks1Focus.requestFocus();
+                    }
+                  },
+                );
+
+                final udharDollarField = AppTextField(
+                  label: 'UDHAR AMOUNT [\$]',
+                  controller: udharDollarController,
+                  inputFormatters: [Dec.inputFormatter(Dec.amountDollar)],
+                  focusNode: _udharDollarFocus,
+                  enabled: _isEnabled && _isDebitEnabled,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  prefixIcon: Icon(Icons.attach_money_rounded, size: 16, color: AppColors.danger),
+                  onFieldSubmitted: (_) => _remarks1Focus.requestFocus(),
+                );
+
                 final udharField = AppTextField(
-                  label: 'UDHAR (DEBIT / PAYMENT)',
+                  label: 'UDHAR AMOUNT [RS] (DEBIT)',
                   controller: udharDebitController,
                   inputFormatters: [Dec.inputFormatter(Dec.amountRs)],
                   focusNode: _udharDebitFocus,
                   enabled: _isEnabled && _isDebitEnabled,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   prefixIcon: Icon(Icons.arrow_upward_rounded, size: 16, color: AppColors.danger),
-                  onFieldSubmitted: (_) => _remarks1Focus.requestFocus(),
+                  onFieldSubmitted: (_) => _udharDollarFocus.requestFocus(),
                 );
 
                 final remarksField = AppTextField(
@@ -1604,6 +1752,8 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
                 if (isCompact) {
                   return Column(
                     children: [
+                      exRateField,
+                      const SizedBox(height: 10),
                       Row(
                         children: [
                           Expanded(child: jamaField),
@@ -1612,18 +1762,45 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
                         ],
                       ),
                       const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(child: jamaDollarField),
+                          const SizedBox(width: 12),
+                          Expanded(child: udharDollarField),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
                       remarksField,
                     ],
                   );
                 }
 
-                return Row(
+                // Like the desktop: Jama / Udhar columns, Rs row then $ row
+                return Column(
                   children: [
-                    Expanded(flex: 3, child: jamaField),
-                    const SizedBox(width: 12),
-                    Expanded(flex: 3, child: udharField),
-                    const SizedBox(width: 12),
-                    Expanded(flex: 5, child: remarksField),
+                    Row(
+                      children: [
+                        Expanded(flex: 2, child: exRateField),
+                        const SizedBox(width: 12),
+                        Expanded(flex: 3, child: jamaField),
+                        const SizedBox(width: 12),
+                        Expanded(flex: 3, child: udharField),
+                        const SizedBox(width: 12),
+                        Expanded(flex: 5, child: remarksField),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        const Expanded(flex: 2, child: SizedBox()),
+                        const SizedBox(width: 12),
+                        Expanded(flex: 3, child: jamaDollarField),
+                        const SizedBox(width: 12),
+                        Expanded(flex: 3, child: udharDollarField),
+                        const SizedBox(width: 12),
+                        const Expanded(flex: 5, child: SizedBox()),
+                      ],
+                    ),
                   ],
                 );
               },
@@ -1687,8 +1864,12 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
                 Row(
                   children: [
                     _buildPillBadge('On A/C Cr: ', bookCreditController, AppColors.success),
+                    const SizedBox(width: 4),
+                    _buildDollarPill(bookCreditController, AppColors.success),
                     const SizedBox(width: 6),
                     _buildPillBadge('On A/C Dr: ', bookUdharController, AppColors.danger),
+                    const SizedBox(width: 4),
+                    _buildDollarPill(bookUdharController, AppColors.danger),
                   ],
                 ),
               ],
@@ -1786,8 +1967,12 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
                 Row(
                   children: [
                     _buildPillBadge('On A/C Cr: ', accountCreditController, AppColors.success),
+                    const SizedBox(width: 4),
+                    _buildDollarPill(accountCreditController, AppColors.success),
                     const SizedBox(width: 6),
                     _buildPillBadge('On A/C Dr: ', accountUdharController, AppColors.danger),
+                    const SizedBox(width: 4),
+                    _buildDollarPill(accountUdharController, AppColors.danger),
                   ],
                 ),
               ],
@@ -1851,6 +2036,27 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  /// On-account amount in $ = on-account Rs / Ex.Rate (0 while no Ex.Rate).
+  Widget _buildDollarPill(TextEditingController rsController, Color color) {
+    return AnimatedBuilder(
+      animation: Listenable.merge([rsController, exRateController]),
+      builder: (context, _) {
+        final double ex = _num(exRateController);
+        final double usd = ex > 0 ? _num(rsController) / ex : 0.0;
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(4),
+            border: Border.all(color: color.withValues(alpha: 0.3), width: 0.8),
+          ),
+          child: Text('\$ ${usd.toStringAsFixed(Dec.amountDollar)}',
+              style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: color)),
+        );
+      },
     );
   }
 
