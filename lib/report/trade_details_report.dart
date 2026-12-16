@@ -24,10 +24,12 @@ import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 /// importEntry = Import screen entries (Import Details report).
 /// memoIssue / memoReceive = Memo Issue / Memo Receive reports
 ///   (GET rough-entry/report/memo-issue and /memo-receive).
+/// memoPending = Memo Pending report (GET rough-entry/report/memo-pending):
+///   Memo Issue items with Pending Wt left (same rule as the Memo Issue report).
 /// branchTransfer / internalTransfer = Branch Transfer / Internal Stock Transfer
 ///   reports (GET rough-entry/report/branch-transfer and /internal-transfer);
 ///   every item has Status Pending / Confirm (Transfer Confirm screen).
-enum TradeDetailsKind { purchase, sale, importEntry, memoIssue, memoReceive, branchTransfer, internalTransfer }
+enum TradeDetailsKind { purchase, sale, importEntry, memoIssue, memoReceive, memoPending, branchTransfer, internalTransfer }
 
 class TradeDetailsData {
   final List<Map<String, dynamic>> invoices;
@@ -50,6 +52,7 @@ class TradeDetailsApi {
       TradeDetailsKind.importEntry => 'import-details',
       TradeDetailsKind.memoIssue => 'memo-issue',
       TradeDetailsKind.memoReceive => 'memo-receive',
+      TradeDetailsKind.memoPending => 'memo-pending',
       TradeDetailsKind.branchTransfer => 'branch-transfer',
       TradeDetailsKind.internalTransfer => 'internal-transfer',
     };
@@ -85,7 +88,7 @@ class TradeDetailsApi {
   }
 }
 
-enum _ColType { text, date, integer, weight, money, rate }
+enum _ColType { text, date, integer, days, weight, money, rate }
 
 class _Col {
   final String key; // field in the server row
@@ -125,7 +128,8 @@ class TradeDetailsDataGridSource extends DataGridSource {
   bool get isImport => kind == TradeDetailsKind.importEntry;
   bool get isMemoIssue => kind == TradeDetailsKind.memoIssue;
   bool get isMemoReceive => kind == TradeDetailsKind.memoReceive;
-  bool get isMemo => isMemoIssue || isMemoReceive;
+  bool get isMemoPending => kind == TradeDetailsKind.memoPending;
+  bool get isMemo => isMemoIssue || isMemoReceive || isMemoPending;
   bool get isBranchTransfer => kind == TradeDetailsKind.branchTransfer;
   bool get isTransfer => isBranchTransfer || kind == TradeDetailsKind.internalTransfer;
 
@@ -134,12 +138,12 @@ class TradeDetailsDataGridSource extends DataGridSource {
       ? 'Transfer'
       : isImport
           ? 'Entry'
-          : (isMemoIssue ? 'Memo' : (isMemoReceive ? 'Entry' : 'Invoice'));
+          : ((isMemoIssue || isMemoPending) ? 'Memo' : (isMemoReceive ? 'Entry' : 'Invoice'));
   String get docWords => isTransfer
       ? 'Transfers'
       : isImport
           ? 'Entries'
-          : (isMemoIssue ? 'Memos' : (isMemoReceive ? 'Entries' : 'Invoices'));
+          : ((isMemoIssue || isMemoPending) ? 'Memos' : (isMemoReceive ? 'Entries' : 'Invoices'));
 
   TradeDetailsData _data = TradeDetailsData(const [], const []);
   bool get hasData => _data.invoices.isNotEmpty || _data.items.isNotEmpty;
@@ -225,7 +229,8 @@ class TradeDetailsDataGridSource extends DataGridSource {
   }
 
   // ---------- columns ----------
-  bool _anyDollar(List<Map<String, dynamic>> rows) => rows.any((r) => _d(r['AmountDollar']) != 0);
+  bool _anyDollar(List<Map<String, dynamic>> rows) =>
+      rows.any((r) => _d(r['AmountDollar']) != 0 || _d(r['PendingAmountDollar']) != 0);
 
   /// Import Details: Entry Wise (one line per Import entry) or Item Wise.
   List<_Col> _importColumns(List<Map<String, dynamic>> rows) {
@@ -271,6 +276,36 @@ class TradeDetailsDataGridSource extends DataGridSource {
       _Col('Color', 'Color', _ColType.text),
       _Col('Charni', 'Charni', _ColType.text),
     ];
+    if (isMemoPending) {
+      // what is still with the party: Pending Pcs / Wt / Amount per item or memo
+      return [
+        _Col('InvoiceNo', 'Memo No', _ColType.text),
+        _Col('InvoiceDate', 'Memo Date', _ColType.date),
+        _Col('Days', 'Days', _ColType.days),
+        _Col('PartyName', 'Party', _ColType.text),
+        _Col('BrokerName', 'Broker', _ColType.text),
+        _Col('ManagerName', 'Manager', _ColType.text),
+        if (invoiceWise) _Col('RateType', 'Rs/\$', _ColType.text),
+        if (invoiceWise) _Col('Items', 'Items', _ColType.integer),
+        if (!invoiceWise) ...spec,
+        _Col('Pcs', 'Issue Pcs', _ColType.integer),
+        _Col('Wt', 'Issue Wt', _ColType.weight),
+        _Col('RecPcs', 'Rec Pcs', _ColType.integer),
+        _Col('RecWt', 'Rec Wt', _ColType.weight),
+        if (sale) _Col('SaleWt', 'Sale Wt', _ColType.weight),
+        if (out) _Col('OutWt', 'Out Wt', _ColType.weight),
+        if (loss) _Col('LossWt', 'Loss Wt', _ColType.weight),
+        _Col('PendingPcs', 'Pending Pcs', _ColType.integer),
+        _Col('PendingWt', 'Pending Wt', _ColType.weight),
+        _Col('PendingRate', invoiceWise ? 'Avg Rate' : 'Rate', _ColType.rate),
+        _Col('PendingAmountRs', 'Pending Amount', _ColType.money),
+        if (dollar && !invoiceWise) _Col('RateDollar', 'Rate \$', _ColType.rate),
+        if (dollar) _Col('PendingAmountDollar', 'Pending Amount \$', _ColType.money),
+        if (invoiceWise) _Col('DueDate', 'Due Date', _ColType.date),
+        _Col('Status', 'Status', _ColType.text),
+        if (!invoiceWise) _Col('Description', 'Description', _ColType.text),
+      ];
+    }
     if (isMemoIssue) {
       return [
         _Col('InvoiceNo', 'Memo No', _ColType.text),
@@ -483,6 +518,7 @@ class TradeDetailsDataGridSource extends DataGridSource {
       case _ColType.date:
         return ReportDate.of(DateTime.tryParse((r[c.key] ?? '').toString()));
       case _ColType.integer:
+      case _ColType.days:
         return _i(r[c.key]);
       case _ColType.weight:
       case _ColType.money:
@@ -516,6 +552,7 @@ class TradeDetailsDataGridSource extends DataGridSource {
           case _ColType.date:
             return ReportCol(c.label, ReportColKind.date);
           case _ColType.integer:
+          case _ColType.days:
             return ReportCol(c.label, ReportColKind.integer);
           case _ColType.weight:
             return ReportCol(c.label, ReportColKind.number, decimals: Dec.weight);
@@ -580,6 +617,7 @@ class TradeDetailsDataGridSource extends DataGridSource {
         final bold = c.columnName == 'Final Amt' ||
             (c.columnName == 'Amount' && !invoiceWise) ||
             (c.columnName == 'Pending Wt' && (c.value is num) && (c.value as num) > 0) ||
+            (c.columnName == 'Pending Amount' && isMemoPending) ||
             (isTransfer && c.columnName == 'Status' && c.value == 'Pending');
         return Container(
           alignment: alignOf(c.columnName),
@@ -645,7 +683,7 @@ class TradeDetailsDataGridSource extends DataGridSource {
         bounds: Rect.fromLTWH(0, 0, width, 18), format: PdfStringFormat(alignment: PdfTextAlignment.center));
     final fmt = DateFormat('dd-MMM-yy');
     final range = (fromDate != null || toDate != null)
-        ? '${isTransfer ? 'Transfer' : isMemoIssue ? 'Memo' : isMemoReceive ? 'Receive' : 'Invoice'} Date: ${fromDate != null ? fmt.format(fromDate!) : '...'} to ${toDate != null ? fmt.format(toDate!) : '...'}   '
+        ? '${isTransfer ? 'Transfer' : (isMemoIssue || isMemoPending) ? 'Memo' : isMemoReceive ? 'Receive' : 'Invoice'} Date: ${fromDate != null ? fmt.format(fromDate!) : '...'} to ${toDate != null ? fmt.format(toDate!) : '...'}   '
         : '';
     g.drawString('${range}Printed: ${DateFormat('dd-MMM-yy hh:mm a').format(DateTime.now())}',
         PdfStandardFont(PdfFontFamily.helvetica, 8),

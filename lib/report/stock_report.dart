@@ -223,6 +223,8 @@ class StockReportDataGridSource extends DataGridSource {
         const _Col('TrOutWt', 'Trf Out Wt', _T.weight),
         const _Col('SaleWt', 'Sale Wt', _T.weight),
         const _Col('MemoWt', 'Memo Wt', _T.weight),
+        if ((polish || all) && _any('ReasInWt')) const _Col('ReasInWt', 'Reassort In Wt', _T.weight),
+        if ((polish || all) && _any('ReasOutWt')) const _Col('ReasOutWt', 'Reassort Out Wt', _T.weight),
         const _Col('StockPc', 'Stock Pcs', _T.integer),
         const _Col('StockWt', 'Stock Wt', _T.weight),
         const _Col('RateRs', 'Avg Rate', _T.rate),
@@ -240,7 +242,7 @@ class StockReportDataGridSource extends DataGridSource {
   List<DataGridRow> get rows => _rows;
   List<_Col> get currentColumns => _cols;
 
-  static const _sumKeys = ['PurWt', 'ImportWt', 'TrInWt', 'TrOutWt', 'SaleWt', 'MemoWt', 'StockPc', 'StockWt', 'AmountRs', 'AmountDollar'];
+  static const _sumKeys = ['PurWt', 'ImportWt', 'TrInWt', 'TrOutWt', 'SaleWt', 'MemoWt', 'ReasInWt', 'ReasOutWt', 'StockPc', 'StockWt', 'AmountRs', 'AmountDollar'];
 
   /// Rows added up by the key columns of the view. Rates = Amount / Stock Wt
   /// (average rate of the stock left).

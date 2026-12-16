@@ -10,7 +10,6 @@ import 'package:real_web_rough_entry_system/common/components/app_text_field.dar
 import 'package:real_web_rough_entry_system/common/widgets.dart';
 import 'package:real_web_rough_entry_system/header.dart';
 import 'package:real_web_rough_entry_system/report/cash_bank_report.dart';
-import 'package:real_web_rough_entry_system/report/memo_pending_report_datagrid.dart';
 import 'package:real_web_rough_entry_system/report/party_outstanding_report.dart';
 import 'package:real_web_rough_entry_system/report/report_master.dart';
 import 'package:real_web_rough_entry_system/report/stock_report.dart';
@@ -69,7 +68,6 @@ class _ReportScreenState extends State<ReportScreen> {
 
   final DataGridController _dataGridController = DataGridController();
 
-  late MemoPendingReportDataGridSource memoPendingDataGridSource;
   // Rough / Polish / All Stock (worked out on the server, per manager)
   final Map<String, StockReportDataGridSource> _stockSources = {
     'STOCK': StockReportDataGridSource(polish: false, reportTitle: 'Rough Stock'),
@@ -148,6 +146,8 @@ class _ReportScreenState extends State<ReportScreen> {
     // Memo Issue (with received / pending Wt) and Memo Receive: Item Wise / Memo (Entry) Wise switch
     'MEMO ISSUE': TradeDetailsDataGridSource(TradeDetailsKind.memoIssue, 'Memo Issue Details'),
     'MEMO RECEIVE': TradeDetailsDataGridSource(TradeDetailsKind.memoReceive, 'Memo Receive Details'),
+    // Memo Pending: Memo Issue items not received / settled yet (Pending Wt > 0), Item Wise / Memo Wise
+    'MEMO PENDING': TradeDetailsDataGridSource(TradeDetailsKind.memoPending, 'Memo Pending'),
     // Branch Transfer / Internal Stock Transfer (Status Pending / Confirm): Item Wise / Transfer Wise switch
     'BRANCH TRANSFER': TradeDetailsDataGridSource(TradeDetailsKind.branchTransfer, 'Branch Transfer Details'),
     'INTERNAL TRANSFER':
@@ -184,20 +184,15 @@ class _ReportScreenState extends State<ReportScreen> {
       _isTrialBalance ||
       _isTrialBalanceNew;
   bool get _isAsOnReport => _partySource?.asOn ?? false;
-  bool get _isMemoPending => _selectedTypeReport.value == 'MEMO PENDING';
 
   /// Grid source of the report on screen (null = no grid).
-  DataGridSource? get _gridSource =>
-      _isMemoPending
-          ? memoPendingDataGridSource
-          : _isTrialBalanceNew
-              ? _trialBalanceNew
-              : (_isCashBank ? _cashBankSource : (_partySource ?? _detailSource ?? _stockSource));
+  DataGridSource? get _gridSource => _isTrialBalanceNew
+      ? _trialBalanceNew
+      : (_isCashBank ? _cashBankSource : (_partySource ?? _detailSource ?? _stockSource));
 
   /// Dropdown filters shown for the selected report: only the fields that the
   /// report really has (and filters on).
   List<_RF> get _activeFilters {
-    if (_isMemoPending) return const [_RF.party, _RF.broker, _RF.roughType];
     if (_isPartyReport) return const [_RF.party, _RF.broker];
     final d = _detailSource;
     if (d != null) {
@@ -248,8 +243,6 @@ class _ReportScreenState extends State<ReportScreen> {
   @override
   void initState() {
     super.initState();
-    memoPendingDataGridSource = MemoPendingReportDataGridSource();
-
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadReportMaster();
       if (defaultController.userModelList.isEmpty) defaultController.getUserData();
@@ -265,17 +258,7 @@ class _ReportScreenState extends State<ReportScreen> {
       if (defaultController.colorModelList.isEmpty) defaultController.getColorData();
       if (defaultController.expenseModelList.isEmpty) defaultController.getExpenseData();
       if (defaultController.expenseGroupModelList.isEmpty) defaultController.getExpenseGroupData();
-      _loadMemoData();
     });
-  }
-
-  /// Memo Pending is built from the Memo Issue lists; they were only loaded by
-  /// the Memo Issue / Receive screens, so the report was empty when opened first.
-  Future<void> _loadMemoData() async {
-    await Future.wait([defaultController.getMemoIssueData(), defaultController.getMemoIssueDetailsData()]);
-    if (!mounted) return;
-    memoPendingDataGridSource.refresh();
-    setState(() {});
   }
 
   @override
@@ -289,12 +272,6 @@ class _ReportScreenState extends State<ReportScreen> {
     final partiesInt = _selectedTypeParties.map((p) => int.tryParse(p) ?? 0).toList();
     final brokersInt = _selectedTypeBrokers.map((b) => int.tryParse(b) ?? 0).toList();
     final roughsInt = _selectedTypeRoughs.map((r) => int.tryParse(r) ?? 0).toList();
-
-    memoPendingDataGridSource.setFromDate(fromDate);
-    memoPendingDataGridSource.setToDate(toDate);
-    memoPendingDataGridSource.setSelectedParties(partiesInt.isNotEmpty ? partiesInt : null);
-    memoPendingDataGridSource.setSelectedBrokers(brokersInt.isNotEmpty ? brokersInt : null);
-    memoPendingDataGridSource.setSelectedRoughs(roughsInt);
 
     for (final src in _partySources.values) {
       src.fromDate = fromDate;
@@ -659,7 +636,6 @@ class _ReportScreenState extends State<ReportScreen> {
   void _resetFilters() {
     // header (column) filters and sorting of the grid too
     _clearGridFilters(_gridSource);
-    memoPendingDataGridSource.clearFilter();
     for (final src in _stockSources.values) {
       src.clearFilter();
     }
@@ -789,8 +765,6 @@ class _ReportScreenState extends State<ReportScreen> {
       _stockSource!.exportToExcel(info: info);
     } else if (_summarySource != null) {
       _summarySource!.exportToExcel(info: info);
-    } else if (_isMemoPending) {
-      memoPendingDataGridSource.exportToExcel(info: info);
     } else {
       infoDialog(messageText: 'Please select a report first.');
     }
@@ -838,8 +812,6 @@ class _ReportScreenState extends State<ReportScreen> {
 
   int get _recordCount {
     switch (_selectedTypeReport.value) {
-      case 'MEMO PENDING':
-        return memoPendingDataGridSource.rows.length;
       case 'CASH BANK':
         return _cashBankSource.rows.length;
       case 'TRIAL BALANCE TYPEWISE':
@@ -1268,8 +1240,8 @@ class _ReportScreenState extends State<ReportScreen> {
   Widget _buildActionBar() {
     return Obx(() {
       final isPdfSupported = _isServerReport;
-      // every report with a grid (Memo Pending too)
-      final bool isExcelSupported = _isServerReport || _isMemoPending;
+      // every report with a grid
+      final bool isExcelSupported = _isServerReport;
       // read here so the bar rebuilds when they change
       final bool partyWise = _partyWise.value;
       final bool pendingOnly = _pendingOnly.value;
@@ -1514,8 +1486,6 @@ class _ReportScreenState extends State<ReportScreen> {
           }
 
           switch (_selectedTypeReport.value) {
-            case 'MEMO PENDING':
-              return _buildMemoPendingDataGrid();
             case 'CASH BANK':
               return _buildCashBankGrid();
             case 'TRIAL BALANCE TYPEWISE':
@@ -1828,32 +1798,6 @@ class _ReportScreenState extends State<ReportScreen> {
     });
   }
 
-  Widget _buildMemoPendingDataGrid() {
-    return AppDataGrid(
-      controller: _dataGridController,
-      source: memoPendingDataGridSource,
-      columnWidthMode: ColumnWidthMode.fill,
-      rowHeight: 25,
-      headerRowHeight: 30,
-      allowSorting: true,
-      allowMultiColumnSorting: true,
-      showSortNumbers: true,
-      allowFiltering: true,
-      allowColumnsResizing: true,
-      selectionMode: SelectionMode.singleDeselect,
-      columns: <GridColumn>[
-        GridColumn(columnName: 'Id', label: _gridHeader('ID', alignment: Alignment.center)),
-        GridColumn(columnName: 'Date', label: _gridHeader('Date', alignment: Alignment.center)),
-        GridColumn(columnName: 'Rough', label: _gridHeader('Rough', alignment: Alignment.centerLeft)),
-        GridColumn(columnName: 'Iss Wt', label: _gridHeader('Iss Wt', alignment: Alignment.centerRight)),
-        GridColumn(columnName: 'Rate', label: _gridHeader('Rate', alignment: Alignment.centerRight)),
-        GridColumn(columnName: 'Amount', label: _gridHeader('Amount', alignment: Alignment.centerRight)),
-        GridColumn(columnName: 'Party', label: _gridHeader('Party', alignment: Alignment.centerLeft)),
-        GridColumn(columnName: 'Broker', label: _gridHeader('Broker', alignment: Alignment.centerLeft)),
-      ],
-    );
-  }
-
   // ==================== PARTY PAYABLE / RECEIVABLE ====================
 
   void _setPartyWise(bool v) {
@@ -1986,6 +1930,10 @@ class _ReportScreenState extends State<ReportScreen> {
               ],
             ),
           ),
+          if (src.isMemoPending)
+            _noteBar('Pending Wt = Issue Wt - Rec Wt - Sale Wt - Out Wt - Loss Wt (all Memo Receive entries till today, '
+                'same as the Pending Wt of the Memo Issue report).  Pending Pcs = Issue Pcs - Rec Pcs.  '
+                'Pending Amount = Pending Wt x Rate.  Days = days since the Memo Date.'),
           if (src.isTransfer)
             _noteBar('Status: Pending = not confirmed yet on the Transfer Confirm screen, Confirm = confirmed by the '
                 'To Manager. Transfer Wise: Partly Confirm = some items confirmed; with a Status filter, transfers '

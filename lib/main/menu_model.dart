@@ -163,6 +163,7 @@ IconData getSubMenuIcon(String? menuName, {String? formName}) {
   if (name.contains('stock confirm') || form.contains('stockconfirm')) return Icons.check_circle_outline_rounded;
   if (name.contains('payment') || form.contains('payment')) return Icons.payment_rounded;
   if (name.contains('import') || form.contains('import')) return Icons.file_upload_outlined;
+  if (name.contains('reassort') || form.contains('reassort')) return Icons.shuffle_rounded;
   if (name.contains('rough assort') || form.contains('roughassort')) return Icons.category_rounded;
   if (name.contains('assort') || form.contains('assort')) return Icons.sort_rounded;
   if (name.contains('rough type') || form.contains('roughtype')) return Icons.diamond_outlined;

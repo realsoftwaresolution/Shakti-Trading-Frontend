@@ -28,6 +28,7 @@ import 'package:real_web_rough_entry_system/import_entry/import_form_screen.dart
 import 'package:real_web_rough_entry_system/purchase/purchase_form_screen.dart';
 import 'package:real_web_rough_entry_system/quality/quality_form_screen.dart';
 import 'package:real_web_rough_entry_system/report/report_screen.dart';
+import 'package:real_web_rough_entry_system/reassortment/reassortment_form_screen.dart';
 import 'package:real_web_rough_entry_system/rough/rough_type_form_screen.dart';
 import 'package:real_web_rough_entry_system/sale/sale_form_screen.dart';
 import 'package:real_web_rough_entry_system/shape/shape_form_screen.dart';
@@ -287,6 +288,18 @@ class _AppSidebarState extends State<AppSidebar> {
         icon,
         const InternalStockTransferConfirmFormScreen(showHeader: false),
       );
+      return;
+    }
+
+    // Reassortment (Transaction menu)
+    if (formLower == 'frmreassortment' ||
+        formLower == 'frmreassortmentform' ||
+        formLower == 'frmreassort' ||
+        nameLower == 'reassortment' ||
+        nameLower == 're assortment' ||
+        nameLower == 're-assortment' ||
+        nameLower == 'reassort') {
+      _openTab(name, icon, const ReassortmentFormScreen(showHeader: false));
       return;
     }
 
