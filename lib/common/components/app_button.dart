@@ -107,6 +107,9 @@ class AppButton extends StatelessWidget {
       ],
     );
 
+    // High-contrast ring colour: dark on light theme, light on dark theme.
+    final Color focusRingColor = AppColors.textPrimary;
+
     Widget btn = ElevatedButton(
       focusNode: focusNode,
       autofocus: autofocus,
@@ -121,6 +124,19 @@ class AppButton extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 0),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
         minimumSize: Size(width ?? 0, height),
+      ).copyWith(
+        // Visible focus highlight (e.g. the + Add button focused when a form
+        // opens), so the user can see where Enter will go.
+        side: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.focused)) {
+            return BorderSide(color: focusRingColor, width: 2.5);
+          }
+          return borderSide;
+        }),
+        elevation: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.focused) ? 6 : 0,
+        ),
+        shadowColor: WidgetStateProperty.all(AppColors.primary),
       ),
       child: content,
     );

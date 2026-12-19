@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'package:real_web_rough_entry_system/common/components/focus_on_open.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -50,9 +51,14 @@ class ExpenseGroupFormScreenState extends State<ExpenseGroupFormScreen> {
   bool _isEnabled = false;
   bool _isFromEdit = false;
 
+  /// Bottom toolbar "+ Add" button; focused when the form opens.
+  final FocusNode _toolbarAddFocus = FocusNode();
+
   @override
   void initState() {
     super.initState();
+    // Default focus on the bottom toolbar + Add button when the form opens.
+    focusAddButtonOnOpen(this, _toolbarAddFocus);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       defaultController.getExpenseGroupData(companyCodeParam: defaultController.companyCode.value);
     });
@@ -60,6 +66,7 @@ class ExpenseGroupFormScreenState extends State<ExpenseGroupFormScreen> {
 
   @override
   void dispose() {
+    _toolbarAddFocus.dispose();
     _codeController.dispose();
     _nameController.dispose();
     _sortIdController.dispose();
@@ -165,6 +172,8 @@ class ExpenseGroupFormScreenState extends State<ExpenseGroupFormScreen> {
     }
     await defaultController.getExpenseGroupData(companyCodeParam: defaultController.companyCode.value);
     _clearFormFields();
+    // Success popup closed -> focus the toolbar + Add button.
+    focusAddButtonAfterCancel(this, _toolbarAddFocus);
   }
 
   Future<void> _handleDelete() async {
@@ -186,6 +195,8 @@ class ExpenseGroupFormScreenState extends State<ExpenseGroupFormScreen> {
     );
     await defaultController.getExpenseGroupData(companyCodeParam: defaultController.companyCode.value);
     _clearFormFields();
+    // Success popup closed -> focus the toolbar + Add button.
+    focusAddButtonAfterCancel(this, _toolbarAddFocus);
   }
 
   void _loadFromRow(DataGridRow row) {
@@ -443,6 +454,7 @@ class ExpenseGroupFormScreenState extends State<ExpenseGroupFormScreen> {
           if (!_isEnabled)
             AppButton(
               text: 'Add',
+              focusNode: _toolbarAddFocus,
               icon: Icons.add_rounded,
               variant: AppButtonVariant.primary,
               onPressed: () => _enableFields(),
@@ -469,7 +481,7 @@ class ExpenseGroupFormScreenState extends State<ExpenseGroupFormScreen> {
               text: 'Cancel',
               icon: Icons.clear_rounded,
               variant: AppButtonVariant.secondary,
-              onPressed: _clearFormFields,
+              onPressed: cancelThenFocusAdd(this, _toolbarAddFocus, _clearFormFields),
             ),
             const SizedBox(width: 8),
           ],

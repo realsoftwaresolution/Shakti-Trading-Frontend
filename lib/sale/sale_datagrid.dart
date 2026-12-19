@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 import 'package:real_web_rough_entry_system/app_theme.dart';
 import 'package:real_web_rough_entry_system/common/widgets.dart';
+import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 import 'package:real_web_rough_entry_system/controllers/default_controller.dart';
 import 'package:real_web_rough_entry_system/sale/sale_model.dart';
 import 'package:syncfusion_flutter_datagrid/datagrid.dart';
@@ -31,9 +32,12 @@ class SaleDataGridSource extends DataGridSource {
             columnName: 'Broker', value: getPartyName(purchase.brokerCode)),
         // DataGridCell<double>(columnName: 'Rs /\$', value: purchase.addFixRs),
         // DataGridCell<double>(columnName: 'Exchange', value: purchase.exchange),
-        DataGridCell<double>(columnName: 'Tot Wt', value: purchase.tWeight),
         DataGridCell<double>(
-            columnName: 'Tot Amt Rs', value: purchase.totRsAmt),
+            columnName: 'Tot Wt', value: _toDouble(purchase.tWeight)),
+        DataGridCell<double>(
+            columnName: 'Tot Amt Rs', value: _toDouble(purchase.totRsAmt)),
+        DataGridCell<double>(
+            columnName: 'Net Amt Rs', value: _toDouble(purchase.netRsAmount)),
         // DataGridCell<double>(columnName: 'Tot Amt (\$)', value: purchase.totAmtDollar),
         // DataGridCell<String>(columnName: 'Bill Type', value: purchase.bIllType),
         // DataGridCell<double>(columnName: 'Lin Fix Rs', value: purchase.linFixRs),
@@ -44,6 +48,14 @@ class SaleDataGridSource extends DataGridSource {
         // DataGridCell<double>(columnName: 'Final Net Amt Rs', value: purchase.finalNetAmtRs),
       ]);
     }).toList();
+  }
+
+  /// API may send DECIMAL columns as num or String; the grid needs a double
+  /// so sorting, filtering and the totals row work.
+  static double _toDouble(dynamic v) {
+    if (v == null) return 0.0;
+    if (v is num) return v.toDouble();
+    return double.tryParse(v.toString()) ?? 0.0;
   }
 
   String formatDateWithTime(String date) {
@@ -72,7 +84,8 @@ class SaleDataGridSource extends DataGridSource {
       padding: const EdgeInsets.symmetric(horizontal: 5.0),
       child: Text(
         /*isFirstColumn ? 'Total' :*/
-        summaryValue,
+        // Totals use the company's decimal places (Company Master)
+        Dec.formatSummary(summaryColumn?.columnName, summaryValue),
         // isFirstColumn ? summaryValue : double.parse(summaryValue).toStringAsFixed(2), // 'Total' in the first column
         style: TextStyle(
           fontSize: 12,
@@ -100,7 +113,8 @@ class SaleDataGridSource extends DataGridSource {
           alignment: Alignment.centerLeft,
           padding: const EdgeInsets.symmetric(horizontal: 5.0),
           child: Text(
-            dataGridCell.value.toString(),
+            // Wt / Amount columns use the company's decimal places
+            Dec.formatCell(dataGridCell.columnName, dataGridCell.value),
             style: TextStyle(
               fontSize: 12,
               color: AppColors.textPrimary,

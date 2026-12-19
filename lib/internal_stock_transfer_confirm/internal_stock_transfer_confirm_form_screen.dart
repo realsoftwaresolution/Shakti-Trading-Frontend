@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:real_web_rough_entry_system/common/components/focus_on_open.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 import 'package:real_web_rough_entry_system/app_theme.dart';
@@ -8,7 +9,7 @@ import 'package:real_web_rough_entry_system/internal_stock_transfer_confirm/inte
 import 'package:real_web_rough_entry_system/common/components/app_button.dart';
 import 'package:real_web_rough_entry_system/common/components/app_data_grid.dart';
 import 'package:real_web_rough_entry_system/common/components/app_dropdown.dart';
-import 'package:real_web_rough_entry_system/common/components/app_text_field.dart';
+import 'package:real_web_rough_entry_system/common/components/app_date_field.dart';
 import 'package:real_web_rough_entry_system/common/widgets.dart';
 import 'package:real_web_rough_entry_system/controllers/default_controller.dart';
 import 'package:real_web_rough_entry_system/header.dart';
@@ -96,6 +97,8 @@ class InternalStockTransferConfirmFormScreenState
   @override
   void initState() {
     super.initState();
+    // Default focus on the bottom toolbar + Add button when the form opens.
+    focusAddButtonOnOpen(this, _addFocus);
 
     _gridSource = InternalStockTransferConfirmDataGridSource(
       initialItems: _displayItems,
@@ -581,7 +584,7 @@ class InternalStockTransferConfirmFormScreenState
                 text: 'Cancel',
                 variant: AppButtonVariant.outline,
                 icon: Icons.cancel_outlined,
-                onPressed: _handleCancel,
+                onPressed: cancelThenFocusAdd(this, _addFocus, _handleCancel),
               ),
             AppButton(
               text: 'Search',
@@ -1252,52 +1255,50 @@ class InternalStockTransferConfirmFormScreenState
             children: [
               SizedBox(
                 width: 150,
-                child: AppTextField(
+                child: AppDateField(
                   label: 'From Date :',
                   controller: _searchFromDateController,
-                  readOnly: true,
                   prefixIcon:
                       const Icon(Icons.calendar_today_rounded, size: 16),
-                  onTap: () async {
-                    DateTime? picked = await showDatePicker(
-                      context: context,
-                      initialDate: _searchFromDate ?? DateTime.now(),
-                      firstDate: DateTime(2000),
-                      lastDate: DateTime(2100),
-                    );
-                    if (picked != null) {
+                  allowEmpty: true,
+                  moveNextOnPick: false,
+                  onDateChanged: (picked) {
+                    if (picked == null) {
                       setState(() {
+                        _searchFromDate = null;
+                      });
+                      return;
+                    }
+                    setState(() {
                         _searchFromDate = picked;
                         _searchFromDateController.text =
                             DateFormat('dd-MM-yyyy').format(picked);
                       });
-                    }
                   },
                 ),
               ),
               const SizedBox(width: 12),
               SizedBox(
                 width: 150,
-                child: AppTextField(
+                child: AppDateField(
                   label: 'To :',
                   controller: _searchToDateController,
-                  readOnly: true,
                   prefixIcon:
                       const Icon(Icons.calendar_today_rounded, size: 16),
-                  onTap: () async {
-                    DateTime? picked = await showDatePicker(
-                      context: context,
-                      initialDate: _searchToDate ?? DateTime.now(),
-                      firstDate: DateTime(2000),
-                      lastDate: DateTime(2100),
-                    );
-                    if (picked != null) {
+                  allowEmpty: true,
+                  moveNextOnPick: false,
+                  onDateChanged: (picked) {
+                    if (picked == null) {
                       setState(() {
+                        _searchToDate = null;
+                      });
+                      return;
+                    }
+                    setState(() {
                         _searchToDate = picked;
                         _searchToDateController.text =
                             DateFormat('dd-MM-yyyy').format(picked);
                       });
-                    }
                   },
                 ),
               ),

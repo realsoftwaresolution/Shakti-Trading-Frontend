@@ -1,15 +1,18 @@
 import 'dart:async';
+import 'package:real_web_rough_entry_system/common/components/focus_on_open.dart';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
+import 'package:real_web_rough_entry_system/common/components/add_more_entry_dialog.dart';
 import 'package:real_web_rough_entry_system/app_theme.dart';
 import 'package:real_web_rough_entry_system/common/components/app_button.dart';
 import 'package:real_web_rough_entry_system/common/components/app_data_grid.dart';
 import 'package:real_web_rough_entry_system/common/components/app_dropdown.dart';
 import 'package:real_web_rough_entry_system/common/components/app_shortcuts.dart';
+import 'package:real_web_rough_entry_system/common/components/app_date_field.dart';
 import 'package:real_web_rough_entry_system/common/components/app_text_field.dart';
 import 'package:real_web_rough_entry_system/common/widgets.dart';
 import 'package:real_web_rough_entry_system/controllers/default_controller.dart';
@@ -90,6 +93,7 @@ class ImportFormScreenState extends State<ImportFormScreen> {
   final FocusNode _rateFocus = FocusNode();
   final FocusNode _ratePerFocus = FocusNode();
   final FocusNode _finalAmountFocus = FocusNode();
+  final FocusNode _saveFocus = FocusNode();
 
   final DataGridController _dataGridController = DataGridController();
   final ScrollController _tableScroll = ScrollController();
@@ -139,23 +143,14 @@ class ImportFormScreenState extends State<ImportFormScreen> {
   /// Less Rate = Rate - Rate % of Rate (Rate 100, Rate % 2 -> 98).
   double _lessRateOf(double rate, double ratePer) => rate - rate * ratePer / 100;
 
+  /// Bottom toolbar "+ Add" button; focused when the form opens.
+  final FocusNode _toolbarAddFocus = FocusNode();
+
   @override
   void initState() {
     super.initState();
-
-    _dateFocus.onKeyEvent = (node, event) {
-      if (event is KeyDownEvent) {
-        if (event.logicalKey == LogicalKeyboardKey.enter || event.logicalKey == LogicalKeyboardKey.numpadEnter) {
-          (_isManagerEnabled ? _managerFocus : _kapanNoFocus).requestFocus();
-          return KeyEventResult.handled;
-        }
-        if (event.logicalKey == LogicalKeyboardKey.space) {
-          if (_isEnabled) _openDatePicker();
-          return KeyEventResult.handled;
-        }
-      }
-      return KeyEventResult.ignored;
-    };
+    // Default focus on the bottom toolbar + Add button when the form opens.
+    focusAddButtonOnOpen(this, _toolbarAddFocus);
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (defaultController.userModelList.isEmpty) await defaultController.getUserData();
@@ -170,6 +165,7 @@ class ImportFormScreenState extends State<ImportFormScreen> {
 
   @override
   void dispose() {
+    _toolbarAddFocus.dispose();
     for (final c in [
       idController, dateController, kapanNoController, pcsController, wtController, lessRateController,
       lessAmountController, rateController, ratePerController, amountController, finalAmountController, roundOfController,
@@ -181,7 +177,7 @@ class ImportFormScreenState extends State<ImportFormScreen> {
     _rowScroll.dispose();
     for (final f in [
       _dateFocus, _managerFocus, _kapanNoFocus, _polishTypeFocus, _shapeFocus, _clarityFocus, _charniFocus,
-      _colorFocus, _pcsFocus, _wtFocus, _rateFocus, _ratePerFocus, _finalAmountFocus,
+      _colorFocus, _pcsFocus, _wtFocus, _rateFocus, _ratePerFocus, _finalAmountFocus, _saveFocus,
     ]) {
       f.dispose();
     }
@@ -289,24 +285,6 @@ class ImportFormScreenState extends State<ImportFormScreen> {
           ))
       .toList();
 
-  // ==================== DATE ====================
-  Future<void> _openDatePicker() async {
-    if (!_isEnabled) return;
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: selectedDate ?? DateTime.now(),
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2100),
-    );
-    if (picked != null) {
-      setState(() {
-        selectedDate = picked;
-        dateController.text = DateFormat('dd-MM-yyyy').format(picked);
-      });
-    }
-    (_isManagerEnabled ? _managerFocus : _kapanNoFocus).requestFocus();
-  }
-
   // ==================== ITEM CALCULATION ====================
   /// Less Rate = Rate - Rate % of Rate, Less Amount = Wt x Less Rate,
   /// Amount = Less Amount, Final Amount = Amount,
@@ -399,15 +377,28 @@ class ImportFormScreenState extends State<ImportFormScreen> {
       'roundOf': (amount - finalAmount).toStringAsFixed(Dec.amountRs),
     };
 
+    final bool isNewRow = _editingEntryIndex == null;
     setState(() {
-      if (_editingEntryIndex != null) {
+      if (!isNewRow) {
         entries[_editingEntryIndex!] = row;
       } else {
         entries.add(row);
       }
       _clearEntryInputs();
     });
-    _polishTypeFocus.requestFocus();
+    if (!isNewRow) {
+      _polishTypeFocus.requestFocus();
+      return;
+    }
+    _askAddMoreEntry();
+  }
+
+  /// After a new row is added: "Add More Entry?" - Yes goes back to Polish
+  /// Type for the next row, No moves on to Save.
+  Future<void> _askAddMoreEntry() async {
+    final bool addMore = await showAddMoreEntryDialog();
+    if (!mounted) return;
+    focusAfterDialog(addMore ? _polishTypeFocus : _saveFocus);
   }
 
   // ==================== EXCEL UPLOAD ("IN PROGRAM" sheet) ====================
@@ -871,14 +862,16 @@ class ImportFormScreenState extends State<ImportFormScreen> {
                       readOnly: true,
                       hintText: 'Auto',
                     );
-                    final dateField = AppTextField(
+                    final dateField = AppDateField(
                       label: 'Date :',
                       controller: dateController,
                       focusNode: _dateFocus,
                       enabled: _isEnabled,
-                      readOnly: true,
                       prefixIcon: const Icon(Icons.calendar_today_rounded, size: 16),
-                      onTap: _isEnabled ? _openDatePicker : null,
+                      onSubmitted: () => (_isManagerEnabled ? _managerFocus : _kapanNoFocus).requestFocus(),
+                      onDateChanged: (d) {
+                        if (d != null) setState(() => selectedDate = d);
+                      },
                     );
                     final managerField = Obx(() => AppDropdown<int>(
                           label: 'Manager :',
@@ -994,7 +987,7 @@ class ImportFormScreenState extends State<ImportFormScreen> {
                 runSpacing: 8,
                 children: [
                   if (!_isEnabled)
-                    AppButton(text: 'Add', icon: Icons.add_circle_outline_rounded, onPressed: _enableFields),
+                    AppButton(text: 'Add', focusNode: _toolbarAddFocus, icon: Icons.add_circle_outline_rounded, onPressed: _enableFields),
                   if (_isFromEdit && !_isEnabled)
                     AppButton(
                       text: 'Edit',
@@ -1006,6 +999,7 @@ class ImportFormScreenState extends State<ImportFormScreen> {
                     AppButton(
                       text: 'Save',
                       icon: Icons.save_rounded,
+                      focusNode: _saveFocus,
                       isLoading: api.isLoading.value,
                       onPressed: _handleSave,
                     ),
@@ -1022,7 +1016,7 @@ class ImportFormScreenState extends State<ImportFormScreen> {
                       text: 'Cancel',
                       variant: AppButtonVariant.outline,
                       icon: Icons.cancel_outlined,
-                      onPressed: _handleCancel,
+                      onPressed: cancelThenFocusAdd(this, _toolbarAddFocus, _handleCancel),
                     ),
                   AppButton(
                     text: 'Exit',
@@ -1483,39 +1477,22 @@ class ImportFormScreenState extends State<ImportFormScreen> {
         ),
       );
 
-  Future<void> _pickFilterDate(bool from) async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: (from ? fromDate : toDate) ?? DateTime.now(),
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2100),
-    );
-    if (picked == null) return;
-    setState(() {
-      if (from) {
-        fromDate = picked;
-        fromDateController.text = DateFormat('dd-MMM-yy').format(picked);
-      } else {
-        toDate = picked;
-        toDateController.text = DateFormat('dd-MMM-yy').format(picked);
-      }
-    });
-  }
-
   Widget _buildSearchView() {
-    final fromField = AppTextField(
+    final fromField = AppDateField(
       label: 'From Date :',
       controller: fromDateController,
-      readOnly: true,
+      allowEmpty: true,
+      moveNextOnPick: false,
       prefixIcon: const Icon(Icons.calendar_today_rounded, size: 16),
-      onTap: () => _pickFilterDate(true),
+      onDateChanged: (d) => setState(() => fromDate = d),
     );
-    final toField = AppTextField(
+    final toField = AppDateField(
       label: 'To :',
       controller: toDateController,
-      readOnly: true,
+      allowEmpty: true,
+      moveNextOnPick: false,
       prefixIcon: const Icon(Icons.calendar_today_rounded, size: 16),
-      onTap: () => _pickFilterDate(false),
+      onDateChanged: (d) => setState(() => toDate = d),
     );
     final buttons = <Widget>[
       AppButton(

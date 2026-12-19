@@ -8,7 +8,7 @@ import 'package:real_web_rough_entry_system/common/components/app_button.dart';
 import 'package:real_web_rough_entry_system/common/components/app_data_grid.dart';
 import 'package:real_web_rough_entry_system/common/components/app_dropdown.dart';
 import 'package:real_web_rough_entry_system/common/components/app_shortcuts.dart';
-import 'package:real_web_rough_entry_system/common/components/app_text_field.dart';
+import 'package:real_web_rough_entry_system/common/components/app_date_field.dart';
 import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 import 'package:real_web_rough_entry_system/common/utils/currency_formatter.dart';
 import 'package:real_web_rough_entry_system/common/widgets.dart';
@@ -477,9 +477,10 @@ class _PartyLedgerFormScreenState extends State<PartyLedgerFormScreen> {
                 ),
               );
 
-              final fromDateField = _dateField('From Date *', fromDateController, _fromDateFocus, _pickFromDate,
+              final fromDateField = _dateField('From Date *', fromDateController, _fromDateFocus, _onFromDateChanged,
                   nextFocusNode: _toDateFocus);
-              final toDateField = _dateField('To Date *', toDateController, _toDateFocus, _pickToDate);
+              final toDateField = _dateField('To Date *', toDateController, _toDateFocus, _onToDateChanged,
+                  onSubmitted: _showLedgerIfReady);
 
               if (constraints.maxWidth >= 750) {
                 return Row(
@@ -568,57 +569,35 @@ class _PartyLedgerFormScreenState extends State<PartyLedgerFormScreen> {
     );
   }
 
-  Widget _dateField(String label, TextEditingController controller, FocusNode focusNode, VoidCallback onPick,
-      {FocusNode? nextFocusNode}) {
-    return Focus(
-      onKeyEvent: (node, event) {
-        if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.enter) {
-          onPick();
-          return KeyEventResult.handled;
-        }
-        return KeyEventResult.ignored;
-      },
-      child: AppTextField(
-        label: label,
-        controller: controller,
-        focusNode: focusNode,
-        nextFocusNode: nextFocusNode,
-        readOnly: true,
-        prefixIcon: Icon(Icons.calendar_today_rounded, size: 16, color: AppColors.primary),
-        onTap: onPick,
-      ),
+  Widget _dateField(String label, TextEditingController controller, FocusNode focusNode,
+      ValueChanged<DateTime?> onChanged,
+      {FocusNode? nextFocusNode, VoidCallback? onSubmitted}) {
+    return AppDateField(
+      label: label,
+      controller: controller,
+      focusNode: focusNode,
+      nextFocusNode: nextFocusNode,
+      onSubmitted: onSubmitted,
+      prefixIcon: Icon(Icons.calendar_today_rounded, size: 16, color: AppColors.primary),
+      onDateChanged: onChanged,
     );
   }
 
-  Future<void> _pickFromDate() async {
-    final pickedDate = await showDatePicker(
-      context: context,
-      initialDate: fromDate ?? DateTime.now(),
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2100),
-    );
+  void _onFromDateChanged(DateTime? pickedDate) {
     if (pickedDate == null || !mounted) return;
-    setState(() {
-      fromDate = pickedDate;
-      fromDateController.text = formatDateFromDateTime(pickedDate);
-    });
-    _toDateFocus.requestFocus();
+    setState(() => fromDate = pickedDate);
     if (toDate != null && _partyCode != null) _applyDateFilter();
   }
 
-  Future<void> _pickToDate() async {
-    final pickedDate = await showDatePicker(
-      context: context,
-      initialDate: toDate ?? DateTime.now(),
-      firstDate: fromDate ?? DateTime(2000),
-      lastDate: DateTime(2100),
-    );
+  void _onToDateChanged(DateTime? pickedDate) {
     if (pickedDate == null || !mounted) return;
-    setState(() {
-      toDate = pickedDate;
-      toDateController.text = formatDateFromDateTime(pickedDate);
-    });
-    if (fromDate != null && _partyCode != null) _applyDateFilter();
+    // The ledger is shown by Enter / calendar pick (see _showLedgerIfReady).
+    setState(() => toDate = pickedDate);
+  }
+
+  /// Enter on To Date shows the ledger (as picking a date did before).
+  void _showLedgerIfReady() {
+    if (fromDate != null && toDate != null && _partyCode != null) _applyDateFilter();
   }
 
   // ==================== CARD 2: FINANCIAL BALANCES ====================

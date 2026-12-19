@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'package:real_web_rough_entry_system/common/components/focus_on_open.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -120,9 +121,14 @@ class UserFormScreenState extends State<UserFormScreen>
       TextEditingController();
   final RxString _reportRightsSearchQuery = ''.obs;
 
+  /// Bottom toolbar "+ Add" button; focused when the form opens.
+  final FocusNode _toolbarAddFocus = FocusNode();
+
   @override
   void initState() {
     super.initState();
+    // Default focus on the bottom toolbar + Add button when the form opens.
+    focusAddButtonOnOpen(this, _toolbarAddFocus);
     _moduleTabController = TabController(length: 4, vsync: this);
     _moduleTabController.addListener(_handleTabChange);
 
@@ -155,6 +161,7 @@ class UserFormScreenState extends State<UserFormScreen>
 
   @override
   void dispose() {
+    _toolbarAddFocus.dispose();
     _listWorker?.dispose();
     _desiWorker?.dispose();
     _moduleTabController.removeListener(_handleTabChange);
@@ -412,6 +419,8 @@ class UserFormScreenState extends State<UserFormScreen>
 
       if (success) {
         _clearFormFields();
+        // Success popup closed -> focus the toolbar + Add button.
+        focusAddButtonAfterCancel(this, _toolbarAddFocus);
         _filterUsers(_searchFilterController.text);
       }
     } else {
@@ -436,6 +445,8 @@ class UserFormScreenState extends State<UserFormScreen>
 
       if (success) {
         _clearFormFields();
+        // Success popup closed -> focus the toolbar + Add button.
+        focusAddButtonAfterCancel(this, _toolbarAddFocus);
         _filterUsers(_searchFilterController.text);
       }
     }
@@ -454,6 +465,8 @@ class UserFormScreenState extends State<UserFormScreen>
     if (success) {
       _selectedUserId.value = 0;
       _clearFormFields();
+      // Success popup closed -> focus the toolbar + Add button.
+      focusAddButtonAfterCancel(this, _toolbarAddFocus);
       _filterUsers(_searchFilterController.text);
     }
   }
@@ -1444,6 +1457,7 @@ class UserFormScreenState extends State<UserFormScreen>
             // Add Button
             AppButton(
               text: 'Add',
+              focusNode: _toolbarAddFocus,
               icon: Icons.add_rounded,
               onPressed:
                   (!_isEnabled && !_isFromEdit) ? () => _enableFields() : null,
@@ -1475,7 +1489,7 @@ class UserFormScreenState extends State<UserFormScreen>
               text: 'Cancel',
               icon: Icons.refresh_rounded,
               variant: AppButtonVariant.secondary,
-              onPressed: (_isEnabled || _isFromEdit) ? _clearFormFields : null,
+              onPressed: cancelThenFocusAdd(this, _toolbarAddFocus, (_isEnabled || _isFromEdit) ? _clearFormFields : null),
             ),
 
             // Exit Button

@@ -6,7 +6,7 @@ import 'package:real_web_rough_entry_system/common/components/app_button.dart';
 import 'package:real_web_rough_entry_system/common/components/app_data_grid.dart';
 import 'package:real_web_rough_entry_system/common/components/app_dropdown.dart';
 import 'package:real_web_rough_entry_system/common/components/app_shortcuts.dart';
-import 'package:real_web_rough_entry_system/common/components/app_text_field.dart';
+import 'package:real_web_rough_entry_system/common/components/app_date_field.dart';
 import 'package:real_web_rough_entry_system/common/widgets.dart';
 import 'package:real_web_rough_entry_system/header.dart';
 import 'package:real_web_rough_entry_system/report/cash_bank_report.dart';
@@ -774,40 +774,20 @@ class _ReportScreenState extends State<ReportScreen> {
     tabController.removeTab(tabController.currentIndex.value);
   }
 
-  Future<void> _pickFromDate() async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: fromDate ?? DateTime.now(),
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2100),
-    );
-    if (picked != null) {
-      setState(() {
-        fromDate = picked;
-        fromDateController.text = DateFormat('dd-MM-yyyy').format(picked);
-      });
-      _applyFilters();
-      // Cash And Bank: opening balance and rows are worked out for the dates
-      if (_isCashBank || _isTrialBalance || _isTrialBalanceNew) _loadServerReport();
-    }
+  /// From Date typed / picked / cleared (empty = no From Date).
+  void _onFromDateChanged(DateTime? picked) {
+    setState(() => fromDate = picked);
+    _applyFilters();
+    // Cash And Bank: opening balance and rows are worked out for the dates
+    if (_isCashBank || _isTrialBalance || _isTrialBalanceNew) _loadServerReport();
   }
 
-  Future<void> _pickToDate() async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: toDate ?? DateTime.now(),
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2100),
-    );
-    if (picked != null) {
-      setState(() {
-        toDate = picked;
-        toDateController.text = DateFormat('dd-MM-yyyy').format(picked);
-      });
-      _applyFilters();
-      // As On Date report: balances are worked out again for the new date
-      if (_isAsOnReport || _isCashBank || _isTrialBalance || _isTrialBalanceNew) _loadServerReport();
-    }
+  /// To Date / As On Date typed / picked / cleared.
+  void _onToDateChanged(DateTime? picked) {
+    setState(() => toDate = picked);
+    _applyFilters();
+    // As On Date report: balances are worked out again for the new date
+    if (_isAsOnReport || _isCashBank || _isTrialBalance || _isTrialBalanceNew) _loadServerReport();
   }
 
   int get _recordCount {
@@ -1168,51 +1148,28 @@ class _ReportScreenState extends State<ReportScreen> {
               final bool asOn = _isAsOnReport;
               // Stock reports: stock as of now, dates not used
               final bool stock = _isAnyStock;
-              final fromDateField = AppTextField(
+              final fromDateField = AppDateField(
                 label: 'From Date',
                 controller: fromDateController,
-                readOnly: true,
                 // As On Date reports use only the To Date ("As On Date")
                 enabled: !asOn && !stock,
                 hintText: (asOn || stock) ? 'Not used' : null,
-                onTap: (asOn || stock) ? null : _pickFromDate,
+                allowEmpty: true,
+                moveNextOnPick: false,
                 prefixIcon: Icon(Icons.calendar_today_rounded, size: 15, color: AppColors.textMuted),
-                suffixIcon: fromDate != null
-                    ? IconButton(
-                        icon: const Icon(Icons.clear, size: 15),
-                        onPressed: () {
-                          setState(() {
-                            fromDate = null;
-                            fromDateController.clear();
-                          });
-                          _applyFilters();
-                          if (_isCashBank || _isTrialBalance || _isTrialBalanceNew) _loadServerReport();
-                        },
-                      )
-                    : null,
+                onDateChanged: _onFromDateChanged,
               );
 
-              final toDateField = AppTextField(
+              final toDateField = AppDateField(
                 label: asOn ? 'As On Date' : 'To Date',
                 controller: toDateController,
-                readOnly: true,
                 enabled: !stock,
                 hintText: stock ? 'Not used' : null,
-                onTap: stock ? null : _pickToDate,
+                // As On Date must keep a date; To Date can be cleared
+                allowEmpty: !asOn,
+                moveNextOnPick: false,
                 prefixIcon: Icon(Icons.calendar_today_rounded, size: 15, color: AppColors.textMuted),
-                suffixIcon: toDate != null && !asOn
-                    ? IconButton(
-                        icon: const Icon(Icons.clear, size: 15),
-                        onPressed: () {
-                          setState(() {
-                            toDate = null;
-                            toDateController.clear();
-                          });
-                          _applyFilters();
-                          if (_isCashBank || _isTrialBalance || _isTrialBalanceNew) _loadServerReport();
-                        },
-                      )
-                    : null,
+                onDateChanged: _onToDateChanged,
               );
 
               // Dropdown filters of this report, right after the To Date

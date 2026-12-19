@@ -420,7 +420,8 @@ class TradeDetailsDataGridSource extends DataGridSource {
         _Col('Wt', 'Wt', _ColType.weight),
         _Col('AvgRate', 'Avg Rate', _ColType.rate),
         _Col('AmountRs', 'Amount', _ColType.money),
-        if (isPurchase) _Col('NetAmountRs', 'Net Amt', _ColType.money),
+        // Net Rs Amount (Polish Sale: NetRsAmount; Purchase: NetAmtRs)
+        _Col('NetAmountRs', 'Net Amt', _ColType.money),
         if (!isPurchase) _Col('GstAmountRs', 'GST', _ColType.money),
         _Col('RoundOfRs', 'Round Of', _ColType.money),
         _Col('FinalAmountRs', 'Final Amt', _ColType.money),

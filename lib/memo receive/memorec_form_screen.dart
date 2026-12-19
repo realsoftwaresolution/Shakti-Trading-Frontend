@@ -1,15 +1,18 @@
 import 'package:flutter/gestures.dart';
+import 'package:real_web_rough_entry_system/common/components/focus_on_open.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 import 'package:syncfusion_flutter_datagrid/datagrid.dart';
 
+import 'package:real_web_rough_entry_system/common/components/add_more_entry_dialog.dart';
 import 'package:real_web_rough_entry_system/app_theme.dart';
 import 'package:real_web_rough_entry_system/common/components/app_button.dart';
 import 'package:real_web_rough_entry_system/common/components/app_data_grid.dart';
 import 'package:real_web_rough_entry_system/common/components/app_dropdown.dart';
 import 'package:real_web_rough_entry_system/common/components/app_shortcuts.dart';
+import 'package:real_web_rough_entry_system/common/components/app_date_field.dart';
 import 'package:real_web_rough_entry_system/common/components/app_text_field.dart';
 import 'package:real_web_rough_entry_system/common/widgets.dart';
 import 'package:real_web_rough_entry_system/controllers/default_controller.dart';
@@ -50,7 +53,7 @@ class MemoRecFormScreenState extends State<MemoRecFormScreen> {
 
   // Item Quick Entry Controllers
   final TextEditingController invNoItemController = TextEditingController();
-  final TextEditingController pcsController = TextEditingController(text: '1');
+  final TextEditingController pcsController = TextEditingController(text: '0');
   final TextEditingController wtController = TextEditingController(text: '0.000');
   final TextEditingController rateRsController = TextEditingController(text: '0.00');
   final TextEditingController amountRsController = TextEditingController(text: '0.00');
@@ -59,7 +62,7 @@ class MemoRecFormScreenState extends State<MemoRecFormScreen> {
   final TextEditingController penWtController = TextEditingController(text: Dec.zero(Dec.weight));
 
   // New Return-Specific Line Controllers (Editable)
-  final TextEditingController recPcsController = TextEditingController(text: '1');
+  final TextEditingController recPcsController = TextEditingController(text: '0');
   final TextEditingController recWtController = TextEditingController(text: Dec.zero(Dec.weight));
   final TextEditingController saleWtController = TextEditingController(text: Dec.zero(Dec.weight));
   final TextEditingController outWtController = TextEditingController(text: Dec.zero(Dec.weight));
@@ -78,6 +81,7 @@ class MemoRecFormScreenState extends State<MemoRecFormScreen> {
   final FocusNode _outWtFocus = FocusNode();
   final FocusNode _lossWtFocus = FocusNode();
   final FocusNode _searchKeyBoardFocus = FocusNode();
+  final FocusNode _saveFocus = FocusNode();
 
   final DataGridController _dataGridController = DataGridController();
   final ScrollController _itemsTableScrollController = ScrollController();
@@ -93,7 +97,7 @@ class MemoRecFormScreenState extends State<MemoRecFormScreen> {
 
   // Selected Entry Quick-Fill Observables
   final RxString _selectedEntryId = ''.obs;
-  final RxString _selectedItemType = 'ROUGH'.obs;
+  final RxString _selectedItemType = 'POLISH/REJECTION'.obs;
   final RxString _selectedClarity = ''.obs;
   final RxString _selectedCharni = ''.obs;
   final RxString _selectedQuality = ''.obs;
@@ -220,9 +224,14 @@ class MemoRecFormScreenState extends State<MemoRecFormScreen> {
     }
   }
 
+  /// Bottom toolbar "+ Add" button; focused when the form opens.
+  final FocusNode _toolbarAddFocus = FocusNode();
+
   @override
   void initState() {
     super.initState();
+    // Default focus on the bottom toolbar + Add button when the form opens.
+    focusAddButtonOnOpen(this, _toolbarAddFocus);
     _addListeners();
     memoRecDataGridSource.value = List.of(defaultController.memoRecList);
 
@@ -263,6 +272,7 @@ class MemoRecFormScreenState extends State<MemoRecFormScreen> {
 
   @override
   void dispose() {
+    _toolbarAddFocus.dispose();
     _listWorker?.dispose();
     _userListWorker?.dispose();
     recWtController.removeListener(_calculateTotalWeight);
@@ -300,6 +310,7 @@ class MemoRecFormScreenState extends State<MemoRecFormScreen> {
     _outWtFocus.dispose();
     _lossWtFocus.dispose();
     _searchKeyBoardFocus.dispose();
+    _saveFocus.dispose();
     _itemsTableScrollController.dispose();
     super.dispose();
   }
@@ -340,30 +351,6 @@ class MemoRecFormScreenState extends State<MemoRecFormScreen> {
     }
     if (defaultController.userModelList.isEmpty) {
       defaultController.getUserData();
-    }
-  }
-
-  // ==================== DATE PICKER ====================
-
-  Future<void> _openDatePicker() async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: selectedDate ?? DateTime.now(),
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2100),
-    );
-    if (picked != null) {
-      setState(() {
-        selectedDate = picked;
-        dateController.text = DateFormat('dd-MM-yyyy').format(picked);
-      });
-      Future.delayed(const Duration(milliseconds: 50), () {
-        if (_isFromManagerEnabled) {
-          _fromManagerFocus.requestFocus();
-        } else {
-          _brokerFocus.requestFocus();
-        }
-      });
     }
   }
 
@@ -730,7 +717,7 @@ class MemoRecFormScreenState extends State<MemoRecFormScreen> {
   void _clearEntryInputs() {
     _editingEntryIndex = null;
     _selectedEntryId.value = '';
-    _selectedItemType.value = 'ROUGH';
+    _selectedItemType.value = 'POLISH/REJECTION';
     invNoItemController.clear();
     _selectedRoughPurMstID.value = null;
     _selectedClarity.value = '';
@@ -741,7 +728,7 @@ class MemoRecFormScreenState extends State<MemoRecFormScreen> {
     _selectedRoughTypeCode.value = '1';
     descripController.clear();
 
-    pcsController.text = '1';
+    pcsController.text = '0';
     wtController.text = '0.000';
     rateRsController.text = '0.00';
     amountRsController.text = '0.00';
@@ -829,8 +816,11 @@ class MemoRecFormScreenState extends State<MemoRecFormScreen> {
       'description': descripController.text.trim(),
     };
 
+    final bool isNewRow = !(_editingEntryIndex != null &&
+        _editingEntryIndex! < recEntries.length);
+
     setState(() {
-      if (_editingEntryIndex != null && _editingEntryIndex! < recEntries.length) {
+      if (!isNewRow) {
         recEntries[_editingEntryIndex!] = entryData;
         _editingEntryIndex = null;
       } else {
@@ -839,7 +829,19 @@ class MemoRecFormScreenState extends State<MemoRecFormScreen> {
       _clearEntryInputs();
     });
 
-    _entryFocus.requestFocus();
+    if (!isNewRow) {
+      _entryFocus.requestFocus();
+      return;
+    }
+    _askAddMoreEntry();
+  }
+
+  /// After a new row is added: "Add More Entry?" - Yes goes back to Entry for
+  /// the next row, No moves on to Save (this form has no footer).
+  Future<void> _askAddMoreEntry() async {
+    final bool addMore = await showAddMoreEntryDialog();
+    if (!mounted) return;
+    focusAfterDialog(addMore ? _entryFocus : _saveFocus);
   }
 
   void _editEntry(int index) {
@@ -1293,37 +1295,22 @@ class MemoRecFormScreenState extends State<MemoRecFormScreen> {
                   prefixIcon: const Icon(Icons.tag_rounded, size: 16),
                 );
 
-                final dateField = Focus(
-                  onKeyEvent: (node, event) {
-                    if (event is KeyDownEvent &&
-                        (event.logicalKey == LogicalKeyboardKey.enter ||
-                            event.logicalKey == LogicalKeyboardKey.numpadEnter)) {
-                      if (_isFromManagerEnabled) {
-                        _fromManagerFocus.requestFocus();
-                      } else {
-                        _brokerFocus.requestFocus();
-                      }
-                      return KeyEventResult.handled;
+                final dateField = AppDateField(
+                  label: 'Date :',
+                  controller: dateController,
+                  focusNode: _dateFocus,
+                  onSubmitted: () {
+                    if (_isFromManagerEnabled) {
+                      _fromManagerFocus.requestFocus();
+                    } else {
+                      _brokerFocus.requestFocus();
                     }
-                    return KeyEventResult.ignored;
                   },
-                  child: AppTextField(
-                    label: 'Date :',
-                    controller: dateController,
-                    focusNode: _dateFocus,
-                    nextFocusNode: _isFromManagerEnabled ? _fromManagerFocus : _brokerFocus,
-                    onFieldSubmitted: (_) {
-                      if (_isFromManagerEnabled) {
-                        _fromManagerFocus.requestFocus();
-                      } else {
-                        _brokerFocus.requestFocus();
-                      }
-                    },
-                    enabled: _isEnabled && !_isFromEdit,
-                    readOnly: true,
-                    prefixIcon: const Icon(Icons.calendar_today_rounded, size: 16),
-                    onTap: (_isEnabled && !_isFromEdit) ? _openDatePicker : null,
-                  ),
+                  enabled: _isEnabled && !_isFromEdit,
+                  prefixIcon: const Icon(Icons.calendar_today_rounded, size: 16),
+                  onDateChanged: (d) {
+                    if (d != null) setState(() => selectedDate = d);
+                  },
                 );
 
                 final fromManagerField = Obx(
@@ -2274,6 +2261,7 @@ class MemoRecFormScreenState extends State<MemoRecFormScreen> {
         children: [
           AppButton(
             text: 'Add',
+            focusNode: _toolbarAddFocus,
             icon: Icons.add_rounded,
             onPressed: !_isEnabled ? () => _enableFields() : null,
           ),
@@ -2293,6 +2281,7 @@ class MemoRecFormScreenState extends State<MemoRecFormScreen> {
           Obx(() => AppButton(
                 text: 'Save',
                 icon: Icons.save_rounded,
+                focusNode: _saveFocus,
                 isLoading: defaultController.isLoading.value,
                 onPressed: _isEnabled ? _handleSave : null,
               )),
@@ -2306,7 +2295,7 @@ class MemoRecFormScreenState extends State<MemoRecFormScreen> {
             text: 'Cancel',
             icon: Icons.cancel_outlined,
             variant: AppButtonVariant.secondary,
-            onPressed: (_isEnabled || _isFromEdit) ? _handleCancel : null,
+            onPressed: cancelThenFocusAdd(this, _toolbarAddFocus, (_isEnabled || _isFromEdit) ? _handleCancel : null),
           ),
           AppButton(
             text: 'Exit',
@@ -2395,47 +2384,45 @@ class MemoRecFormScreenState extends State<MemoRecFormScreen> {
                 ),
                 child: LayoutBuilder(
                   builder: (context, constraints) {
-                    final fromDateField = AppTextField(
+                    final fromDateField = AppDateField(
                       label: 'From Date',
                       controller: fromDateController,
-                      readOnly: true,
                       prefixIcon: Icon(Icons.date_range_rounded, size: 16, color: AppColors.primary),
-                      onTap: () async {
-                        final picked = await showDatePicker(
-                          context: context,
-                          initialDate: fromDate ?? DateTime.now(),
-                          firstDate: DateTime(2000),
-                          lastDate: DateTime(2100),
-                        );
-                        if (picked != null) {
+                      allowEmpty: true,
+                      moveNextOnPick: false,
+                      onDateChanged: (picked) {
+                        if (picked == null) {
                           setState(() {
+                            fromDate = null;
+                          });
+                          return;
+                        }
+                        setState(() {
                             fromDate = picked;
                             fromDateController.text = DateFormat('dd-MM-yyyy').format(picked);
                             if (toDate != null) _applyDateFilter();
                           });
-                        }
                       },
                     );
 
-                    final toDateField = AppTextField(
+                    final toDateField = AppDateField(
                       label: 'To Date',
                       controller: toDateController,
-                      readOnly: true,
                       prefixIcon: Icon(Icons.date_range_rounded, size: 16, color: AppColors.primary),
-                      onTap: () async {
-                        final picked = await showDatePicker(
-                          context: context,
-                          initialDate: toDate ?? DateTime.now(),
-                          firstDate: DateTime(2000),
-                          lastDate: DateTime(2100),
-                        );
-                        if (picked != null) {
+                      allowEmpty: true,
+                      moveNextOnPick: false,
+                      onDateChanged: (picked) {
+                        if (picked == null) {
                           setState(() {
+                            toDate = null;
+                          });
+                          return;
+                        }
+                        setState(() {
                             toDate = picked;
                             toDateController.text = DateFormat('dd-MM-yyyy').format(picked);
                             if (fromDate != null) _applyDateFilter();
                           });
-                        }
                       },
                     );
 

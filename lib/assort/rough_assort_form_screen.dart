@@ -1,7 +1,9 @@
 import 'package:flutter/cupertino.dart';
+import 'package:real_web_rough_entry_system/common/components/focus_on_open.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
+import 'package:real_web_rough_entry_system/common/components/add_more_entry_dialog.dart';
 import 'package:real_web_rough_entry_system/app_theme.dart';
 import 'package:real_web_rough_entry_system/assort/rough_assort_datagrid.dart';
 import 'package:real_web_rough_entry_system/assort/rough_assort_mst_model.dart';
@@ -40,6 +42,7 @@ class RoughAssortFormScreenState extends State<RoughAssortFormScreen> {
   final FocusNode _roughFocNode = FocusNode();
   final FocusNode _wtFocus = FocusNode();
   final FocusNode _rateFocus = FocusNode();
+  final FocusNode _saveFocus = FocusNode();
 
   final DataGridController _dataGridController = DataGridController();
 
@@ -82,9 +85,14 @@ class RoughAssortFormScreenState extends State<RoughAssortFormScreen> {
     return parcelTotalWeight - totalAssWt - (_isFromEdit ? assortWt : 0.0);
   }
 
+  /// Bottom toolbar "+ Add" button; focused when the form opens.
+  final FocusNode _toolbarAddFocus = FocusNode();
+
   @override
   void initState() {
     super.initState();
+    // Default focus on the bottom toolbar + Add button when the form opens.
+    focusAddButtonOnOpen(this, _toolbarAddFocus);
     wtController.addListener(_updateAmount);
     rateController.addListener(_updateAmount);
     roughAssortMstDataGridSource.value = defaultController.roughAssortMstList;
@@ -106,6 +114,7 @@ class RoughAssortFormScreenState extends State<RoughAssortFormScreen> {
 
   @override
   void dispose() {
+    _toolbarAddFocus.dispose();
     _listWorker?.dispose();
     wtController.dispose();
     rateController.dispose();
@@ -115,6 +124,7 @@ class RoughAssortFormScreenState extends State<RoughAssortFormScreen> {
     _roughFocNode.dispose();
     _wtFocus.dispose();
     _rateFocus.dispose();
+    _saveFocus.dispose();
     super.dispose();
   }
 
@@ -182,9 +192,15 @@ class RoughAssortFormScreenState extends State<RoughAssortFormScreen> {
       selectedRoughId.value = '';
     });
 
-    Future.delayed(const Duration(milliseconds: 100), () {
-      _roughFocNode.requestFocus();
-    });
+    _askAddMoreEntry();
+  }
+
+  /// After a row is added: "Add More Entry?" - Yes goes back to Assort Type
+  /// for the next row, No moves on to Save Voucher.
+  Future<void> _askAddMoreEntry() async {
+    final bool addMore = await showAddMoreEntryDialog();
+    if (!mounted) return;
+    focusAfterDialog(addMore ? _roughFocNode : _saveFocus);
   }
 
   Future<void> _saveVoucher() async {
@@ -901,6 +917,7 @@ class RoughAssortFormScreenState extends State<RoughAssortFormScreen> {
           if (!_isEnabled)
             AppButton(
               text: 'Add Voucher',
+              focusNode: _toolbarAddFocus,
               icon: Icons.add_rounded,
               variant: AppButtonVariant.primary,
               onPressed: _enableFields,
@@ -910,6 +927,7 @@ class RoughAssortFormScreenState extends State<RoughAssortFormScreen> {
               text: _isFromEdit ? 'Update Voucher' : 'Save Voucher',
               icon: Icons.save_rounded,
               variant: AppButtonVariant.primary,
+              focusNode: _saveFocus,
               onPressed: _saveVoucher,
             ),
             const SizedBox(width: 8),
@@ -926,7 +944,7 @@ class RoughAssortFormScreenState extends State<RoughAssortFormScreen> {
               text: 'Cancel',
               icon: Icons.clear_rounded,
               variant: AppButtonVariant.secondary,
-              onPressed: _cancel,
+              onPressed: cancelThenFocusAdd(this, _toolbarAddFocus, _cancel),
             ),
             const SizedBox(width: 8),
           ],

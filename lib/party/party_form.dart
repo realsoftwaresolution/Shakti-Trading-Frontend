@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:real_web_rough_entry_system/common/components/focus_on_open.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:real_web_rough_entry_system/app_theme.dart';
@@ -109,9 +110,14 @@ class PartyFormState extends State<PartyForm> {
   RxList<PartyMstModel> partyGridList = <PartyMstModel>[].obs;
   Worker? _listWorker;
 
+  /// Bottom toolbar "+ Add" button; focused when the form opens.
+  final FocusNode _toolbarAddFocus = FocusNode();
+
   @override
   void initState() {
     super.initState();
+    // Default focus on the bottom toolbar + Add button when the form opens.
+    focusAddButtonOnOpen(this, _toolbarAddFocus);
     partyGridList.value = List.of(defaultController.partyMstList);
 
     _listWorker = ever(defaultController.partyMstList, (list) {
@@ -151,6 +157,7 @@ class PartyFormState extends State<PartyForm> {
 
   @override
   void dispose() {
+    _toolbarAddFocus.dispose();
     _listWorker?.dispose();
     _codeController.dispose();
     _nameController.dispose();
@@ -373,6 +380,8 @@ class PartyFormState extends State<PartyForm> {
 
     await defaultController.getPartyData(force: true);
     _clearFormFields();
+    // Success popup closed -> focus the toolbar + Add button.
+    focusAddButtonAfterCancel(this, _toolbarAddFocus);
     partyGridList.value = List.of(defaultController.partyMstList);
   }
 
@@ -385,6 +394,8 @@ class PartyFormState extends State<PartyForm> {
     await defaultController.deletePartyData(id: selectedPartyMstID.value);
     await defaultController.getPartyData(force: true);
     _clearFormFields();
+    // Success popup closed -> focus the toolbar + Add button.
+    focusAddButtonAfterCancel(this, _toolbarAddFocus);
     partyGridList.value = List.of(defaultController.partyMstList);
   }
 
@@ -1472,6 +1483,7 @@ class PartyFormState extends State<PartyForm> {
             // Add Button
             AppButton(
               text: 'Add',
+              focusNode: _toolbarAddFocus,
               icon: Icons.add_rounded,
               onPressed: (!_isEnabled && !_isFromEdit) ? () => _enableFields() : null,
             ),
@@ -1502,7 +1514,7 @@ class PartyFormState extends State<PartyForm> {
               text: 'Cancel',
               icon: Icons.refresh_rounded,
               variant: AppButtonVariant.secondary,
-              onPressed: (_isEnabled || _isFromEdit) ? _clearFormFields : null,
+              onPressed: cancelThenFocusAdd(this, _toolbarAddFocus, (_isEnabled || _isFromEdit) ? _clearFormFields : null),
             ),
 
             // Exit Button

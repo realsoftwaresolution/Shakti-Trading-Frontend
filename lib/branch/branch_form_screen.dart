@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'package:real_web_rough_entry_system/common/components/focus_on_open.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -54,9 +55,14 @@ class BranchFormScreenState extends State<BranchFormScreen> {
   bool _isEnabled = false;
   bool _isFromEdit = false;
 
+  /// Bottom toolbar "+ Add" button; focused when the form opens.
+  final FocusNode _toolbarAddFocus = FocusNode();
+
   @override
   void initState() {
     super.initState();
+    // Default focus on the bottom toolbar + Add button when the form opens.
+    focusAddButtonOnOpen(this, _toolbarAddFocus);
     _branchSource = BranchDataGridSource(defaultController.branchModelList);
     _listWorker = ever(defaultController.branchModelList, (list) {
       if (mounted) {
@@ -71,6 +77,7 @@ class BranchFormScreenState extends State<BranchFormScreen> {
 
   @override
   void dispose() {
+    _toolbarAddFocus.dispose();
     _listWorker?.dispose();
     _codeController.dispose();
     _nameController.dispose();
@@ -191,6 +198,8 @@ class BranchFormScreenState extends State<BranchFormScreen> {
     }
     await defaultController.getBranchData(companyCodeParam: defaultController.companyCode.value);
     _clearFormFields();
+    // Success popup closed -> focus the toolbar + Add button.
+    focusAddButtonAfterCancel(this, _toolbarAddFocus);
   }
 
   Future<void> _handleDelete() async {
@@ -212,6 +221,8 @@ class BranchFormScreenState extends State<BranchFormScreen> {
     );
     await defaultController.getBranchData(companyCodeParam: defaultController.companyCode.value);
     _clearFormFields();
+    // Success popup closed -> focus the toolbar + Add button.
+    focusAddButtonAfterCancel(this, _toolbarAddFocus);
   }
 
   void _loadFromRow(DataGridRow row) {
@@ -472,6 +483,7 @@ class BranchFormScreenState extends State<BranchFormScreen> {
           if (!_isEnabled)
             AppButton(
               text: 'Add',
+              focusNode: _toolbarAddFocus,
               icon: Icons.add_rounded,
               variant: AppButtonVariant.primary,
               onPressed: () => _enableFields(),
@@ -498,7 +510,7 @@ class BranchFormScreenState extends State<BranchFormScreen> {
               text: 'Cancel',
               icon: Icons.clear_rounded,
               variant: AppButtonVariant.secondary,
-              onPressed: _clearFormFields,
+              onPressed: cancelThenFocusAdd(this, _toolbarAddFocus, _clearFormFields),
             ),
             const SizedBox(width: 8),
           ],

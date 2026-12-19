@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'package:real_web_rough_entry_system/common/components/focus_on_open.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -51,9 +52,14 @@ class AssortFormScreenState extends State<AssortFormScreen> {
   final RxList<AssortMst> assortDataGridSource = <AssortMst>[].obs;
   Worker? _listWorker;
 
+  /// Bottom toolbar "+ Add" button; focused when the form opens.
+  final FocusNode _toolbarAddFocus = FocusNode();
+
   @override
   void initState() {
     super.initState();
+    // Default focus on the bottom toolbar + Add button when the form opens.
+    focusAddButtonOnOpen(this, _toolbarAddFocus);
     assortDataGridSource.value = defaultController.assortMstList;
 
     _listWorker = ever(defaultController.assortMstList, (list) {
@@ -71,6 +77,7 @@ class AssortFormScreenState extends State<AssortFormScreen> {
 
   @override
   void dispose() {
+    _toolbarAddFocus.dispose();
     _listWorker?.dispose();
     nameController.dispose();
     sortIdController.dispose();
@@ -141,6 +148,8 @@ class AssortFormScreenState extends State<AssortFormScreen> {
       _selectedTypeGroup.value = '';
       assortDataGridSource.value = defaultController.assortMstList;
     });
+    // Success popup closed -> focus the toolbar + Add button.
+    focusAddButtonAfterCancel(this, _toolbarAddFocus);
   }
 
   Future<void> _deleteAssort() async {
@@ -159,6 +168,8 @@ class AssortFormScreenState extends State<AssortFormScreen> {
       _selectedTypeGroup.value = '';
       assortDataGridSource.value = defaultController.assortMstList;
     });
+    // Success popup closed -> focus the toolbar + Add button.
+    focusAddButtonAfterCancel(this, _toolbarAddFocus);
   }
 
   void _cancel() {
@@ -401,6 +412,7 @@ class AssortFormScreenState extends State<AssortFormScreen> {
           if (!_isEnabled)
             AppButton(
               text: 'Add',
+              focusNode: _toolbarAddFocus,
               icon: Icons.add_rounded,
               variant: AppButtonVariant.primary,
               onPressed: _enableFields,
@@ -426,7 +438,7 @@ class AssortFormScreenState extends State<AssortFormScreen> {
               text: 'Cancel',
               icon: Icons.clear_rounded,
               variant: AppButtonVariant.secondary,
-              onPressed: _cancel,
+              onPressed: cancelThenFocusAdd(this, _toolbarAddFocus, _cancel),
             ),
             const SizedBox(width: 8),
           ],

@@ -1,15 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:real_web_rough_entry_system/common/components/focus_on_open.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart' as pdf;
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
+import 'package:real_web_rough_entry_system/common/components/add_more_entry_dialog.dart';
 import 'package:real_web_rough_entry_system/app_theme.dart';
 import 'package:real_web_rough_entry_system/common/components/app_button.dart';
 import 'package:real_web_rough_entry_system/common/components/app_data_grid.dart';
 import 'package:real_web_rough_entry_system/common/components/app_dropdown.dart';
 import 'package:real_web_rough_entry_system/common/components/app_shortcuts.dart';
+import 'package:real_web_rough_entry_system/common/components/app_date_field.dart';
 import 'package:real_web_rough_entry_system/common/components/app_text_field.dart';
 import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 import 'package:real_web_rough_entry_system/common/widgets.dart';
@@ -140,6 +143,7 @@ class ReassortmentFormScreenState extends State<ReassortmentFormScreen> {
   final FocusNode _pcFocus = FocusNode();
   final FocusNode _wtFocus = FocusNode();
   final FocusNode _rateFocus = FocusNode();
+  final FocusNode _saveFocus = FocusNode();
 
   List<Map<String, dynamic>> entries = [];
   int? _editingEntryIndex;
@@ -203,25 +207,16 @@ class ReassortmentFormScreenState extends State<ReassortmentFormScreen> {
   int _balPc(_StockRow r) => r.stockPc - r.pc + (_addedByKey[r.key]?.pc ?? 0);
   double _balWt(_StockRow r) => r.stockWt - r.wt + (_addedByKey[r.key]?.wt ?? 0);
 
+  /// Bottom toolbar "+ Add" button; focused when the form opens.
+  final FocusNode _toolbarAddFocus = FocusNode();
+
   @override
   void initState() {
     super.initState();
+    // Default focus on the bottom toolbar + Add button when the form opens.
+    focusAddButtonOnOpen(this, _toolbarAddFocus);
     wtController.addListener(_updateEntryAmount);
     rateController.addListener(_updateEntryAmount);
-    _dateFocus.onKeyEvent = (node, event) {
-      if (event is KeyDownEvent) {
-        if (event.logicalKey == LogicalKeyboardKey.enter || event.logicalKey == LogicalKeyboardKey.numpadEnter) {
-          _focusFirstStockRow();
-          return KeyEventResult.handled;
-        }
-        if (event.logicalKey == LogicalKeyboardKey.space) {
-          if (_isEnabled) _openDatePicker();
-          return KeyEventResult.handled;
-        }
-      }
-      return KeyEventResult.ignored;
-    };
-
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (defaultController.userModelList.isEmpty) await defaultController.getUserData();
       if (defaultController.polishTypeModelList.isEmpty) defaultController.getPolishTypeData();
@@ -236,6 +231,7 @@ class ReassortmentFormScreenState extends State<ReassortmentFormScreen> {
 
   @override
   void dispose() {
+    _toolbarAddFocus.dispose();
     for (final r in _stock) {
       r.dispose();
     }
@@ -263,6 +259,7 @@ class ReassortmentFormScreenState extends State<ReassortmentFormScreen> {
       _pcFocus,
       _wtFocus,
       _rateFocus,
+      _saveFocus,
     ]) {
       f.dispose();
     }
@@ -359,24 +356,6 @@ class ReassortmentFormScreenState extends State<ReassortmentFormScreen> {
   String _name(String Function(dynamic) f, dynamic code) {
     if (code == null || code.toString().isEmpty || code.toString() == '0') return 'MIX';
     return f(code);
-  }
-
-  // ==================== DATE ====================
-  Future<void> _openDatePicker() async {
-    if (!_isEnabled) return;
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: selectedDate ?? DateTime.now(),
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2100),
-    );
-    if (picked != null) {
-      setState(() {
-        selectedDate = picked;
-        dateController.text = DateFormat('dd-MM-yyyy').format(picked);
-      });
-    }
-    _focusFirstStockRow();
   }
 
   // ==================== STOCK ====================
@@ -540,15 +519,28 @@ class ReassortmentFormScreenState extends State<ReassortmentFormScreen> {
       'diffRate': diff.toStringAsFixed(Dec.rateRs),
       'diffAmt': (diff * wt).toStringAsFixed(Dec.amountRs),
     };
+    final bool isNewRow = _editingEntryIndex == null;
     setState(() {
-      if (_editingEntryIndex != null) {
+      if (!isNewRow) {
         entries[_editingEntryIndex!] = entry;
       } else {
         entries.add(entry);
       }
       _clearEntryInputs();
     });
-    _shapeFocus.requestFocus();
+    if (!isNewRow) {
+      _shapeFocus.requestFocus();
+      return;
+    }
+    _askAddMoreEntry();
+  }
+
+  /// After a new row is added: "Add More Entry?" - Yes goes back to the
+  /// entry row for the next item, No moves on to Save.
+  Future<void> _askAddMoreEntry() async {
+    final bool addMore = await showAddMoreEntryDialog();
+    if (!mounted) return;
+    focusAfterDialog(addMore ? _shapeFocus : _saveFocus);
   }
 
   void _loadEntryForEdit(int index) {
@@ -978,14 +970,16 @@ class ReassortmentFormScreenState extends State<ReassortmentFormScreen> {
           prefixIcon: const Icon(Icons.person_rounded, size: 16),
           onChanged: _onManagerChanged,
         ));
-    final dateField = AppTextField(
+    final dateField = AppDateField(
       label: 'Date :',
       controller: dateController,
       focusNode: _dateFocus,
       enabled: _isEnabled,
-      readOnly: true,
       prefixIcon: const Icon(Icons.calendar_today_rounded, size: 16),
-      onTap: _isEnabled ? _openDatePicker : null,
+      onSubmitted: _focusFirstStockRow,
+      onDateChanged: (d) {
+        if (d != null) setState(() => selectedDate = d);
+      },
     );
     final idField = AppTextField(label: 'ID :', controller: idController, enabled: false, readOnly: true, hintText: 'Auto');
     return Card(
@@ -1628,9 +1622,9 @@ class ReassortmentFormScreenState extends State<ReassortmentFormScreen> {
             spacing: 8,
             runSpacing: 8,
             children: [
-              if (!_isEnabled) AppButton(text: 'Add', icon: Icons.add_circle_outline_rounded, onPressed: _enableFields),
+              if (!_isEnabled) AppButton(text: 'Add', focusNode: _toolbarAddFocus, icon: Icons.add_circle_outline_rounded, onPressed: _enableFields),
               // no Edit: a saved Reassortment can only be viewed, printed or deleted
-              if (_isEnabled) AppButton(text: 'Save', icon: Icons.save_rounded, isLoading: saving, onPressed: _handleSave),
+              if (_isEnabled) AppButton(text: 'Save', icon: Icons.save_rounded, focusNode: _saveFocus, isLoading: saving, onPressed: _handleSave),
               if (_isFromEdit)
                 AppButton(
                   text: 'Delete',
@@ -1644,7 +1638,7 @@ class ReassortmentFormScreenState extends State<ReassortmentFormScreen> {
                   text: 'Cancel',
                   variant: AppButtonVariant.outline,
                   icon: Icons.cancel_outlined,
-                  onPressed: () => _handleCancel(force: !_isEnabled),
+                  onPressed: cancelThenFocusAdd(this, _toolbarAddFocus, () => _handleCancel(force: !_isEnabled)),
                 ),
               AppButton(
                 text: 'Exit',

@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:real_web_rough_entry_system/common/components/focus_on_open.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
+import 'package:real_web_rough_entry_system/common/components/add_more_entry_dialog.dart';
 import 'package:real_web_rough_entry_system/app_theme.dart';
 import 'package:real_web_rough_entry_system/common/components/app_button.dart';
 import 'package:real_web_rough_entry_system/common/components/app_data_grid.dart';
 import 'package:real_web_rough_entry_system/common/components/app_dropdown.dart';
 import 'package:real_web_rough_entry_system/common/components/app_shortcuts.dart';
+import 'package:real_web_rough_entry_system/common/components/app_date_field.dart';
 import 'package:real_web_rough_entry_system/common/components/app_text_field.dart';
 import 'package:real_web_rough_entry_system/common/widgets.dart';
 import 'package:real_web_rough_entry_system/controllers/default_controller.dart';
@@ -190,41 +193,16 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
 
   double get avgRateDollar => totalWt == 0 ? 0.0 : totalAmountDollar / totalWt;
 
+  /// Bottom toolbar "+ Add" button; focused when the form opens.
+  final FocusNode _toolbarAddFocus = FocusNode();
+
   @override
   void initState() {
     super.initState();
+    // Default focus on the bottom toolbar + Add button when the form opens.
+    focusAddButtonOnOpen(this, _toolbarAddFocus);
     crIdController.text = defaultController.effectiveCrId;
     wtController.addListener(_updateItemAmount);
-
-    _dateFocus.onKeyEvent = (node, event) {
-      if (event is KeyDownEvent) {
-        if (event.logicalKey == LogicalKeyboardKey.enter ||
-            event.logicalKey == LogicalKeyboardKey.numpadEnter) {
-          _partyFocus.requestFocus();
-          return KeyEventResult.handled;
-        }
-        if (event.logicalKey == LogicalKeyboardKey.space) {
-          if (_isEnabled) _openDatePicker();
-          return KeyEventResult.handled;
-        }
-      }
-      return KeyEventResult.ignored;
-    };
-
-    _dueDateFocus.onKeyEvent = (node, event) {
-      if (event is KeyDownEvent) {
-        if (event.logicalKey == LogicalKeyboardKey.enter ||
-            event.logicalKey == LogicalKeyboardKey.numpadEnter) {
-          _currencyFocus.requestFocus();
-          return KeyEventResult.handled;
-        }
-        if (event.logicalKey == LogicalKeyboardKey.space) {
-          if (_isEnabled) _openDueDatePicker();
-          return KeyEventResult.handled;
-        }
-      }
-      return KeyEventResult.ignored;
-    };
 
     polishPurchaseGridSource.value =
         List<PolishPurchaseModel>.from(defaultController.polishPurchaseList);
@@ -267,6 +245,7 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
 
   @override
   void dispose() {
+    _toolbarAddFocus.dispose();
     _listWorker?.dispose();
 
     idController.dispose();
@@ -340,46 +319,26 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
     super.dispose();
   }
 
-  // ==================== DATE PICKERS ====================
-  Future<void> _openDatePicker() async {
-    if (!_isEnabled) return;
-    final DateTime now = DateTime.now();
-    DateTime? picked = await showDatePicker(
-      context: context,
-      initialDate: selectedDate ?? now,
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2100),
-    );
-    if (picked != null) {
-      setState(() {
-        selectedDate = picked;
-        dateController.text = DateFormat('dd-MM-yyyy').format(picked);
-        _recalculateDueDate();
-      });
-    }
-    _partyFocus.requestFocus();
+  // ==================== DATE FIELDS ====================
+  void _onInvDateChanged(DateTime? picked) {
+    if (picked == null) return;
+    setState(() {
+      selectedDate = picked;
+      dateController.text = DateFormat('dd-MM-yyyy').format(picked);
+      _recalculateDueDate();
+    });
   }
 
-  Future<void> _openDueDatePicker() async {
-    if (!_isEnabled) return;
-    final DateTime initial = selectedDate ?? DateTime.now();
-    DateTime? picked = await showDatePicker(
-      context: context,
-      initialDate: initial,
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2100),
-    );
-    if (picked != null) {
-      setState(() {
-        dueDate = picked.toIso8601String();
-        dueDateController.text = DateFormat('dd-MM-yyyy').format(picked);
-        if (selectedDate != null) {
-          final diff = picked.difference(selectedDate!).inDays;
-          dueDaysController.text = diff > 0 ? diff.toString() : '0';
-        }
-      });
-    }
-    _currencyFocus.requestFocus();
+  void _onDueDateChanged(DateTime? picked) {
+    if (picked == null) return;
+    setState(() {
+      dueDate = picked.toIso8601String();
+      dueDateController.text = DateFormat('dd-MM-yyyy').format(picked);
+      if (selectedDate != null) {
+        final diff = picked.difference(selectedDate!).inDays;
+        dueDaysController.text = diff > 0 ? diff.toString() : '0';
+      }
+    });
   }
 
   void _recalculateDueDate() {
@@ -807,8 +766,10 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
       'amountDollar': (wt * rateD).toStringAsFixed(Dec.amountDollar),
     };
 
+    final bool isNewRow = _editingEntryIndex == null;
+
     setState(() {
-      if (_editingEntryIndex != null) {
+      if (!isNewRow) {
         entries[_editingEntryIndex!] = entryData;
       } else {
         entries.add(entryData);
@@ -817,7 +778,24 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
       _updateCalculations();
     });
 
-    _polishTypeFocus.requestFocus();
+    if (!isNewRow) {
+      _polishTypeFocus.requestFocus();
+      return;
+    }
+    _askAddMoreEntry();
+  }
+
+  /// After a new row is added: "Add More Entry?" - Yes goes back to Polish
+  /// Type for the next row, No moves on to the footer (Brokerage).
+  Future<void> _askAddMoreEntry() async {
+    final bool addMore = await showAddMoreEntryDialog();
+    if (!mounted) return;
+    if (addMore) {
+      focusAfterDialog(_polishTypeFocus);
+    } else {
+      focusAfterDialog(_footBroChkFocus,
+          fallbacks: [_footBroFocus, _footRoundFocus, _remarksFocus]);
+    }
   }
 
   void _loadEntryForEdit(int index) {
@@ -1472,52 +1450,50 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
             children: [
               SizedBox(
                 width: 150,
-                child: AppTextField(
+                child: AppDateField(
                   label: 'From Date :',
                   controller: fromDateController,
-                  readOnly: true,
                   prefixIcon:
                       const Icon(Icons.calendar_today_rounded, size: 16),
-                  onTap: () async {
-                    DateTime? picked = await showDatePicker(
-                      context: context,
-                      initialDate: fromDate ?? DateTime.now(),
-                      firstDate: DateTime(2000),
-                      lastDate: DateTime(2100),
-                    );
-                    if (picked != null) {
+                  allowEmpty: true,
+                  moveNextOnPick: false,
+                  onDateChanged: (picked) {
+                    if (picked == null) {
                       setState(() {
+                        fromDate = null;
+                      });
+                      return;
+                    }
+                    setState(() {
                         fromDate = picked;
                         fromDateController.text =
                             DateFormat('dd-MMM-yy').format(picked);
                       });
-                    }
                   },
                 ),
               ),
               const SizedBox(width: 12),
               SizedBox(
                 width: 150,
-                child: AppTextField(
+                child: AppDateField(
                   label: 'To :',
                   controller: toDateController,
-                  readOnly: true,
                   prefixIcon:
                       const Icon(Icons.calendar_today_rounded, size: 16),
-                  onTap: () async {
-                    DateTime? picked = await showDatePicker(
-                      context: context,
-                      initialDate: toDate ?? DateTime.now(),
-                      firstDate: DateTime(2000),
-                      lastDate: DateTime(2100),
-                    );
-                    if (picked != null) {
+                  allowEmpty: true,
+                  moveNextOnPick: false,
+                  onDateChanged: (picked) {
+                    if (picked == null) {
                       setState(() {
+                        toDate = null;
+                      });
+                      return;
+                    }
+                    setState(() {
                         toDate = picked;
                         toDateController.text =
                             DateFormat('dd-MMM-yy').format(picked);
                       });
-                    }
                   },
                 ),
               ),
@@ -1938,17 +1914,16 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
                           onFieldSubmitted: (_) => _dateFocus.requestFocus(),
                         );
 
-                        final dateField = AppTextField(
+                        final dateField = AppDateField(
                           label: 'Inv Date :',
                           controller: dateController,
                           focusNode: _dateFocus,
                           nextFocusNode: _partyFocus,
                           enabled: _isEnabled,
-                          readOnly: true,
                           prefixIcon: const Icon(Icons.calendar_today_rounded,
                               size: 16),
-                          onTap: _isEnabled ? _openDatePicker : null,
-                          onFieldSubmitted: (_) => _partyFocus.requestFocus(),
+                          onDateChanged: _onInvDateChanged,
+                          onSubmitted: () => _partyFocus.requestFocus(),
                         );
 
                         final partyField = Obx(
@@ -2002,17 +1977,16 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
                               _currencyFocus.requestFocus(),
                         );
 
-                        final dueDateField = AppTextField(
+                        final dueDateField = AppDateField(
                           label: 'Due Date :',
                           controller: dueDateController,
                           focusNode: _dueDateFocus,
                           enabled: _isEnabled,
-                          readOnly: true,
                           prefixIcon: const Icon(Icons.calendar_today_rounded,
                               size: 16),
                           hintText: 'dd-MM-yyyy',
-                          onTap: _isEnabled ? _openDueDatePicker : null,
-                          onFieldSubmitted: (_) =>
+                          onDateChanged: _onDueDateChanged,
+                          onSubmitted: () =>
                               _currencyFocus.requestFocus(),
                         );
 
@@ -2453,6 +2427,7 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
                     if (!_isEnabled)
                       AppButton(
                         text: 'Add',
+                        focusNode: _toolbarAddFocus,
                         icon: Icons.add_circle_outline_rounded,
                         onPressed: () => _enableFields(),
                       ),
@@ -2483,7 +2458,7 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
                         text: 'Cancel',
                         variant: AppButtonVariant.outline,
                         icon: Icons.cancel_outlined,
-                        onPressed: _handleCancel,
+                        onPressed: cancelThenFocusAdd(this, _toolbarAddFocus, _handleCancel),
                       ),
                     AppButton(
                       text: 'Exit',

@@ -41,6 +41,8 @@ class PartyOutstandingRow {
   final String brokerName;
   final int pcs;
   final double wt;
+  /// Net Rs Amount of the invoice (Polish Sale: NetRsAmount).
+  final double netAmt;
   final double invoiceAmt;
   final double paidAmt;
   final double balanceAmt;
@@ -66,6 +68,7 @@ class PartyOutstandingRow {
     required this.brokerName,
     required this.pcs,
     required this.wt,
+    this.netAmt = 0,
     required this.invoiceAmt,
     required this.paidAmt,
     required this.balanceAmt,
@@ -98,6 +101,7 @@ class PartyOutstandingRow {
         brokerName: (j['BrokerName'] ?? '').toString(),
         pcs: _i(j['Pcs']),
         wt: _d(j['Wt']),
+        netAmt: _d(j['NetAmt']),
         invoiceAmt: _d(j['InvoiceAmt']),
         paidAmt: _d(j['PaidAmt']),
         balanceAmt: _d(j['BalanceAmt']),
@@ -235,6 +239,9 @@ class PartyOutstandingDataGridSource extends DataGridSource {
   String get title => reportTitle;
   String get paidLabel => isPayable ? 'Paid Amt' : 'Received Amt';
 
+  /// "Net Amt" column (Net Rs Amount of the invoice) on the sale reports.
+  bool get showNet => !isPayable;
+
   List<DataGridRow> _rows = [];
   List<PartyOutstandingRow> _filtered = [];
 
@@ -355,6 +362,7 @@ class PartyOutstandingDataGridSource extends DataGridSource {
         'Party',
         'Broker',
         'Wt',
+        if (showNet) 'Net Amt',
         'Invoice Amt',
         paidLabel,
         'Balance',
@@ -371,6 +379,7 @@ class PartyOutstandingDataGridSource extends DataGridSource {
             DataGridCell<String>(columnName: 'Party', value: r.partyName),
             DataGridCell<String>(columnName: 'Broker', value: r.brokerName),
             DataGridCell<double>(columnName: 'Wt', value: r.wt),
+            if (showNet) DataGridCell<double>(columnName: 'Net Amt', value: r.netAmt),
             DataGridCell<double>(columnName: 'Invoice Amt', value: r.invoiceAmt),
             DataGridCell<double>(columnName: paidLabel, value: r.paidAmt),
             DataGridCell<double>(columnName: 'Balance', value: r.balanceAmt),
@@ -385,6 +394,7 @@ class PartyOutstandingDataGridSource extends DataGridSource {
         'Party',
         'Invoices',
         'Wt',
+        if (showNet) 'Net Amt',
         'Invoice Amt',
         paidLabel,
         'Balance',
@@ -404,6 +414,7 @@ class PartyOutstandingDataGridSource extends DataGridSource {
         party: g.first.partyName.isEmpty ? 'Party #${g.first.partyCode}' : g.first.partyName,
         count: g.length,
         wt: sum((r) => r.wt),
+        net: sum((r) => r.netAmt),
         inv: sum((r) => r.invoiceAmt),
         paid: sum((r) => r.paidAmt),
         bal: sum((r) => r.balanceAmt),
@@ -418,6 +429,7 @@ class PartyOutstandingDataGridSource extends DataGridSource {
               DataGridCell<String>(columnName: 'Party', value: p.party),
               DataGridCell<int>(columnName: 'Invoices', value: p.count),
               DataGridCell<double>(columnName: 'Wt', value: p.wt),
+              if (showNet) DataGridCell<double>(columnName: 'Net Amt', value: p.net),
               DataGridCell<double>(columnName: 'Invoice Amt', value: p.inv),
               DataGridCell<double>(columnName: paidLabel, value: p.paid),
               DataGridCell<double>(columnName: 'Balance', value: p.bal),
@@ -529,8 +541,8 @@ class PartyOutstandingDataGridSource extends DataGridSource {
 
   /// Totals shown in the summary row (column -> sum).
   List<String> get summedColumns => partyWise
-      ? ['Invoices', 'Wt', 'Invoice Amt', paidLabel, 'Balance', 'Overdue Amt']
-      : ['Wt', 'Invoice Amt', paidLabel, 'Balance'];
+      ? ['Invoices', 'Wt', if (showNet) 'Net Amt', 'Invoice Amt', paidLabel, 'Balance', 'Overdue Amt']
+      : ['Wt', if (showNet) 'Net Amt', 'Invoice Amt', paidLabel, 'Balance'];
 
   // ---------- PDF ----------
   Future<void> exportToPdf() async {
@@ -623,6 +635,7 @@ class _PartyTotal {
   final String party;
   final int count;
   final double wt;
+  final double net;
   final double inv;
   final double paid;
   final double bal;
@@ -633,6 +646,7 @@ class _PartyTotal {
     required this.party,
     required this.count,
     required this.wt,
+    this.net = 0,
     required this.inv,
     required this.paid,
     required this.bal,

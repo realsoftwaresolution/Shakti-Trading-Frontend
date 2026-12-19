@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:real_web_rough_entry_system/common/components/focus_on_open.dart';
 import 'dart:developer';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -11,6 +12,7 @@ import 'package:real_web_rough_entry_system/branch_transfer/branch_transfer_mst_
 import 'package:real_web_rough_entry_system/common/components/app_button.dart';
 import 'package:real_web_rough_entry_system/common/components/app_data_grid.dart';
 import 'package:real_web_rough_entry_system/common/components/app_dropdown.dart';
+import 'package:real_web_rough_entry_system/common/components/app_date_field.dart';
 import 'package:real_web_rough_entry_system/common/components/app_text_field.dart';
 import 'package:real_web_rough_entry_system/common/widgets.dart';
 import 'package:real_web_rough_entry_system/controllers/default_controller.dart';
@@ -175,6 +177,8 @@ class BranchTransferFormScreenState extends State<BranchTransferFormScreen> {
   @override
   void initState() {
     super.initState();
+    // Default focus on the bottom toolbar + Add button when the form opens.
+    focusAddButtonOnOpen(this, _addFocus);
     _selectedDate = DateTime.now();
     _dateController.text = DateFormat('dd-MM-yyyy').format(_selectedDate);
 
@@ -968,42 +972,6 @@ class BranchTransferFormScreenState extends State<BranchTransferFormScreen> {
     _tabController.closeCurrentTab();
   }
 
-  Future<void> _openDatePicker() async {
-    final DateTime? picked = await showDatePicker(
-      context: context,
-      initialDate: _selectedDate,
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2100),
-      builder: (context, child) {
-        return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: ColorScheme.light(
-              primary: AppColors.primary,
-              onPrimary: Colors.white,
-              surface: AppColors.surface,
-              onSurface: AppColors.textPrimary,
-            ),
-          ),
-          child: child!,
-        );
-      },
-    );
-    if (picked != null) {
-      setState(() {
-        _selectedDate = picked;
-        _dateController.text = DateFormat('dd-MM-yyyy').format(picked);
-      });
-    }
-
-    if (_isEnabled) {
-      Future.delayed(const Duration(milliseconds: 100), () {
-        if (mounted) {
-          _saveFocus.requestFocus();
-        }
-      });
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -1155,28 +1123,17 @@ class BranchTransferFormScreenState extends State<BranchTransferFormScreen> {
                 );
 
                 // 4. Date Field
-                final dateField = Focus(
-                  onKeyEvent: (node, event) {
-                    if (event is KeyDownEvent &&
-                        (event.logicalKey == LogicalKeyboardKey.enter ||
-                            event.logicalKey == LogicalKeyboardKey.numpadEnter)) {
-                      if (_isEnabled) {
-                        _openDatePicker();
-                      }
-                      return KeyEventResult.handled;
-                    }
-                    return KeyEventResult.ignored;
+                final dateField = AppDateField(
+                  label: 'Date',
+                  controller: _dateController,
+                  focusNode: _dateFocus,
+                  nextFocusNode: _saveFocus,
+                  enabled: _isEnabled,
+                  prefixIcon:
+                      const Icon(Icons.calendar_today_rounded, size: 16),
+                  onDateChanged: (d) {
+                    if (d != null) setState(() => _selectedDate = d);
                   },
-                  child: AppTextField(
-                    label: 'Date',
-                    controller: _dateController,
-                    focusNode: _dateFocus,
-                    readOnly: true,
-                    enabled: _isEnabled,
-                    prefixIcon:
-                        const Icon(Icons.calendar_today_rounded, size: 16),
-                    onTap: _isEnabled ? _openDatePicker : null,
-                  ),
                 );
 
                 if (isDesktop) {
@@ -1287,7 +1244,7 @@ class BranchTransferFormScreenState extends State<BranchTransferFormScreen> {
                 text: 'Cancel',
                 variant: AppButtonVariant.outline,
                 icon: Icons.cancel_outlined,
-                onPressed: _handleCancel,
+                onPressed: cancelThenFocusAdd(this, _addFocus, _handleCancel),
               ),
             AppButton(
               text: 'Search',
@@ -1982,52 +1939,50 @@ class BranchTransferFormScreenState extends State<BranchTransferFormScreen> {
             children: [
               SizedBox(
                 width: 150,
-                child: AppTextField(
+                child: AppDateField(
                   label: 'From Date :',
                   controller: _searchFromDateController,
-                  readOnly: true,
                   prefixIcon:
                       const Icon(Icons.calendar_today_rounded, size: 16),
-                  onTap: () async {
-                    DateTime? picked = await showDatePicker(
-                      context: context,
-                      initialDate: _searchFromDate ?? DateTime.now(),
-                      firstDate: DateTime(2000),
-                      lastDate: DateTime(2100),
-                    );
-                    if (picked != null) {
+                  allowEmpty: true,
+                  moveNextOnPick: false,
+                  onDateChanged: (picked) {
+                    if (picked == null) {
                       setState(() {
+                        _searchFromDate = null;
+                      });
+                      return;
+                    }
+                    setState(() {
                         _searchFromDate = picked;
                         _searchFromDateController.text =
                             DateFormat('dd-MM-yyyy').format(picked);
                       });
-                    }
                   },
                 ),
               ),
               const SizedBox(width: 12),
               SizedBox(
                 width: 150,
-                child: AppTextField(
+                child: AppDateField(
                   label: 'To :',
                   controller: _searchToDateController,
-                  readOnly: true,
                   prefixIcon:
                       const Icon(Icons.calendar_today_rounded, size: 16),
-                  onTap: () async {
-                    DateTime? picked = await showDatePicker(
-                      context: context,
-                      initialDate: _searchToDate ?? DateTime.now(),
-                      firstDate: DateTime(2000),
-                      lastDate: DateTime(2100),
-                    );
-                    if (picked != null) {
+                  allowEmpty: true,
+                  moveNextOnPick: false,
+                  onDateChanged: (picked) {
+                    if (picked == null) {
                       setState(() {
+                        _searchToDate = null;
+                      });
+                      return;
+                    }
+                    setState(() {
                         _searchToDate = picked;
                         _searchToDateController.text =
                             DateFormat('dd-MM-yyyy').format(picked);
                       });
-                    }
                   },
                 ),
               ),

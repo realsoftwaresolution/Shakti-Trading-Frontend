@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:real_web_rough_entry_system/common/components/focus_on_open.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
@@ -9,6 +10,7 @@ import 'package:real_web_rough_entry_system/common/components/app_button.dart';
 import 'package:real_web_rough_entry_system/common/components/app_data_grid.dart';
 import 'package:real_web_rough_entry_system/common/components/app_dropdown.dart';
 import 'package:real_web_rough_entry_system/common/components/app_shortcuts.dart';
+import 'package:real_web_rough_entry_system/common/components/app_date_field.dart';
 import 'package:real_web_rough_entry_system/common/components/app_text_field.dart';
 import 'package:real_web_rough_entry_system/common/widgets.dart';
 import 'package:real_web_rough_entry_system/controllers/default_controller.dart';
@@ -141,9 +143,14 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
   double get totalUAmtRsAccount => editAccountPartyCreditDebitDataGridSource.fold(
       0.0, (prev, e) => prev + (e.uAmtRs ?? 0.0));
 
+  /// Bottom toolbar "+ Add" button; focused when the form opens.
+  final FocusNode _toolbarAddFocus = FocusNode();
+
   @override
   void initState() {
     super.initState();
+    // Default focus on the bottom toolbar + Add button when the form opens.
+    focusAddButtonOnOpen(this, _toolbarAddFocus);
     selectedTypeAccountParty = widget.selectedTypeAccountParty ?? ''.obs;
     selectedTypeBookParty = widget.selectedTypeBookParty ?? ''.obs;
 
@@ -317,6 +324,7 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
 
   @override
   void dispose() {
+    _toolbarAddFocus.dispose();
     _listWorker?.dispose();
     jamaCreditController.removeListener(_onJamaChanged);
     udharDebitController.removeListener(_onUdharChanged);
@@ -380,7 +388,7 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
       final now = DateTime.now();
       selectedDate = now;
       paymentDay = DateFormat('EEEE').format(now);
-      dateController.text = '${DateFormat('dd-MM-yyyy').format(now)}     $paymentDay';
+      dateController.text = DateFormat('dd-MM-yyyy').format(now);
       Future.delayed(const Duration(milliseconds: 100), () {
         _dateFocus.requestFocus();
       });
@@ -407,24 +415,12 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
     }
   }
 
-  void _openDatePicker() async {
-    DateTime? pickedDate = await showDatePicker(
-      context: context,
-      initialDate: selectedDate ?? DateTime.now(),
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2101),
-    );
-
-    if (pickedDate != null) {
-      setState(() {
-        selectedDate = pickedDate;
-        paymentDay = DateFormat('EEEE').format(pickedDate);
-        dateController.text = '${DateFormat('dd-MM-yyyy').format(pickedDate)}     $paymentDay';
-      });
-      Future.delayed(const Duration(milliseconds: 100), () {
-        _checkNoFocus.requestFocus();
-      });
-    }
+  void _onPaymentDateChanged(DateTime? pickedDate) {
+    if (pickedDate == null) return;
+    setState(() {
+      selectedDate = pickedDate;
+      paymentDay = DateFormat('EEEE').format(pickedDate);
+    });
   }
 
   Future<void> _handleSave() async {
@@ -574,7 +570,7 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
       isFromEdit: true,
     ).toStringAsFixed(Dec.amountRs);
     checkNoController.text = selectedPaymentData.chequeNo ?? '';
-    dateController.text = formatDate(selectedPaymentData.paymentDate!, showDayOfWeek: true);
+    dateController.text = formatDate(selectedPaymentData.paymentDate!);
     selectedDate = dateFormat(selectedPaymentData.paymentDate!);
     paymentDay = selectedPaymentData.paymentDay;
     jamaCreditController.text = (selectedPaymentData.jAmtRs ?? 0.00).toStringAsFixed(Dec.amountRs);
@@ -1060,46 +1056,44 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
             builder: (context, constraints) {
               final isCompact = constraints.maxWidth < 700;
               final dateFields = [
-                AppTextField(
+                AppDateField(
                   label: 'From Date',
                   controller: fromDateController,
-                  readOnly: true,
                   prefixIcon: Icon(Icons.calendar_today_rounded, size: 16, color: AppColors.textSecondary),
-                  onTap: () async {
-                    final picked = await showDatePicker(
-                      context: context,
-                      initialDate: DateTime.now(),
-                      firstDate: DateTime(2000),
-                      lastDate: DateTime(2100),
-                    );
-                    if (picked != null) {
+                  allowEmpty: true,
+                  moveNextOnPick: false,
+                  onDateChanged: (picked) {
+                    if (picked == null) {
                       setState(() {
+                        fromDate = null;
+                      });
+                      return;
+                    }
+                    setState(() {
                         fromDate = picked;
                         fromDateController.text = DateFormat('dd-MM-yyyy').format(picked);
                         if (toDateController.text.isNotEmpty) _applyDateFilter();
                       });
-                    }
                   },
                 ),
-                AppTextField(
+                AppDateField(
                   label: 'To Date',
                   controller: toDateController,
-                  readOnly: true,
                   prefixIcon: Icon(Icons.calendar_today_rounded, size: 16, color: AppColors.textSecondary),
-                  onTap: () async {
-                    final picked = await showDatePicker(
-                      context: context,
-                      initialDate: DateTime.now(),
-                      firstDate: DateTime(2000),
-                      lastDate: DateTime(2100),
-                    );
-                    if (picked != null) {
+                  allowEmpty: true,
+                  moveNextOnPick: false,
+                  onDateChanged: (picked) {
+                    if (picked == null) {
                       setState(() {
+                        toDate = null;
+                      });
+                      return;
+                    }
+                    setState(() {
                         toDate = picked;
                         toDateController.text = DateFormat('dd-MM-yyyy').format(picked);
                         if (fromDateController.text.isNotEmpty) _applyDateFilter();
                       });
-                    }
                   },
                 ),
               ];
@@ -1446,24 +1440,15 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
                   ),
                 );
 
-                final dateField = Focus(
-                  onKeyEvent: (node, event) {
-                    if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.enter) {
-                      _openDatePicker();
-                      return KeyEventResult.handled;
-                    }
-                    return KeyEventResult.ignored;
-                  },
-                  child: AppTextField(
-                    label: 'Date (Press Enter for Picker)',
-                    controller: dateController,
-                    focusNode: _dateFocus,
-                    nextFocusNode: _checkNoFocus,
-                    enabled: _isEnabled,
-                    readOnly: true,
-                    prefixIcon: Icon(Icons.calendar_today_rounded, size: 16, color: AppColors.primary),
-                    onTap: _isEnabled ? _openDatePicker : null,
-                  ),
+                final dateField = AppDateField(
+                  // Day name is shown in the label so the box holds only the date.
+                  label: (paymentDay != null && paymentDay!.isNotEmpty) ? 'Date  ($paymentDay)' : 'Date',
+                  controller: dateController,
+                  focusNode: _dateFocus,
+                  nextFocusNode: _checkNoFocus,
+                  enabled: _isEnabled,
+                  prefixIcon: Icon(Icons.calendar_today_rounded, size: 16, color: AppColors.primary),
+                  onDateChanged: _onPaymentDateChanged,
                 );
 
                 final chequeField = AppTextField(
@@ -2099,6 +2084,7 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
         children: [
           AppButton(
             text: 'Add',
+            focusNode: _toolbarAddFocus,
             icon: Icons.add_rounded,
             onPressed: !_isEnabled ? () => _enableFields() : null,
           ),
@@ -2119,7 +2105,7 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
             text: 'Cancel',
             icon: Icons.cancel_outlined,
             variant: AppButtonVariant.secondary,
-            onPressed: _isEnabled ? _handleCancel : null,
+            onPressed: cancelThenFocusAdd(this, _toolbarAddFocus, _isEnabled ? _handleCancel : null),
           ),
           AppButton(
             text: 'Search',

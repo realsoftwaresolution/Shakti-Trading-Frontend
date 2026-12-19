@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'package:real_web_rough_entry_system/common/components/focus_on_open.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -48,9 +49,14 @@ class RoughTypeFormScreenState extends State<RoughTypeFormScreen> {
   bool _isEnabled = false;
   bool _isFromEdit = false;
 
+  /// Bottom toolbar "+ Add" button; focused when the form opens.
+  final FocusNode _toolbarAddFocus = FocusNode();
+
   @override
   void initState() {
     super.initState();
+    // Default focus on the bottom toolbar + Add button when the form opens.
+    focusAddButtonOnOpen(this, _toolbarAddFocus);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       defaultController.getRoughData(force: true);
     });
@@ -58,6 +64,7 @@ class RoughTypeFormScreenState extends State<RoughTypeFormScreen> {
 
   @override
   void dispose() {
+    _toolbarAddFocus.dispose();
     _codeController.dispose();
     _nameController.dispose();
     _sortIdController.dispose();
@@ -145,6 +152,8 @@ class RoughTypeFormScreenState extends State<RoughTypeFormScreen> {
     }
     await defaultController.getRoughData(force: true);
     _clearFormFields();
+    // Success popup closed -> focus the toolbar + Add button.
+    focusAddButtonAfterCancel(this, _toolbarAddFocus);
   }
 
   Future<void> _handleDelete() async {
@@ -163,6 +172,8 @@ class RoughTypeFormScreenState extends State<RoughTypeFormScreen> {
     await defaultController.deleteRoughTypeData(id: targetId);
     await defaultController.getRoughData(force: true);
     _clearFormFields();
+    // Success popup closed -> focus the toolbar + Add button.
+    focusAddButtonAfterCancel(this, _toolbarAddFocus);
   }
 
   void _loadFromRow(DataGridRow row) {
@@ -422,6 +433,7 @@ class RoughTypeFormScreenState extends State<RoughTypeFormScreen> {
           if (!_isEnabled)
             AppButton(
               text: 'Add',
+              focusNode: _toolbarAddFocus,
               icon: Icons.add_rounded,
               variant: AppButtonVariant.primary,
               onPressed: () => _enableFields(),
@@ -448,7 +460,7 @@ class RoughTypeFormScreenState extends State<RoughTypeFormScreen> {
               text: 'Cancel',
               icon: Icons.clear_rounded,
               variant: AppButtonVariant.secondary,
-              onPressed: _clearFormFields,
+              onPressed: cancelThenFocusAdd(this, _toolbarAddFocus, _clearFormFields),
             ),
             const SizedBox(width: 8),
           ],

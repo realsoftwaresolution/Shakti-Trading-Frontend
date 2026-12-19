@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:real_web_rough_entry_system/common/components/focus_on_open.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:printing/printing.dart';
+import 'package:real_web_rough_entry_system/common/components/add_more_entry_dialog.dart';
 import 'package:real_web_rough_entry_system/common/components/app_button.dart';
 import 'package:real_web_rough_entry_system/common/components/app_data_grid.dart';
 import 'package:real_web_rough_entry_system/common/components/app_dropdown.dart';
 import 'package:real_web_rough_entry_system/common/components/app_shortcuts.dart';
+import 'package:real_web_rough_entry_system/common/components/app_date_field.dart';
 import 'package:real_web_rough_entry_system/common/components/app_text_field.dart';
 import 'package:real_web_rough_entry_system/common/widgets.dart';
 import 'package:real_web_rough_entry_system/controllers/default_controller.dart';
@@ -218,9 +221,14 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
   double get totalAmount => totalAmountRs;
   double get totalRate => totalRateRs;
 
+  /// Bottom toolbar "+ Add" button; focused when the form opens.
+  final FocusNode _toolbarAddFocus = FocusNode();
+
   @override
   void initState() {
     super.initState();
+    // Default focus on the bottom toolbar + Add button when the form opens.
+    focusAddButtonOnOpen(this, _toolbarAddFocus);
     crIdController.text = defaultController.effectiveCrId;
     wtController.addListener(_updateItemAmount);
     purchaseDataGridSource.value = List<PurchaseDetailsModel>.from(defaultController.purchaseDataList);
@@ -260,6 +268,7 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
 
   @override
   void dispose() {
+    _toolbarAddFocus.dispose();
     _listWorker?.dispose();
 
     idController.dispose();
@@ -726,91 +735,64 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
     });
   }
 
-  void _openDatePicker() async {
-    DateTime? pickedDate = await showDatePicker(
-      context: context,
-      initialDate: selectedDate ?? DateTime.now(),
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2101),
+  void _onInvDateChanged(DateTime? pickedDate) {
+    if (pickedDate == null) return;
+    final now = DateTime.now();
+    final dateWithTime = DateTime(
+      pickedDate.year,
+      pickedDate.month,
+      pickedDate.day,
+      now.hour,
+      now.minute,
+      now.second,
+      now.millisecond,
     );
-
-    if (pickedDate != null) {
-      final now = DateTime.now();
-      final dateWithTime = DateTime(
-        pickedDate.year,
-        pickedDate.month,
-        pickedDate.day,
-        now.hour,
-        now.minute,
-        now.second,
-        now.millisecond,
-      );
-      setState(() {
-        selectedDate = dateWithTime;
-        dateController.text = DateFormat('dd-MM-yyyy').format(pickedDate);
-        if (dueDaysController.text.isNotEmpty) {
-          final days = int.tryParse(dueDaysController.text) ?? 0;
-          final calcDue = dateWithTime.add(Duration(days: days));
-          dueDate = formatToIsoUtc(calcDue);
-          dueDateController.text = DateFormat('dd-MM-yyyy').format(calcDue);
-        }
-      });
-      _recDateFocus.requestFocus();
-    }
+    setState(() {
+      selectedDate = dateWithTime;
+      dateController.text = DateFormat('dd-MM-yyyy').format(pickedDate);
+      if (dueDaysController.text.isNotEmpty) {
+        final days = int.tryParse(dueDaysController.text) ?? 0;
+        final calcDue = dateWithTime.add(Duration(days: days));
+        dueDate = formatToIsoUtc(calcDue);
+        dueDateController.text = DateFormat('dd-MM-yyyy').format(calcDue);
+      }
+    });
   }
 
-  void _openRecDatePicker() async {
-    DateTime? pickedDate = await showDatePicker(
-      context: context,
-      initialDate: selectedRecDate ?? DateTime.now(),
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2101),
+  void _onRecDateChanged(DateTime? pickedDate) {
+    if (pickedDate == null) return;
+    final now = DateTime.now();
+    final dateWithTime = DateTime(
+      pickedDate.year,
+      pickedDate.month,
+      pickedDate.day,
+      now.hour,
+      now.minute,
+      now.second,
+      now.millisecond,
     );
-
-    if (pickedDate != null) {
-      final now = DateTime.now();
-      final dateWithTime = DateTime(
-        pickedDate.year,
-        pickedDate.month,
-        pickedDate.day,
-        now.hour,
-        now.minute,
-        now.second,
-        now.millisecond,
-      );
-      setState(() {
-        selectedRecDate = dateWithTime;
-        recDateController.text = DateFormat('dd-MM-yyyy').format(pickedDate);
-      });
-      _siteFocus.requestFocus();
-    }
+    setState(() {
+      selectedRecDate = dateWithTime;
+      recDateController.text = DateFormat('dd-MM-yyyy').format(pickedDate);
+    });
   }
 
-  void _openSiteDatePicker() async {
-    DateTime? pickedDate = await showDatePicker(
-      context: context,
-      initialDate: selectedSiteDate ?? DateTime.now(),
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2101),
+  void _onSiteDateChanged(DateTime? pickedDate) {
+    if (pickedDate == null) { setState(() => selectedSiteDate = null); return; }
+    final now = DateTime.now();
+    final dateWithTime = DateTime(
+      pickedDate.year,
+      pickedDate.month,
+      pickedDate.day,
+      now.hour,
+      now.minute,
+      now.second,
+      now.millisecond,
     );
-
-    if (pickedDate != null) {
-      final now = DateTime.now();
-      final dateWithTime = DateTime(
-        pickedDate.year,
-        pickedDate.month,
-        pickedDate.day,
-        now.hour,
-        now.minute,
-        now.second,
-        now.millisecond,
-      );
-      setState(() {
-        selectedSiteDate = dateWithTime;
-        siteController.text = DateFormat('dd-MM-yyyy').format(pickedDate);
-      });
-      _billTypeFocus.requestFocus();
-    }
+    setState(() {
+      selectedSiteDate = dateWithTime;
+      siteController.text = DateFormat('dd-MM-yyyy').format(pickedDate);
+    });
   }
 
   String? _formatSiteDateForApi(String text) {
@@ -821,30 +803,22 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
     return formatToIsoUtc(text.trim());
   }
 
-  void _openDueDatePicker() async {
-    DateTime? pickedDate = await showDatePicker(
-      context: context,
-      initialDate: DateTime.now(),
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2101),
+  void _onDueDateChanged(DateTime? pickedDate) {
+    if (pickedDate == null) return;
+    final now = DateTime.now();
+    final dateWithTime = DateTime(
+      pickedDate.year,
+      pickedDate.month,
+      pickedDate.day,
+      now.hour,
+      now.minute,
+      now.second,
+      now.millisecond,
     );
-
-    if (pickedDate != null) {
-      final now = DateTime.now();
-      final dateWithTime = DateTime(
-        pickedDate.year,
-        pickedDate.month,
-        pickedDate.day,
-        now.hour,
-        now.minute,
-        now.second,
-        now.millisecond,
-      );
-      setState(() {
-        dueDate = formatToIsoUtc(dateWithTime);
-        dueDateController.text = DateFormat('dd-MM-yyyy').format(pickedDate);
-      });
-    }
+    setState(() {
+      dueDate = formatToIsoUtc(dateWithTime);
+      dueDateController.text = DateFormat('dd-MM-yyyy').format(pickedDate);
+    });
   }
 
   void _addEntry() {
@@ -897,10 +871,12 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
       'description': descripController.text.trim(),
     };
 
+    final bool isNewRow = !(_editingEntryIndex != null &&
+        _editingEntryIndex! >= 0 &&
+        _editingEntryIndex! < entries.length);
+
     setState(() {
-      if (_editingEntryIndex != null &&
-          _editingEntryIndex! >= 0 &&
-          _editingEntryIndex! < entries.length) {
+      if (!isNewRow) {
         entries[_editingEntryIndex!] = entryData;
       } else {
         entries.add(entryData);
@@ -910,7 +886,24 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
     });
 
     _updateCalculations();
-    _roughFocus.requestFocus();
+    if (!isNewRow) {
+      _roughFocus.requestFocus();
+      return;
+    }
+    _askAddMoreEntry();
+  }
+
+  /// After a new row is added: "Add More Entry?" - Yes goes back to Rough
+  /// Type for the next row, No moves on to the footer (Expense).
+  Future<void> _askAddMoreEntry() async {
+    final bool addMore = await showAddMoreEntryDialog();
+    if (!mounted) return;
+    if (addMore) {
+      focusAfterDialog(_roughFocus);
+    } else {
+      focusAfterDialog(_footExpChkFocus,
+          fallbacks: [_footExpFocus, _footRoundFocus, _footRemarkFocus]);
+    }
   }
 
   Future<void> _handleSave() async {
@@ -1403,46 +1396,44 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
             builder: (context, constraints) {
               final isCompact = constraints.maxWidth < 700;
               final dateFields = [
-                AppTextField(
+                AppDateField(
                   label: 'From Date',
                   controller: fromDateController,
-                  readOnly: true,
                   prefixIcon: const Icon(Icons.calendar_today_rounded, size: 16),
-                  onTap: () async {
-                    DateTime? picked = await showDatePicker(
-                      context: context,
-                      initialDate: DateTime.now(),
-                      firstDate: DateTime(2000),
-                      lastDate: DateTime(2100),
-                    );
-                    if (picked != null) {
+                  allowEmpty: true,
+                  moveNextOnPick: false,
+                  onDateChanged: (picked) {
+                    if (picked == null) {
                       setState(() {
+                        fromDate = null;
+                      });
+                      return;
+                    }
+                    setState(() {
                         fromDate = picked;
                         fromDateController.text = DateFormat('dd-MM-yyyy').format(picked);
                         if (toDateController.text.isNotEmpty) _applyDateFilter();
                       });
-                    }
                   },
                 ),
-                AppTextField(
+                AppDateField(
                   label: 'To Date',
                   controller: toDateController,
-                  readOnly: true,
                   prefixIcon: const Icon(Icons.calendar_today_rounded, size: 16),
-                  onTap: () async {
-                    DateTime? picked = await showDatePicker(
-                      context: context,
-                      initialDate: DateTime.now(),
-                      firstDate: DateTime(2000),
-                      lastDate: DateTime(2100),
-                    );
-                    if (picked != null) {
+                  allowEmpty: true,
+                  moveNextOnPick: false,
+                  onDateChanged: (picked) {
+                    if (picked == null) {
                       setState(() {
+                        toDate = null;
+                      });
+                      return;
+                    }
+                    setState(() {
                         toDate = picked;
                         toDateController.text = DateFormat('dd-MM-yyyy').format(picked);
                         if (fromDateController.text.isNotEmpty) _applyDateFilter();
                       });
-                    }
                   },
                 ),
               ];
@@ -2046,38 +2037,36 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
                           hintText: 'e.g. K44',
                         );
 
-                        final dateField = AppTextField(
+                        final dateField = AppDateField(
                           label: 'Inv Date',
                           controller: dateController,
                           focusNode: _dateFocus,
                           nextFocusNode: _recDateFocus,
                           enabled: _isEnabled,
-                          readOnly: true,
                           prefixIcon: const Icon(Icons.calendar_today_rounded, size: 16),
-                          onTap: _isEnabled ? _openDatePicker : null,
+                          onDateChanged: _onInvDateChanged,
                         );
 
-                        final recDateField = AppTextField(
+                        final recDateField = AppDateField(
                           label: 'Rec Date',
                           controller: recDateController,
                           focusNode: _recDateFocus,
                           nextFocusNode: _siteFocus,
                           enabled: _isEnabled,
-                          readOnly: true,
                           prefixIcon: const Icon(Icons.calendar_today_rounded, size: 16),
-                          onTap: _isEnabled ? _openRecDatePicker : null,
+                          onDateChanged: _onRecDateChanged,
                         );
 
-                        final siteField = AppTextField(
+                        final siteField = AppDateField(
                           label: 'Site',
                           controller: siteController,
                           focusNode: _siteFocus,
                           nextFocusNode: _billTypeFocus,
                           enabled: _isEnabled,
-                          readOnly: true,
                           prefixIcon: const Icon(Icons.calendar_today_rounded, size: 16),
                           hintText: 'dd-MM-yyyy',
-                          onTap: _isEnabled ? _openSiteDatePicker : null,
+                          onDateChanged: _onSiteDateChanged,
+                          allowEmpty: true,
                         );
 
                         final billTypeField = Obx(
@@ -2147,15 +2136,14 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
                           },
                         );
 
-                        final dueDateField = AppTextField(
+                        final dueDateField = AppDateField(
                           label: 'Due Date',
                           controller: dueDateController,
                           focusNode: _dueDateFocus,
                           enabled: _isEnabled,
-                          readOnly: true,
                           prefixIcon: const Icon(Icons.calendar_today_rounded, size: 16),
                           hintText: 'Auto Calculated',
-                          onTap: _isEnabled ? _openDueDatePicker : null,
+                          onDateChanged: _onDueDateChanged,
                         );
 
                         final currencyField = Obx(
@@ -2494,6 +2482,7 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
                     if (!_isEnabled)
                       AppButton(
                         text: 'Add',
+                        focusNode: _toolbarAddFocus,
                         icon: Icons.add_circle_outline_rounded,
                         onPressed: () => _enableFields(),
                       ),
@@ -2531,7 +2520,7 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
                         text: 'Cancel',
                         variant: AppButtonVariant.outline,
                         icon: Icons.cancel_outlined,
-                        onPressed: _handleCancel,
+                        onPressed: cancelThenFocusAdd(this, _toolbarAddFocus, _handleCancel),
                       ),
                     AppButton(
                       text: 'Search',

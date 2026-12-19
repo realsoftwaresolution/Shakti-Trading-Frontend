@@ -1,8 +1,10 @@
 import 'dart:math' as math;
+import 'package:real_web_rough_entry_system/common/components/focus_on_open.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
+import 'package:real_web_rough_entry_system/common/components/add_more_entry_dialog.dart';
 import 'package:real_web_rough_entry_system/charni/charni_model.dart';
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
@@ -14,6 +16,7 @@ import 'package:real_web_rough_entry_system/common/components/app_button.dart';
 import 'package:real_web_rough_entry_system/common/components/app_data_grid.dart';
 import 'package:real_web_rough_entry_system/common/components/app_dropdown.dart';
 import 'package:real_web_rough_entry_system/common/components/app_shortcuts.dart';
+import 'package:real_web_rough_entry_system/common/components/app_date_field.dart';
 import 'package:real_web_rough_entry_system/common/components/app_text_field.dart';
 import 'package:real_web_rough_entry_system/common/widgets.dart';
 import 'package:real_web_rough_entry_system/controllers/default_controller.dart';
@@ -58,7 +61,7 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
 
   // Quick Entry Controllers
   final TextEditingController invNoItemController = TextEditingController();
-  final TextEditingController pcsController = TextEditingController(text: '1');
+  final TextEditingController pcsController = TextEditingController(text: '0');
   final TextEditingController wtController = TextEditingController();
   final TextEditingController rateRsController = TextEditingController();
   final TextEditingController amountRsController = TextEditingController(text: '0.0000');
@@ -97,6 +100,7 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
   final FocusNode _rateDollarFocus = FocusNode();
   final FocusNode _penWtFocus = FocusNode();
   final FocusNode _searchKeyBoardFocus = FocusNode();
+  final FocusNode _saveFocus = FocusNode();
 
   final DataGridController _dataGridController = DataGridController();
 
@@ -108,7 +112,7 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
   final RxString _selectedCurrency = 'RS'.obs;
 
   // Item Quick Entry Observables
-  final RxString _selectedItemType = 'ROUGH'.obs;
+  final RxString _selectedItemType = 'POLISH/REJECTION'.obs;
   final RxString _selectedItemInvNo = ''.obs;
   final RxString _selectedQuality = ''.obs;
   final RxString _selectedShape = ''.obs;
@@ -255,63 +259,19 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
   double get totalAmount => totalAmountRs;
   double get totalRate => totalRateRs;
 
+  /// Bottom toolbar "+ Add" button; focused when the form opens.
+  final FocusNode _toolbarAddFocus = FocusNode();
+
   @override
   void initState() {
     super.initState();
+    // Default focus on the bottom toolbar + Add button when the form opens.
+    focusAddButtonOnOpen(this, _toolbarAddFocus);
     wtController.addListener(_updateItemAmountFromRs);
     rateRsController.addListener(_updateItemAmountFromRs);
     rateDollarController.addListener(_updateItemAmountFromDollar);
     dollarRateController.addListener(_updateItemAmountFromRs);
     termsController.addListener(_recalculateDueDate);
-
-    _dateFocus.onKeyEvent = (node, event) {
-      if (event is KeyDownEvent) {
-        if (event.logicalKey == LogicalKeyboardKey.enter ||
-            event.logicalKey == LogicalKeyboardKey.numpadEnter) {
-          _invDateFocus.requestFocus();
-          return KeyEventResult.handled;
-        }
-        if (event.logicalKey == LogicalKeyboardKey.space) {
-          if (_isEnabled && !_isFromEdit) _openDatePicker(isInvDate: false);
-          return KeyEventResult.handled;
-        }
-      }
-      return KeyEventResult.ignored;
-    };
-
-    _invDateFocus.onKeyEvent = (node, event) {
-      if (event is KeyDownEvent) {
-        if (event.logicalKey == LogicalKeyboardKey.enter ||
-            event.logicalKey == LogicalKeyboardKey.numpadEnter) {
-          _termsFocus.requestFocus();
-          return KeyEventResult.handled;
-        }
-        if (event.logicalKey == LogicalKeyboardKey.space) {
-          if (_isEnabled && !_isFromEdit) _openDatePicker(isInvDate: true);
-          return KeyEventResult.handled;
-        }
-      }
-      return KeyEventResult.ignored;
-    };
-
-    _dueDateFocus.onKeyEvent = (node, event) {
-      if (event is KeyDownEvent) {
-        if (event.logicalKey == LogicalKeyboardKey.enter ||
-            event.logicalKey == LogicalKeyboardKey.numpadEnter) {
-          if (_isFromManagerEnabled) {
-            _fromManagerFocus.requestFocus();
-          } else {
-            _brokerFocus.requestFocus();
-          }
-          return KeyEventResult.handled;
-        }
-        if (event.logicalKey == LogicalKeyboardKey.space) {
-          if (_isEnabled) _openDueDatePicker();
-          return KeyEventResult.handled;
-        }
-      }
-      return KeyEventResult.ignored;
-    };
 
     memoIssueDataGridSource.value = List.of(defaultController.memoIssueList);
 
@@ -387,6 +347,7 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
 
   @override
   void dispose() {
+    _toolbarAddFocus.dispose();
     _listWorker?.dispose();
     _userListWorker?.dispose();
 
@@ -447,6 +408,7 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
     _rateDollarFocus.dispose();
     _penWtFocus.dispose();
     _searchKeyBoardFocus.dispose();
+    _saveFocus.dispose();
     super.dispose();
   }
 
@@ -609,62 +571,21 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
     }
   }
 
-  void _openDatePicker({required bool isInvDate}) async {
-    DateTime? initial = isInvDate
-        ? (selectedInvDate ?? DateTime.now())
-        : (selectedDate ?? DateTime.now());
-
-    DateTime? pickedDate = await showDatePicker(
-      context: context,
-      initialDate: initial,
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2101),
-    );
-
-    if (pickedDate != null) {
-      setState(() {
-        if (isInvDate) {
-          selectedInvDate = pickedDate;
-          invDateController.text = DateFormat('dd-MM-yyyy').format(pickedDate);
-          _recalculateDueDate();
-        } else {
-          selectedDate = pickedDate;
-          dateController.text = DateFormat('dd-MM-yyyy').format(pickedDate);
-        }
-      });
-      Future.delayed(const Duration(milliseconds: 50), () {
-        if (isInvDate) {
-          _termsFocus.requestFocus();
-        } else {
-          _invDateFocus.requestFocus();
-        }
-      });
-    }
+  void _onDueDateChanged(DateTime? picked) {
+    if (picked == null) return;
+    setState(() {
+      dueDate = DateFormat('yyyy-MM-dd').format(picked);
+      final base = selectedInvDate ?? selectedDate ?? DateTime.now();
+      final diff = picked.difference(base).inDays;
+      termsController.text = diff >= 0 ? diff.toString() : '0';
+    });
   }
 
-  void _openDueDatePicker() async {
-    DateTime? initial = dueDate != null ? DateTime.tryParse(dueDate!) : DateTime.now();
-    DateTime? picked = await showDatePicker(
-      context: context,
-      initialDate: initial ?? DateTime.now(),
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2101),
-    );
-    if (picked != null) {
-      setState(() {
-        dueDate = DateFormat('yyyy-MM-dd').format(picked);
-        dueDateController.text = DateFormat('dd-MM-yyyy').format(picked);
-        final base = selectedInvDate ?? selectedDate ?? DateTime.now();
-        final diff = picked.difference(base).inDays;
-        termsController.text = diff >= 0 ? diff.toString() : '0';
-      });
-      Future.delayed(const Duration(milliseconds: 50), () {
-        if (_isFromManagerEnabled) {
-          _fromManagerFocus.requestFocus();
-        } else {
-          _brokerFocus.requestFocus();
-        }
-      });
+  void _goAfterDueDate() {
+    if (_isFromManagerEnabled) {
+      _fromManagerFocus.requestFocus();
+    } else {
+      _partyFocus.requestFocus();
     }
   }
 
@@ -837,26 +758,39 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
       'amount': amtRs.toStringAsFixed(Dec.amountRs),
     };
 
+    final bool isNewRow = !(_editingEntryIndex != null &&
+        _editingEntryIndex! >= 0 &&
+        _editingEntryIndex! < entries.length);
+
     setState(() {
-      if (_editingEntryIndex != null &&
-          _editingEntryIndex! >= 0 &&
-          _editingEntryIndex! < entries.length) {
+      if (!isNewRow) {
         entries[_editingEntryIndex!] = entryData;
       } else {
         entries.add(entryData);
       }
 
       _clearEntryInputs();
-      Future.delayed(const Duration(milliseconds: 50), () {
-        _typeFocus.requestFocus();
-      });
     });
+
+    if (!isNewRow) {
+      focusAfterDialog(_typeFocus);
+      return;
+    }
+    _askAddMoreEntry();
+  }
+
+  /// After a new row is added: "Add More Entry?" - Yes goes back to Type for
+  /// the next row, No moves on to Save (this form has no footer).
+  Future<void> _askAddMoreEntry() async {
+    final bool addMore = await showAddMoreEntryDialog();
+    if (!mounted) return;
+    focusAfterDialog(addMore ? _typeFocus : _saveFocus);
   }
 
   void _clearEntryInputs() {
     _editingEntryIndex = null;
     selectedItemDetId.value = '';
-    _selectedItemType.value = 'ROUGH';
+    _selectedItemType.value = 'POLISH/REJECTION';
     invNoItemController.clear();
     _selectedItemInvNo.value = '';
     _selectedQuality.value = '';
@@ -864,7 +798,7 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
     _selectedColor.value = '';
     _selectedClarity.value = '';
     _selectedCharni.value = '';
-    pcsController.text = '1';
+    pcsController.text = '0';
     wtController.clear();
     rateRsController.clear();
     amountRsController.text = '0.0000';
@@ -1222,14 +1156,14 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
   // ==================== DROPDOWNS ====================
 
   List<DropdownMenuItem<String>> get dropdownItemsType => const [
-        DropdownMenuItem<String>(
+    DropdownMenuItem<String>(
+      value: 'POLISH/REJECTION',
+      child: Text('POLISH/REJECTION', style: TextStyle(fontSize: 13)),
+    ),
+    DropdownMenuItem<String>(
           value: 'ROUGH',
           child: Text('ROUGH', style: TextStyle(fontSize: 13)),
-        ),
-        DropdownMenuItem<String>(
-          value: 'POLISH/REJECTION',
-          child: Text('POLISH/REJECTION', style: TextStyle(fontSize: 13)),
-        ),
+        )
       ];
 
   List<DropdownMenuItem<String>> get dropdownItemsCurrency => const [
@@ -1624,50 +1558,48 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
               builder: (context, constraints) {
                 final isCompact = constraints.maxWidth < 700;
                 final dateFields = [
-                  AppTextField(
+                  AppDateField(
                     label: 'From Date',
                     controller: fromDateController,
-                    readOnly: true,
                     prefixIcon: Icon(Icons.calendar_today_rounded,
                         size: 16, color: AppColors.textSecondary),
-                    onTap: () async {
-                      final picked = await showDatePicker(
-                        context: context,
-                        initialDate: DateTime.now(),
-                        firstDate: DateTime(2000),
-                        lastDate: DateTime(2100),
-                      );
-                      if (picked != null) {
+                    allowEmpty: true,
+                    moveNextOnPick: false,
+                    onDateChanged: (picked) {
+                      if (picked == null) {
                         setState(() {
+                          fromDate = null;
+                        });
+                        return;
+                      }
+                      setState(() {
                           fromDate = picked;
                           fromDateController.text =
                               DateFormat('dd-MM-yyyy').format(picked);
                           if (toDateController.text.isNotEmpty) _applyDateFilter();
                         });
-                      }
                     },
                   ),
-                  AppTextField(
+                  AppDateField(
                     label: 'To Date',
                     controller: toDateController,
-                    readOnly: true,
                     prefixIcon: Icon(Icons.calendar_today_rounded,
                         size: 16, color: AppColors.textSecondary),
-                    onTap: () async {
-                      final picked = await showDatePicker(
-                        context: context,
-                        initialDate: DateTime.now(),
-                        firstDate: DateTime(2000),
-                        lastDate: DateTime(2100),
-                      );
-                      if (picked != null) {
+                    allowEmpty: true,
+                    moveNextOnPick: false,
+                    onDateChanged: (picked) {
+                      if (picked == null) {
                         setState(() {
+                          toDate = null;
+                        });
+                        return;
+                      }
+                      setState(() {
                           toDate = picked;
                           toDateController.text =
                               DateFormat('dd-MM-yyyy').format(picked);
                           if (fromDateController.text.isNotEmpty) _applyDateFilter();
                         });
-                      }
                     },
                   ),
                 ];
@@ -1921,29 +1853,16 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
                   prefixIcon: const Icon(Icons.tag_rounded, size: 16),
                 );
 
-                final dateField = Focus(
-                  onKeyEvent: (node, event) {
-                    if (event is KeyDownEvent &&
-                        (event.logicalKey == LogicalKeyboardKey.enter ||
-                            event.logicalKey == LogicalKeyboardKey.numpadEnter)) {
-                      _invDateFocus.requestFocus();
-                      return KeyEventResult.handled;
-                    }
-                    return KeyEventResult.ignored;
+                final dateField = AppDateField(
+                  label: 'Date :',
+                  controller: dateController,
+                  focusNode: _dateFocus,
+                  nextFocusNode: _invDateFocus,
+                  enabled: _isEnabled && !_isFromEdit,
+                  prefixIcon: const Icon(Icons.calendar_today_rounded, size: 16),
+                  onDateChanged: (d) {
+                    if (d != null) setState(() => selectedDate = d);
                   },
-                  child: AppTextField(
-                    label: 'Date :',
-                    controller: dateController,
-                    focusNode: _dateFocus,
-                    nextFocusNode: _invDateFocus,
-                    onFieldSubmitted: (_) => _invDateFocus.requestFocus(),
-                    enabled: _isEnabled && !_isFromEdit,
-                    readOnly: true,
-                    prefixIcon: const Icon(Icons.calendar_today_rounded, size: 16),
-                    onTap: (_isEnabled && !_isFromEdit)
-                        ? () => _openDatePicker(isInvDate: false)
-                        : null,
-                  ),
                 );
 
                 final memoNoField = AppTextField(
@@ -1959,41 +1878,32 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
                   prefixIcon: const Icon(Icons.receipt_long_rounded, size: 16),
                 );
 
-                final invDateField = Focus(
-                  onKeyEvent: (node, event) {
-                    if (event is KeyDownEvent &&
-                        (event.logicalKey == LogicalKeyboardKey.enter ||
-                            event.logicalKey == LogicalKeyboardKey.numpadEnter)) {
-                      _termsFocus.requestFocus();
-                      return KeyEventResult.handled;
-                    }
-                    return KeyEventResult.ignored;
+                final invDateField = AppDateField(
+                  label: 'Inv Date :',
+                  controller: invDateController,
+                  focusNode: _invDateFocus,
+                  nextFocusNode: _termsFocus,
+                  enabled: _isEnabled && !_isFromEdit,
+                  prefixIcon: const Icon(Icons.calendar_month_rounded, size: 16),
+                  onDateChanged: (d) {
+                    if (d == null) return;
+                    setState(() {
+                      selectedInvDate = d;
+                      _recalculateDueDate();
+                    });
                   },
-                  child: AppTextField(
-                    label: 'Inv Date :',
-                    controller: invDateController,
-                    focusNode: _invDateFocus,
-                    nextFocusNode: _termsFocus,
-                    onFieldSubmitted: (_) => _termsFocus.requestFocus(),
-                    enabled: _isEnabled && !_isFromEdit,
-                    readOnly: true,
-                    prefixIcon: const Icon(Icons.calendar_month_rounded, size: 16),
-                    onTap: (_isEnabled && !_isFromEdit)
-                        ? () => _openDatePicker(isInvDate: true)
-                        : null,
-                  ),
                 );
 
                 final termsField = AppTextField(
                   label: 'Terms :',
                   controller: termsController,
                   focusNode: _termsFocus,
-                  nextFocusNode: _isFromManagerEnabled ? _fromManagerFocus : _brokerFocus,
+                  nextFocusNode: _isFromManagerEnabled ? _fromManagerFocus : _partyFocus,
                   onFieldSubmitted: (_) {
                     if (_isFromManagerEnabled) {
                       _fromManagerFocus.requestFocus();
                     } else {
-                      _brokerFocus.requestFocus();
+                      _partyFocus.requestFocus();
                     }
                   },
                   enabled: _isEnabled,
@@ -2002,29 +1912,14 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
                   prefixIcon: const Icon(Icons.timelapse_rounded, size: 16),
                 );
 
-                final dueDateField = Focus(
-                  onKeyEvent: (node, event) {
-                    if (event is KeyDownEvent &&
-                        (event.logicalKey == LogicalKeyboardKey.enter ||
-                            event.logicalKey == LogicalKeyboardKey.numpadEnter)) {
-                      if (_isFromManagerEnabled) {
-                        _fromManagerFocus.requestFocus();
-                      } else {
-                        _brokerFocus.requestFocus();
-                      }
-                      return KeyEventResult.handled;
-                    }
-                    return KeyEventResult.ignored;
-                  },
-                  child: AppTextField(
-                    label: 'Due Date :',
-                    controller: dueDateController,
-                    focusNode: _dueDateFocus,
-                    enabled: _isEnabled,
-                    readOnly: true,
-                    prefixIcon: const Icon(Icons.event_available_rounded, size: 16),
-                    onTap: _isEnabled ? _openDueDatePicker : null,
-                  ),
+                final dueDateField = AppDateField(
+                  label: 'Due Date :',
+                  controller: dueDateController,
+                  focusNode: _dueDateFocus,
+                  onSubmitted: _goAfterDueDate,
+                  enabled: _isEnabled,
+                  prefixIcon: const Icon(Icons.event_available_rounded, size: 16),
+                  onDateChanged: _onDueDateChanged,
                 );
 
                 // Row 2 Fields: From Manager, Broker, Broker Mo. No, Currency, Dollar Rate
@@ -2035,7 +1930,7 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
                     items: _buildFromManagerDropdownItems(),
                     dropdownItems: _buildFromManagerAppDropdownItems(),
                     focusNode: _fromManagerFocus,
-                    nextFocusNode: _brokerFocus,
+                    nextFocusNode: _partyFocus,
                     isEnabled: _isEnabled && _isFromManagerEnabled && !_isFromEdit,
                     hintText: 'Select From Manager',
                     searchHint: 'Search manager...',
@@ -2055,7 +1950,7 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
                         : _selectedTypeBroker.value,
                     items: dropdownItemsBroker,
                     focusNode: _brokerFocus,
-                    nextFocusNode: _partyFocus,
+                    nextFocusNode: _currencyFocus,
                     hintText: 'Select Broker',
                     isEnabled: _isEnabled,
                     prefixIcon: const Icon(Icons.person_outline_rounded, size: 16),
@@ -2117,7 +2012,7 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
                         : _selectedTypeParty.value,
                     items: dropdownItemsParty,
                     focusNode: _partyFocus,
-                    nextFocusNode: _currencyFocus,
+                    nextFocusNode: _brokerFocus,
                     hintText: 'Select Party',
                     isEnabled: _isEnabled,
                     prefixIcon: const Icon(Icons.business_rounded, size: 16),
@@ -2161,7 +2056,7 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
                 if (constraints.maxWidth >= 1000) {
                   return Column(
                     children: [
-                      // Row 1: ID, Date, Memo, Inv Date, Terms, Due Date, From Manager, Broker, Broker Mo. No
+                      // Row 1: ID, Date, Memo, Inv Date, Terms, Due Date, From Manager
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -2178,22 +2073,22 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
                           Expanded(flex: 3, child: dueDateField),
                           const SizedBox(width: 8),
                           Expanded(flex: 4, child: fromManagerField),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      // Row 2: Party, Broker, Broker Mo. No, Contact, Address, Location, Party Mo. No, Currency, Dollar Rate
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(flex: 4, child: partyField),
                           const SizedBox(width: 8),
                           Expanded(flex: 4, child: brokerField),
                           const SizedBox(width: 8),
                           Expanded(flex: 3, child: brokerMobileField),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      // Row 2: Party, Contact, Address, Location, Party Mo. No, Currency, Dollar Rate
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(flex: 5, child: partyField),
                           const SizedBox(width: 8),
                           Expanded(flex: 3, child: contactField),
                           const SizedBox(width: 8),
-                          Expanded(flex: 5, child: addressField),
+                          Expanded(flex: 4, child: addressField),
                           const SizedBox(width: 8),
                           Expanded(flex: 3, child: locationField),
                           const SizedBox(width: 8),
@@ -2231,17 +2126,17 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
                       const SizedBox(height: 10),
                       Row(
                         children: [
-                          Expanded(flex: 2, child: fromManagerField),
+                          Expanded(child: fromManagerField),
                           const SizedBox(width: 10),
-                          Expanded(flex: 2, child: brokerField),
-                          const SizedBox(width: 10),
-                          Expanded(flex: 1, child: brokerMobileField),
+                          Expanded(child: partyField),
                         ],
                       ),
                       const SizedBox(height: 10),
                       Row(
                         children: [
-                          Expanded(flex: 2, child: partyField),
+                          Expanded(flex: 2, child: brokerField),
+                          const SizedBox(width: 10),
+                          Expanded(flex: 1, child: brokerMobileField),
                           const SizedBox(width: 10),
                           Expanded(flex: 1, child: currencyField),
                           const SizedBox(width: 10),
@@ -2280,11 +2175,11 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
                       const SizedBox(height: 10),
                       fromManagerField,
                       const SizedBox(height: 10),
+                      partyField,
+                      const SizedBox(height: 10),
                       brokerField,
                       const SizedBox(height: 10),
                       brokerMobileField,
-                      const SizedBox(height: 10),
-                      partyField,
                       const SizedBox(height: 10),
                       contactField,
                       const SizedBox(height: 10),
@@ -2398,6 +2293,18 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
                             _selectedClarity.value = '';
                             penWtController.clear();
                           }
+                          // AppDropdown moves focus to the nextFocusNode it was
+                          // built with, i.e. the one for the OLD type. When the
+                          // type changes, that field becomes disabled and focus
+                          // gets stuck there. After the rebuild, send focus to
+                          // the field that is enabled for the NEW type.
+                          final FocusNode target =
+                              value == 'ROUGH' ? _itemInvFocus : _clarityFocus;
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            if (mounted && target.canRequestFocus) {
+                              target.requestFocus();
+                            }
+                          });
                         }
                       },
                     );
@@ -3187,6 +3094,7 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
         children: [
           AppButton(
             text: 'Add',
+            focusNode: _toolbarAddFocus,
             icon: Icons.add_rounded,
             onPressed: !_isEnabled ? () => _enableFields() : null,
           ),
@@ -3206,6 +3114,7 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
           Obx(() => AppButton(
                 text: 'Save',
                 icon: Icons.save_rounded,
+                focusNode: _saveFocus,
                 isLoading: defaultController.isLoading.value,
                 onPressed: _isEnabled ? _handleSave : null,
               )),
@@ -3220,7 +3129,7 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
             text: 'Cancel',
             icon: Icons.cancel_outlined,
             variant: AppButtonVariant.secondary,
-            onPressed: (_isEnabled || _isFromEdit) ? _handleCancel : null,
+            onPressed: cancelThenFocusAdd(this, _toolbarAddFocus, (_isEnabled || _isFromEdit) ? _handleCancel : null),
           ),
           AppButton(
             text: 'Exit',

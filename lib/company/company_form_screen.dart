@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:real_web_rough_entry_system/common/components/focus_on_open.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
-import 'package:intl/intl.dart';
 import 'package:real_web_rough_entry_system/app_theme.dart';
 import 'package:real_web_rough_entry_system/common/components/app_button.dart';
 import 'package:real_web_rough_entry_system/common/components/app_data_grid.dart';
 import 'package:real_web_rough_entry_system/common/components/app_shortcuts.dart';
+import 'package:real_web_rough_entry_system/common/components/app_date_field.dart';
 import 'package:real_web_rough_entry_system/common/components/app_text_field.dart';
 import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 import 'package:real_web_rough_entry_system/common/widgets.dart';
@@ -138,9 +139,14 @@ class CompanyFormScreenState extends State<CompanyFormScreen> {
 
   final RxList<CompanyMstModel> companyGridList = <CompanyMstModel>[].obs;
 
+  /// Bottom toolbar "+ Add" button; focused when the form opens.
+  final FocusNode _toolbarAddFocus = FocusNode();
+
   @override
   void initState() {
     super.initState();
+    // Default focus on the bottom toolbar + Add button when the form opens.
+    focusAddButtonOnOpen(this, _toolbarAddFocus);
     companyGridList.value = List<CompanyMstModel>.from(defaultController.companyModelList);
     _companySource = CompanyDataGridSource(companyGridList);
 
@@ -179,6 +185,7 @@ class CompanyFormScreenState extends State<CompanyFormScreen> {
 
   @override
   void dispose() {
+    _toolbarAddFocus.dispose();
     _listWorker?.dispose();
 
     _codeController.dispose();
@@ -375,38 +382,6 @@ class CompanyFormScreenState extends State<CompanyFormScreen> {
     _dataGridController.selectedIndex = -1;
   }
 
-  Future<void> _selectDate(BuildContext context, TextEditingController controller) async {
-    if (!_isEnabled) return;
-    DateTime initial = DateTime.now();
-    try {
-      if (controller.text.isNotEmpty) {
-        if (controller.text.contains('-')) {
-          initial = DateTime.parse(controller.text);
-        } else if (controller.text.contains('/')) {
-          final parts = controller.text.split('/');
-          if (parts.length == 3) {
-            if (parts[0].length == 4) {
-              initial = DateTime(int.parse(parts[0]), int.parse(parts[1]), int.parse(parts[2]));
-            } else {
-              initial = DateTime(int.parse(parts[2]), int.parse(parts[1]), int.parse(parts[0]));
-            }
-          }
-        }
-      }
-    } catch (_) {}
-
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: initial,
-      firstDate: DateTime(1990),
-      lastDate: DateTime(2050),
-    );
-
-    if (picked != null) {
-      controller.text = DateFormat('dd/MM/yyyy').format(picked);
-    }
-  }
-
   Future<void> _handleSave() async {
     if (!_rights.canSave(_isFromEdit)) {
       infoDialog(messageText: 'You do not have permission to save this entry.');
@@ -505,6 +480,8 @@ class CompanyFormScreenState extends State<CompanyFormScreen> {
 
     await defaultController.getCompanyData();
     _clearFormFields();
+    // Success popup closed -> focus the toolbar + Add button.
+    focusAddButtonAfterCancel(this, _toolbarAddFocus);
     _filterCompanies(_searchFilterController.text);
   }
 
@@ -524,6 +501,8 @@ class CompanyFormScreenState extends State<CompanyFormScreen> {
     await defaultController.deleteCompanyData(id: targetId);
     await defaultController.getCompanyData();
     _clearFormFields();
+    // Success popup closed -> focus the toolbar + Add button.
+    focusAddButtonAfterCancel(this, _toolbarAddFocus);
     _filterCompanies(_searchFilterController.text);
   }
 
@@ -1336,32 +1315,28 @@ class CompanyFormScreenState extends State<CompanyFormScreen> {
                   hintText: 'Standard',
                 );
 
-                final fromDateWidget = AppTextField(
+                final fromDateWidget = AppDateField(
                   label: 'From Date',
                   controller: _fromDateController,
                   focusNode: _fromDateFocus,
                   nextFocusNode: _toDateFocus,
                   enabled: _isEnabled,
-                  hintText: 'DD/MM/YYYY',
-                  suffixIcon: IconButton(
-                    icon: const Icon(Icons.calendar_month_rounded, size: 18),
-                    onPressed: _isEnabled ? () => _selectDate(context, _fromDateController) : null,
-                  ),
-                  onTap: _isEnabled ? () => _selectDate(context, _fromDateController) : null,
+                  allowEmpty: true,
+                  separator: '/',
+                  firstDate: DateTime(1990),
+                  lastDate: DateTime(2050),
                 );
 
-                final toDateWidget = AppTextField(
+                final toDateWidget = AppDateField(
                   label: 'To Date',
                   controller: _toDateController,
                   focusNode: _toDateFocus,
                   nextFocusNode: _sortIdFocus,
                   enabled: _isEnabled,
-                  hintText: 'DD/MM/YYYY',
-                  suffixIcon: IconButton(
-                    icon: const Icon(Icons.calendar_month_rounded, size: 18),
-                    onPressed: _isEnabled ? () => _selectDate(context, _toDateController) : null,
-                  ),
-                  onTap: _isEnabled ? () => _selectDate(context, _toDateController) : null,
+                  allowEmpty: true,
+                  separator: '/',
+                  firstDate: DateTime(1990),
+                  lastDate: DateTime(2050),
                 );
 
                 final sortIdWidget = AppTextField(
@@ -1511,6 +1486,7 @@ class CompanyFormScreenState extends State<CompanyFormScreen> {
             // Add Button
             AppButton(
               text: 'Add',
+              focusNode: _toolbarAddFocus,
               icon: Icons.add_rounded,
               onPressed: (!_isEnabled && !_isFromEdit) ? () => _enableFields() : null,
             ),
@@ -1541,7 +1517,7 @@ class CompanyFormScreenState extends State<CompanyFormScreen> {
               text: 'Cancel',
               icon: Icons.refresh_rounded,
               variant: AppButtonVariant.secondary,
-              onPressed: (_isEnabled || _isFromEdit) ? _clearFormFields : null,
+              onPressed: cancelThenFocusAdd(this, _toolbarAddFocus, (_isEnabled || _isFromEdit) ? _clearFormFields : null),
             ),
 
             // Exit Button
