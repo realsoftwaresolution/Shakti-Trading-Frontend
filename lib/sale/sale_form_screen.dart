@@ -106,6 +106,7 @@ class SaleFormScreenState extends State<SaleFormScreen> {
   final FocusNode _currencyFocus = FocusNode();
   final FocusNode _dollarRateFocus = FocusNode();
 
+  final FocusNode _saleTypeFocus = FocusNode();
   final FocusNode _typeFocus = FocusNode();
   final FocusNode _itemInvFocus = FocusNode();
   final FocusNode _qualityFocus = FocusNode();
@@ -150,6 +151,10 @@ class SaleFormScreenState extends State<SaleFormScreen> {
   final RxString _selectedCurrency = 'RS'.obs;
 
   // Item Quick Entry Observables
+  // Sale Type of the grid row: MANUAL (typed as before) or MEMO (Memo Sale:
+  // Sale Wt of Memo Receive, loaded for the selected Party + Broker).
+  final RxString _selectedSaleType = 'MANUAL'.obs;
+  bool _loadingMemoSale = false;
   final RxString _selectedItemType = 'POLISH/REJECTION'.obs;
   final RxString _selectedItemInvNo = ''.obs;
   final RxString _selectedQuality = ''.obs;
@@ -652,6 +657,7 @@ class SaleFormScreenState extends State<SaleFormScreen> {
     _currencyFocus.dispose();
     _dollarRateFocus.dispose();
 
+    _saleTypeFocus.dispose();
     _typeFocus.dispose();
     _itemInvFocus.dispose();
     _qualityFocus.dispose();
@@ -897,6 +903,333 @@ class SaleFormScreenState extends State<SaleFormScreen> {
     return ((left * f + 1e-6).floorToDouble() / f).toStringAsFixed(d);
   }
 
+  // ==================== MEMO SALE ====================
+
+  /// Memo Sale row = billed from a Memo Receive item (Sale Wt).
+  bool _isMemoRow(Map? e) =>
+      e != null && (int.tryParse(e['memoRecDetId']?.toString() ?? '') ?? 0) > 0;
+
+  String _codeText(dynamic v) {
+    final int? c = int.tryParse(v?.toString() ?? '');
+    return (c == null || c == 0) ? '' : c.toString();
+  }
+
+  /// Sale Type "Memo Sale": opens a popup with the Sale Wt of Memo Receive for
+  /// the selected Party + Broker (not billed in any other Polish Sale). Ticked
+  /// rows go into the grid; rows already in the grid come ticked, and
+  /// unticking one takes it out of the grid. Choose Memo Sale again to change
+  /// the selection (also for a saved sale opened in Edit). Grid rows can be
+  /// edited or deleted like any other row. Once saved they never load again
+  /// in another Polish Sale.
+  Future<void> _loadMemoSaleRows() async {
+    if (!_isEnabled || _loadingMemoSale) return;
+    if (_selectedTypeParty.value.isEmpty) {
+      _selectedSaleType.value = 'MANUAL';
+      infoDialog(messageText: 'Please select a Party first for Memo Sale.');
+      _partyFocus.requestFocus();
+      return;
+    }
+    _loadingMemoSale = true;
+    final rows = await defaultController.getMemoSalePending(
+      partyCode: _selectedTypeParty.value,
+      brokerCode: _selectedTypeBroker.value,
+      managerId: _selectedFromManagerId.value,
+      excludeSaleId: _isFromEdit ? selectedPolishSaleMstID.value : null,
+    );
+    _loadingMemoSale = false;
+    if (!mounted) return;
+    // New rows typed after this are Manual again
+    _selectedSaleType.value = 'MANUAL';
+    if (rows == null) {
+      infoDialog(messageText: 'Could not load Memo Sale. Please try again.');
+      return;
+    }
+
+    int idOf(dynamic v) => int.tryParse(v?.toString() ?? '') ?? 0;
+    final available = rows.where((r) => idOf(r['MemoRecDetID']) > 0).toList();
+    if (available.isEmpty) {
+      infoDialog(messageText: 'No pending Memo Sale for this Party / Broker.');
+      focusAfterDialog(_saleTypeFocus);
+      return;
+    }
+    final Set<int> availableIds = {for (final r in available) idOf(r['MemoRecDetID'])};
+    final Set<int> gridIds = {
+      for (final e in entries)
+        if (_isMemoRow(e)) idOf(e['memoRecDetId']),
+    };
+    final Set<int>? picked = await _showMemoSalePicker(
+        available, gridIds.intersection(availableIds));
+    if (!mounted) return;
+    if (picked == null) {
+      _saleTypeFocus.requestFocus(); // Cancel: grid stays as it was
+      return;
+    }
+    // Rows unticked in the popup are taken out of the grid
+    final bool removesEditingRow = _editingEntryIndex != null &&
+        _editingEntryIndex! < entries.length &&
+        _isMemoRow(entries[_editingEntryIndex!]);
+    setState(() {
+      if (removesEditingRow) _clearEntryInputs();
+      final Map? editing = _editingEntryIndex != null ? entries[_editingEntryIndex!] : null;
+      entries.removeWhere((e) =>
+          _isMemoRow(e) &&
+          availableIds.contains(idOf(e['memoRecDetId'])) &&
+          !picked.contains(idOf(e['memoRecDetId'])));
+      if (editing != null) {
+        final int at = entries.indexOf(editing as Map<String, dynamic>);
+        if (at < 0) {
+          _clearEntryInputs();
+        } else {
+          _editingEntryIndex = at;
+        }
+      }
+    });
+
+    final Set<int> inGrid = {
+      for (final e in entries)
+        if (_isMemoRow(e)) int.parse(e['memoRecDetId'].toString()),
+    };
+    double toD(dynamic v) => double.tryParse(v?.toString() ?? '') ?? 0.0;
+    int toI(dynamic v) => int.tryParse(v?.toString() ?? '') ?? 0;
+    final List<Map<String, dynamic>> newRows = [];
+    for (final r in rows) {
+      final int memoRecDetId = toI(r['MemoRecDetID']);
+      if (memoRecDetId <= 0 || inGrid.contains(memoRecDetId) ||
+          !picked.contains(memoRecDetId)) {
+        continue;
+      }
+      final String type = (r['Type']?.toString().trim().isNotEmpty ?? false)
+          ? r['Type'].toString().trim()
+          : 'ROUGH';
+      final double wt = toD(r['SaleCarats']);
+      final double rateRs = toD(r['RateRs']);
+      final double rateD = toD(r['RateD']);
+      final int pcs = math.max(0, toI(r['Pcs']) - toI(r['RecPcs']));
+      final int? roughTypeCode = int.tryParse(r['RoughTypeCode']?.toString() ?? '');
+      newRows.add({
+        'saleType': 'MEMO',
+        'memoRecDetId': memoRecDetId,
+        'memoSaleWt': wt.toStringAsFixed(Dec.weight),
+        'memoNo': r['MemoNo']?.toString() ?? '',
+        'type': type,
+        'invNo': r['InvNo']?.toString() ?? '',
+        'roughPurMstID': int.tryParse(r['RoughPurMstID']?.toString() ?? ''),
+        'quality': _codeText(r['QualityCode']),
+        'qualityCode': toI(r['QualityCode']),
+        'shape': _codeText(r['ShapeCode']),
+        'shapeCode': toI(r['ShapeCode']),
+        'color': _codeText(r['ColorCode']),
+        'colorCode': toI(r['ColorCode']),
+        'clarity': _codeText(r['ClarityCode']),
+        'clarityCode': toI(r['ClarityCode']),
+        'charni': _codeText(r['CharniCode']),
+        'charniCode': toI(r['CharniCode']),
+        'pcs': pcs.toString(),
+        'wt': wt.toStringAsFixed(Dec.weight),
+        'rateRs': rateRs.toStringAsFixed(Dec.rateRs),
+        'amountRs': (wt * rateRs).toStringAsFixed(Dec.amountRs),
+        'rateDollar': rateD.toStringAsFixed(Dec.rateDollar),
+        'amountDollar': (wt * rateD).toStringAsFixed(Dec.amountDollar),
+        'penWt': '',
+        'description': '',
+        if (type == 'ROUGH' && roughTypeCode != null) 'roughTypeCode': roughTypeCode,
+        'rough': type == 'ROUGH' ? (roughTypeCode?.toString() ?? type) : type,
+        'rate': rateRs.toStringAsFixed(Dec.rateRs),
+        'amount': (wt * rateRs).toStringAsFixed(Dec.amountRs),
+      });
+    }
+
+    if (newRows.isNotEmpty) {
+      setState(() => entries.addAll(newRows));
+    }
+    _saleTypeFocus.requestFocus();
+  }
+
+  /// Memo Sale popup: one row per pending Memo Receive Sale Wt, with a tick
+  /// box and Select All. Returns the ticked Memo Receive item ids, or null on
+  /// Cancel.
+  Future<Set<int>?> _showMemoSalePicker(
+      List<Map<String, dynamic>> rows, Set<int> initiallyTicked) {
+    int idOf(dynamic v) => int.tryParse(v?.toString() ?? '') ?? 0;
+    double toD(dynamic v) => double.tryParse(v?.toString() ?? '') ?? 0.0;
+    String nameOr(String code, String Function(String) name) =>
+        code.isEmpty ? '-' : name(code);
+    String dateText(dynamic v) {
+      final String d = v?.toString() ?? '';
+      if (d.isEmpty) return '-';
+      try {
+        return formatDate(d);
+      } catch (_) {
+        return d;
+      }
+    }
+
+    final Set<int> ticked = {...initiallyTicked};
+    Widget cell(String text, {TextAlign align = TextAlign.left, bool bold = false}) =>
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+          child: Text(text,
+              textAlign: align,
+              style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: bold ? FontWeight.bold : FontWeight.normal,
+                  color: AppColors.textPrimary)),
+        );
+
+    return showDialog<Set<int>>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialog) {
+          final bool? allValue = ticked.isEmpty
+              ? false
+              : (ticked.length == rows.length ? true : null);
+          double tickedWt = 0;
+          for (final r in rows) {
+            if (ticked.contains(idOf(r['MemoRecDetID']))) tickedWt += toD(r['SaleCarats']);
+          }
+          return AlertDialog(
+            title: Row(
+              children: [
+                Icon(Icons.playlist_add_check_rounded, color: AppColors.primary),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text('Memo Sale - select rows',
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                ),
+                Text(
+                  '${ticked.length} of ${rows.length} selected  |  Wt: ${tickedWt.toStringAsFixed(Dec.weight)}',
+                  style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                ),
+              ],
+            ),
+            content: SizedBox(
+              width: 980,
+              height: 440,
+              child: SingleChildScrollView(
+                child: Table(
+                  border: TableBorder.all(color: AppColors.border, width: 1),
+                  columnWidths: const {
+                    0: FixedColumnWidth(44), // tick
+                    1: FlexColumnWidth(1.4), // Memo No
+                    2: FlexColumnWidth(1.3), // Date
+                    3: FlexColumnWidth(1.8), // Type
+                    4: FlexColumnWidth(1.1), // Clarity
+                    5: FlexColumnWidth(1.2), // Charni
+                    6: FlexColumnWidth(1.1), // Color
+                    7: FlexColumnWidth(1.1), // Shape
+                    8: FixedColumnWidth(50), // Pcs
+                    9: FlexColumnWidth(1.2), // Sale Wt
+                    10: FlexColumnWidth(1.2), // Rate Rs
+                    11: FlexColumnWidth(1.2), // Rate $
+                  },
+                  children: [
+                    TableRow(
+                      decoration: const BoxDecoration(color: Color(0xFFF1F5F9)),
+                      children: [
+                        Tooltip(
+                          message: 'Select All',
+                          child: Checkbox(
+                            tristate: true,
+                            value: allValue,
+                            visualDensity: VisualDensity.compact,
+                            onChanged: (_) => setDialog(() {
+                              if (allValue == true) {
+                                ticked.clear();
+                              } else {
+                                ticked.addAll(rows.map((r) => idOf(r['MemoRecDetID'])));
+                              }
+                            }),
+                          ),
+                        ),
+                        cell('Memo No', bold: true),
+                        cell('Date', bold: true),
+                        cell('Type', bold: true),
+                        cell('Clarity', bold: true),
+                        cell('Charni', bold: true),
+                        cell('Color', bold: true),
+                        cell('Shape', bold: true),
+                        cell('Pcs', bold: true, align: TextAlign.right),
+                        cell('Sale Wt', bold: true, align: TextAlign.right),
+                        cell('Rate Rs', bold: true, align: TextAlign.right),
+                        cell('Rate \$', bold: true, align: TextAlign.right),
+                      ],
+                    ),
+                    for (final r in rows)
+                      TableRow(
+                        decoration: BoxDecoration(
+                          color: ticked.contains(idOf(r['MemoRecDetID']))
+                              ? AppColors.primary.withValues(alpha: 0.08)
+                              : AppColors.surface,
+                        ),
+                        children: [
+                          Checkbox(
+                            value: ticked.contains(idOf(r['MemoRecDetID'])),
+                            visualDensity: VisualDensity.compact,
+                            onChanged: (v) => setDialog(() {
+                              final int id = idOf(r['MemoRecDetID']);
+                              if (v == true) {
+                                ticked.add(id);
+                              } else {
+                                ticked.remove(id);
+                              }
+                            }),
+                          ),
+                          cell(r['MemoNo']?.toString().isNotEmpty == true
+                              ? r['MemoNo'].toString()
+                              : '-'),
+                          cell(dateText(r['MemoRecDate'])),
+                          cell(r['Type']?.toString() ?? '-'),
+                          cell(nameOr(_codeText(r['ClarityCode']), (c) => getClarityName(c))),
+                          cell(nameOr(_codeText(r['CharniCode']), (c) => getCharniName(c))),
+                          cell(nameOr(_codeText(r['ColorCode']), (c) => getColorName(c))),
+                          cell(nameOr(_codeText(r['ShapeCode']), (c) => getShapeName(c))),
+                          cell(math.max(0, idOf(r['Pcs']) - idOf(r['RecPcs'])).toString(),
+                              align: TextAlign.right),
+                          cell(toD(r['SaleCarats']).toStringAsFixed(Dec.weight),
+                              align: TextAlign.right),
+                          cell(toD(r['RateRs']).toStringAsFixed(Dec.rateRs),
+                              align: TextAlign.right),
+                          cell(toD(r['RateD']).toStringAsFixed(Dec.rateDollar),
+                              align: TextAlign.right),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(null),
+                child: const Text('Cancel'),
+              ),
+              ElevatedButton.icon(
+                autofocus: true,
+                icon: const Icon(Icons.check_rounded, size: 18),
+                label: const Text('OK'),
+                onPressed: () => Navigator.of(ctx).pop(Set<int>.from(ticked)),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  /// Party / Broker changed: Memo Sale rows of the old Party / Broker are taken
+  /// out of the grid (load Memo Sale again for the new one).
+  void _dropMemoRowsOnPartyChange() {
+    if (!entries.any(_isMemoRow)) return;
+    setState(() {
+      _clearEntryInputs();
+      entries.removeWhere(_isMemoRow);
+    });
+    infoDialog(
+      messageText:
+          'Party / Broker changed, so the Memo Sale rows were removed. Select Sale Type "Memo Sale" to load them for the new Party / Broker.',
+    );
+  }
+
   void _addOrUpdateEntry() {
     if (_selectedItemType.value.isEmpty) {
       infoDialog(messageText: 'Please select a Type (ROUGH or POLISH/REJECTION)');
@@ -981,6 +1314,26 @@ class SaleFormScreenState extends State<SaleFormScreen> {
       return;
     }
 
+    // Memo Sale row being edited: keeps its Memo Receive link; Wt can't be
+    // more than the Memo Receive Sale Wt.
+    final Map? editingRow = (_editingEntryIndex != null &&
+            _editingEntryIndex! >= 0 &&
+            _editingEntryIndex! < entries.length)
+        ? entries[_editingEntryIndex!]
+        : null;
+    final bool isMemoRow = _isMemoRow(editingRow);
+    final double? memoSaleWt = isMemoRow
+        ? double.tryParse(editingRow!['memoSaleWt']?.toString() ?? '')
+        : null;
+    if (memoSaleWt != null && _overPenWt(wt, memoSaleWt)) {
+      infoDialog(
+        messageText:
+            'Weight (${wt.toStringAsFixed(Dec.weight)}) cannot be greater than Memo Sale Weight (${memoSaleWt.toStringAsFixed(Dec.weight)})',
+      );
+      _wtFocus.requestFocus();
+      return;
+    }
+
     final double amtRs = wt * rateRs;
     final double amtD = wt * rateD;
 
@@ -1001,6 +1354,10 @@ class SaleFormScreenState extends State<SaleFormScreen> {
 
     final entryData = {
       if (selectedItemDetId.value.isNotEmpty) 'id': selectedItemDetId.value,
+      'saleType': isMemoRow ? 'MEMO' : 'MANUAL',
+      if (isMemoRow) 'memoRecDetId': editingRow!['memoRecDetId'],
+      if (isMemoRow && editingRow!['memoSaleWt'] != null) 'memoSaleWt': editingRow!['memoSaleWt'],
+      if (isMemoRow && editingRow!['memoNo'] != null) 'memoNo': editingRow!['memoNo'],
       if (isRough && editingRoughTypeCode != null) 'roughTypeCode': editingRoughTypeCode,
       'type': _selectedItemType.value,
       'invNo': isRough ? selectedInv : '',
@@ -1044,7 +1401,7 @@ class SaleFormScreenState extends State<SaleFormScreen> {
     });
 
     if (!isNewRow) {
-      focusAfterDialog(_typeFocus);
+      focusAfterDialog(_saleTypeFocus);
       return;
     }
     _askAddMoreEntry();
@@ -1056,7 +1413,7 @@ class SaleFormScreenState extends State<SaleFormScreen> {
     final bool addMore = await showAddMoreEntryDialog();
     if (!mounted) return;
     if (addMore) {
-      focusAfterDialog(_typeFocus);
+      focusAfterDialog(_saleTypeFocus);
     } else {
       focusAfterDialog(_less1ChkFocus,
           fallbacks: [_less1Focus, _less2Focus, _broFocus, _saveFocus]);
@@ -1066,6 +1423,7 @@ class SaleFormScreenState extends State<SaleFormScreen> {
   void _clearEntryInputs() {
     _editingEntryIndex = null;
     selectedItemDetId.value = '';
+    _selectedSaleType.value = 'MANUAL';
     _selectedItemType.value = 'POLISH/REJECTION';
     invNoItemController.clear();
     _selectedItemInvNo.value = '';
@@ -1144,6 +1502,7 @@ class SaleFormScreenState extends State<SaleFormScreen> {
     final entry = entries[index];
     setState(() {
       _editingEntryIndex = index;
+      _selectedSaleType.value = _isMemoRow(entry) ? 'MEMO' : 'MANUAL';
       if (_isFromEdit) {
         selectedItemDetId.value = entry['id']?.toString() ?? '';
       }
@@ -1154,14 +1513,26 @@ class SaleFormScreenState extends State<SaleFormScreen> {
       _selectedQuality.value = entry['quality']?.toString() ?? entry['qualityCode']?.toString() ?? '';
       _selectedShape.value = entry['shape']?.toString() ?? entry['shapeCode']?.toString() ?? '';
       _selectedColor.value = entry['color']?.toString() ?? entry['colorCode']?.toString() ?? '';
-      _selectedClarity.value = entry['clarity']?.toString() ?? entry['clarityCode']?.toString() ?? '';
-      _selectedCharni.value = entry['charni']?.toString() ?? entry['charniCode']?.toString() ?? '';
-      pcsController.text = entry['pcs']?.toString() ?? '1';
-      wtController.text = entry['wt']?.toString() ?? '';
-      rateRsController.text = entry['rateRs']?.toString() ?? entry['rate']?.toString() ?? '';
-      amountRsController.text = entry['amountRs']?.toString() ?? entry['amount']?.toString() ?? '';
-      rateDollarController.text = entry['rateDollar']?.toString() ?? '';
-      amountDollarController.text = entry['amountDollar']?.toString() ?? '';
+      // Clarity / Charni dropdowns are matched by name; Memo Sale rows and
+      // reopened sales keep the code, so turn a code into its name here.
+      _selectedClarity.value = _clarityDropdownValue(
+          entry['clarity']?.toString() ?? entry['clarityCode']?.toString() ?? '');
+      _selectedCharni.value = _charniDropdownValue(
+          entry['charni']?.toString() ?? entry['charniCode']?.toString() ?? '');
+      // Load the row's own Wt / Rs / $ values as they are. The Rs <-> $
+      // listeners are paused, otherwise filling Rate ($) recalculates Rate Rs
+      // (and with header $ Rate 0, Rate ($) becomes 0).
+      _isConvertingRate = true;
+      try {
+        pcsController.text = entry['pcs']?.toString() ?? '1';
+        wtController.text = entry['wt']?.toString() ?? '';
+        rateRsController.text = entry['rateRs']?.toString() ?? entry['rate']?.toString() ?? '';
+        amountRsController.text = entry['amountRs']?.toString() ?? entry['amount']?.toString() ?? '';
+        rateDollarController.text = entry['rateDollar']?.toString() ?? '';
+        amountDollarController.text = entry['amountDollar']?.toString() ?? '';
+      } finally {
+        _isConvertingRate = false;
+      }
       penWtController.text = entry['penWt']?.toString() ?? '';
       descripController.text = entry['description']?.toString() ?? '';
     });
@@ -1184,7 +1555,7 @@ class SaleFormScreenState extends State<SaleFormScreen> {
 
     if (entries.isEmpty) {
       infoDialog(messageText: 'Please add at least one item.');
-      _typeFocus.requestFocus();
+      _saleTypeFocus.requestFocus();
       return;
     }
 
@@ -1414,6 +1785,8 @@ class SaleFormScreenState extends State<SaleFormScreen> {
 
       entries.add({
         'id': roughEntry.polishSaleDetID?.toString() ?? '',
+        'saleType': (roughEntry.memoRecDetID ?? 0) > 0 ? 'MEMO' : 'MANUAL',
+        if ((roughEntry.memoRecDetID ?? 0) > 0) 'memoRecDetId': roughEntry.memoRecDetID,
         'type': (roughEntry.type != null && roughEntry.type!.isNotEmpty)
             ? roughEntry.type!
             : 'ROUGH',
@@ -1526,6 +1899,17 @@ class SaleFormScreenState extends State<SaleFormScreen> {
   }
 
   // ==================== DROPDOWNS ====================
+
+  List<DropdownMenuItem<String>> get dropdownItemsSaleType => const [
+        DropdownMenuItem<String>(
+          value: 'MANUAL',
+          child: Text('Manual', style: TextStyle(fontSize: 13)),
+        ),
+        DropdownMenuItem<String>(
+          value: 'MEMO',
+          child: Text('Memo Sale', style: TextStyle(fontSize: 13)),
+        ),
+      ];
 
   List<DropdownMenuItem<String>> get dropdownItemsType => const [
     DropdownMenuItem<String>(
@@ -1814,6 +2198,28 @@ class SaleFormScreenState extends State<SaleFormScreen> {
     return item?.colorCode ?? item?.colorMstID ?? int.tryParse(str);
   }
 
+  /// Clarity dropdown value (the name) for a saved name or code.
+  String _clarityDropdownValue(String val) {
+    final str = val.trim();
+    if (str.isEmpty) return '';
+    final list = defaultController.clarityModelList;
+    final item = list.firstWhereOrNull(
+            (c) => c.clarityName?.trim().toLowerCase() == str.toLowerCase()) ??
+        list.firstWhereOrNull((c) => c.clarityMstID?.toString() == str);
+    final name = item?.clarityName?.trim() ?? '';
+    return name.isNotEmpty ? name : str;
+  }
+
+  /// Charni dropdown value (the name) for a saved name or code.
+  String _charniDropdownValue(String val) {
+    final str = val.trim();
+    if (str.isEmpty) return '';
+    final item = defaultController.charniModelList.byName(str) ??
+        defaultController.charniModelList.byCode(str);
+    final name = item?.charniName?.trim() ?? '';
+    return name.isNotEmpty ? name : str;
+  }
+
   int? _resolveClarityCode(dynamic val) {
     if (val == null || val.toString().trim().isEmpty) return null;
     final str = val.toString().trim();
@@ -1843,7 +2249,7 @@ class SaleFormScreenState extends State<SaleFormScreen> {
             ? () {
                 setState(() => _isEnabled = true);
                 Future.delayed(const Duration(milliseconds: 100), () {
-                  _typeFocus.requestFocus();
+                  _saleTypeFocus.requestFocus();
                 });
               }
             : null,
@@ -2321,8 +2727,10 @@ class SaleFormScreenState extends State<SaleFormScreen> {
                     prefixIcon: const Icon(Icons.person_outline_rounded, size: 16),
                     onChanged: (value) {
                       if (value != null) {
+                        final bool changed = value != _selectedTypeBroker.value;
                         _selectedTypeBroker.value = value;
                         _updateBrokerDetails(value);
+                        if (changed) _dropMemoRowsOnPartyChange();
                       }
                     },
                   ),
@@ -2358,8 +2766,8 @@ class SaleFormScreenState extends State<SaleFormScreen> {
                   label: '\$ Rate :',
                   controller: dollarRateController,
                   focusNode: _dollarRateFocus,
-                  nextFocusNode: _typeFocus,
-                  onFieldSubmitted: (_) => _typeFocus.requestFocus(),
+                  nextFocusNode: _saleTypeFocus,
+                  onFieldSubmitted: (_) => _saleTypeFocus.requestFocus(),
                   enabled: _isEnabled,
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
@@ -2384,8 +2792,10 @@ class SaleFormScreenState extends State<SaleFormScreen> {
                     prefixIcon: const Icon(Icons.business_rounded, size: 16),
                     onChanged: (value) {
                       if (value != null) {
+                        final bool changed = value != _selectedTypeParty.value;
                         _selectedTypeParty.value = value;
                         _updatePartyDetails(value);
+                        if (changed) _dropMemoRowsOnPartyChange();
                       }
                     },
                   ),
@@ -2634,6 +3044,26 @@ class SaleFormScreenState extends State<SaleFormScreen> {
             const SizedBox(height: 12),
             LayoutBuilder(
               builder: (context, constraints) {
+                // 0. Sale Type: Manual (as before) / Memo Sale (loads the
+                //    Memo Receive Sale Wt of the Party + Broker into the grid).
+                //    Fixed while a row is being edited.
+                final saleTypeDropdown = Obx(
+                  () => AppDropdown<String>(
+                    label: 'Sale Type :',
+                    value: _selectedSaleType.value,
+                    items: dropdownItemsSaleType,
+                    focusNode: _saleTypeFocus,
+                    nextFocusNode: _typeFocus,
+                    hintText: 'Sale Type',
+                    isEnabled: _isEnabled && _editingEntryIndex == null,
+                    onChanged: (value) {
+                      if (value == null) return;
+                      _selectedSaleType.value = value;
+                      if (value == 'MEMO') _loadMemoSaleRows();
+                    },
+                  ),
+                );
+
                 // 1. Type dropdown with POLISH/REJECTION and ROUGH
                 final typeDropdown = Obx(
                   () {
@@ -2957,20 +3387,22 @@ class SaleFormScreenState extends State<SaleFormScreen> {
                           setState(() {
                             _clearEntryInputs();
                           });
-                          _typeFocus.requestFocus();
+                          _saleTypeFocus.requestFocus();
                         },
                       ),
                     ],
                   ],
                 );
 
-                const double minRowWidth = 1440.0;
+                const double minRowWidth = 1540.0;
                 final bool canExpand = constraints.maxWidth >= minRowWidth;
 
                 if (canExpand) {
                   return Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      Expanded(flex: 11, child: saleTypeDropdown),
+                      const SizedBox(width: 6),
                       Expanded(flex: 13, child: typeDropdown),
                       const SizedBox(width: 6),
                       Expanded(flex: 10, child: invoiceField),
@@ -3013,6 +3445,7 @@ class SaleFormScreenState extends State<SaleFormScreen> {
                   final int columns = (width / 150).floor().clamp(2, 8).toInt();
                   final double cell = (width - gap * (columns - 1)) / columns;
                   final fields = <Widget>[
+                    saleTypeDropdown,
                     typeDropdown,
                     invoiceField,
                     clarityDropdown,
@@ -3167,26 +3600,27 @@ class SaleFormScreenState extends State<SaleFormScreen> {
                     scrollDirection: Axis.horizontal,
                     child: ConstrainedBox(
                       constraints: BoxConstraints(
-                        minWidth: constraints.maxWidth < 1150 ? 1150 : constraints.maxWidth,
+                        minWidth: constraints.maxWidth < 1250 ? 1250 : constraints.maxWidth,
                       ),
                       child: Table(
                         border: TableBorder.all(color: AppColors.border, width: 1),
                         columnWidths: const {
                           0: FixedColumnWidth(45), // Srno
-                          1: FlexColumnWidth(1.8), // Type
-                          2: FlexColumnWidth(1.6), // InvNo
-                          3: FlexColumnWidth(1.6), // Clarity
-                          4: FlexColumnWidth(1.8), // Charni
-                          5: FlexColumnWidth(1.6), // Quality
-                          6: FlexColumnWidth(1.4), // Color
-                          7: FlexColumnWidth(1.6), // Shape
-                          8: FixedColumnWidth(50), // Pc
-                          9: FlexColumnWidth(1.6), // Wt
-                          10: FlexColumnWidth(1.8), // Rate Rs
-                          11: FlexColumnWidth(2.0), // Amount Rs
-                          12: FlexColumnWidth(1.8), // Rate Dollar
-                          13: FlexColumnWidth(2.0), // Amount Dollar
-                          14: FixedColumnWidth(80), // Actions
+                          1: FlexColumnWidth(1.5), // Sale Type
+                          2: FlexColumnWidth(1.8), // Type
+                          3: FlexColumnWidth(1.6), // InvNo
+                          4: FlexColumnWidth(1.6), // Clarity
+                          5: FlexColumnWidth(1.8), // Charni
+                          6: FlexColumnWidth(1.6), // Quality
+                          7: FlexColumnWidth(1.4), // Color
+                          8: FlexColumnWidth(1.6), // Shape
+                          9: FixedColumnWidth(50), // Pc
+                          10: FlexColumnWidth(1.6), // Wt
+                          11: FlexColumnWidth(1.8), // Rate Rs
+                          12: FlexColumnWidth(2.0), // Amount Rs
+                          13: FlexColumnWidth(1.8), // Rate Dollar
+                          14: FlexColumnWidth(2.0), // Amount Dollar
+                          15: FixedColumnWidth(80), // Actions
                         },
                         children: [
                           // Table Header
@@ -3194,6 +3628,7 @@ class SaleFormScreenState extends State<SaleFormScreen> {
                             decoration: const BoxDecoration(color: Color(0xFFF1F5F9)),
                             children: [
                               _buildTableHeaderCell('Srno', align: TextAlign.center),
+                              _buildTableHeaderCell('Sale Type'),
                               _buildTableHeaderCell('Type'),
                               _buildTableHeaderCell('InvNo'),
                               _buildTableHeaderCell('Clarity'),
@@ -3220,6 +3655,9 @@ class SaleFormScreenState extends State<SaleFormScreen> {
                               ),
                               children: [
                                 _buildTableCell('${i + 1}', align: TextAlign.center),
+                                _isMemoRow(entries[i])
+                                    ? _buildTableCell('Memo Sale', isBold: true, color: AppColors.primary)
+                                    : _buildTableCell('Manual'),
                                 _buildTableCell(entries[i]['type']?.toString() ?? 'ROUGH'),
                                 _buildTableCell((entries[i]['invNo']?.toString().isNotEmpty ?? false) ? entries[i]['invNo'].toString() : '-'),
                                 _buildTableCell((entries[i]['clarity'] != null && entries[i]['clarity'].toString().isNotEmpty) ? getClarityName(entries[i]['clarity']) : '-'),
@@ -3287,6 +3725,7 @@ class SaleFormScreenState extends State<SaleFormScreen> {
                             decoration: const BoxDecoration(color: Color(0xFFE2E8F0)),
                             children: [
                               _buildTableCell('', align: TextAlign.center),
+                              _buildTableCell(''),
                               _buildTableCell('TOTAL', isBold: true),
                               _buildTableCell('', isBold: true),
                               _buildTableCell('', isBold: true),
@@ -3852,7 +4291,7 @@ class SaleFormScreenState extends State<SaleFormScreen> {
                 ? () {
                     setState(() => _isEnabled = true);
                     Future.delayed(const Duration(milliseconds: 100), () {
-                      _typeFocus.requestFocus();
+                      _saleTypeFocus.requestFocus();
                     });
                   }
                 : null,

@@ -66,6 +66,9 @@ Future<void> exportReportExcel({
   required List<DataGridRow> rows,
   Set<String> summed = const {},
   String? fileTitle,
+  int? totalCount,
+  bool Function(DataGridRow row)? inTotal,
+  bool Function(DataGridRow row)? boldRow,
 }) async {
   if (rows.isEmpty) {
     infoDialog(messageText: 'No data available to export.');
@@ -121,14 +124,18 @@ Future<void> exportReportExcel({
         final v = byName[col.label];
         final cell = sheet.getRangeByIndex(r, c + 1);
         _write(cell, col, v);
-        if (summed.contains(col.label) && v is num) sums[c] += v.toDouble();
+        if (boldRow != null && boldRow(row)) {
+          cell.cellStyle.bold = true;
+          cell.cellStyle.backColor = '#E2E8F0';
+        }
+        if (summed.contains(col.label) && v is num && (inTotal == null || inTotal(row))) sums[c] += v.toDouble();
       }
       r++;
     }
 
     // ---- total ----
     final first = sheet.getRangeByIndex(r, 1);
-    first.setText('Total (${rows.length})');
+    first.setText('Total (${totalCount ?? rows.length})');
     for (int c = 0; c < n; c++) {
       final col = columns[c];
       final cell = sheet.getRangeByIndex(r, c + 1);

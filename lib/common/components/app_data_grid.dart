@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:real_web_rough_entry_system/app_theme.dart';
 import 'package:syncfusion_flutter_core/theme.dart';
@@ -206,6 +207,34 @@ class _AppDataGridState extends State<AppDataGrid> {
     if (oldWidget.source != widget.source) {
       oldWidget.source.removeListener(_onSourceChanged);
       widget.source.addListener(_onSourceChanged);
+      _keepFilterAndSort(oldWidget);
+    }
+  }
+
+  /// Most screens create a new source each time they build. Carry the filter
+  /// and sort the user picked over to it, so they are not lost when the screen
+  /// builds again (data refreshed, window resized, ...).
+  ///
+  /// Skipped when the grid now shows other columns (a different list) or when
+  /// the new source already has its own filter or sort.
+  void _keepFilterAndSort(AppDataGrid oldWidget) {
+    final oldSource = oldWidget.source;
+    final newSource = widget.source;
+    final sameColumns = listEquals(
+      oldWidget.columns.map((c) => c.columnName).toList(),
+      widget.columns.map((c) => c.columnName).toList(),
+    );
+    if (!sameColumns) return;
+
+    if (newSource.filterConditions.isEmpty) {
+      oldSource.filterConditions.forEach((columnName, conditions) {
+        for (final condition in conditions) {
+          newSource.addFilter(columnName, condition);
+        }
+      });
+    }
+    if (newSource.sortedColumns.isEmpty) {
+      newSource.sortedColumns.addAll(oldSource.sortedColumns);
     }
   }
 

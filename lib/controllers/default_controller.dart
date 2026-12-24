@@ -5545,6 +5545,10 @@ class DefaultController extends GetxController {
 
       final response = await dio.get(
         '${baseUrl}report/outstandingPurchaseDetails',
+        // only the working company's invoices
+        queryParameters: {
+          if (companyCode.value != 0) 'companyCode': companyCode.value,
+        },
       );
 
       if (response.statusCode == 200) {
@@ -5559,8 +5563,6 @@ class DefaultController extends GetxController {
         outstandingPurchaseSaleDetailsList.value = data
             .map((json) => OutstandingPurchaseSaleDetails.fromJson(json))
             .toList();
-        isLoading.value = false;
-        isLoadingDashboardData.value = false;
         return outstandingPurchaseSaleDetailsList;
       } else {
         errorDialog(messageText: 'Failed to load data: ${response.statusCode}');
@@ -5570,6 +5572,10 @@ class DefaultController extends GetxController {
       if (kDebugMode) {
         log('$error');
       }
+    } finally {
+      // also after an error, so the dashboard does not keep loading forever
+      isLoading.value = false;
+      isLoadingDashboardData.value = false;
     }
     return <OutstandingPurchaseSaleDetails>[].obs;
   }
@@ -6869,6 +6875,8 @@ class DefaultController extends GetxController {
     final int? purMstId = toInt(value['roughPurMstID']);
     final String invNo = value['invNo']?.toString() ?? '';
     final String description = value['description']?.toString() ?? '';
+    // Memo Sale row -> the Memo Receive item it bills (empty = Manual row)
+    final int? memoRecDetId = toInt(value['memoRecDetId']);
     return {
       "PolishSaleMstID": polishSaleMstID,
       "SrNo": srNo,
@@ -6889,7 +6897,38 @@ class DefaultController extends GetxController {
       if (purMstId != null) "RoughPurMstID": purMstId,
       "RoughTypeCode": _saleItemRoughTypeCode(value),
       if (description.isNotEmpty) "Description": description,
+      if (memoRecDetId != null && memoRecDetId > 0) "MemoRecDetID": memoRecDetId,
     };
+  }
+
+  /// Polish Sale - Sale Type "Memo Sale": Memo Receive items with Sale Wt of
+  /// the party + broker that no Polish Sale has billed yet. Items billed by
+  /// [excludeSaleId] (the sale being edited) are included. Returns null if the
+  /// list could not be loaded.
+  Future<List<Map<String, dynamic>>?> getMemoSalePending({
+    required String partyCode,
+    String? brokerCode,
+    int? managerId,
+    int? excludeSaleId,
+  }) async {
+    try {
+      final response = await ApiService.to.dio.get(
+        '${ApiService.to.baseUrl}rough-entry/polish-sale/memo-sale-pending',
+        queryParameters: {
+          'companyCode': companyCode.value,
+          'partyCode': partyCode,
+          if (brokerCode != null && brokerCode.isNotEmpty) 'brokerCode': brokerCode,
+          if (managerId != null && managerId > 0) 'managerId': managerId,
+          if (excludeSaleId != null && excludeSaleId > 0) 'excludeSaleId': excludeSaleId,
+        },
+      );
+      final data = response.data;
+      if (data is! List) return null;
+      return [for (final r in data) if (r is Map) Map<String, dynamic>.from(r)];
+    } catch (e) {
+      log('getMemoSalePending error: $e');
+      return null;
+    }
   }
 
   /// Party ledger (CreditDebitMst) rows for a sale - same two rows the old
@@ -6902,9 +6941,10 @@ class DefaultController extends GetxController {
     dueDays,
     dueDate,
     double? totalAmt,
+    double? brokerageAmt,
     totalWt,
   }) {
-    return List.generate(2, (index) {
+    final List<Map<String, dynamic>> rows = List.generate(2, (index) {
       return _creditDebitParams(
         mstId: 0,
         purMstId: 0,
@@ -6932,6 +6972,46 @@ class DefaultController extends GetxController {
         brokerCode: brokerCode,
       );
     });
+
+    // Broker entry: brokerage (BroRsAmount) credited to the broker party,
+    // debited to the company account. Only when the sale has a broker and
+    // brokerage > 0. Update / delete replace all ledger rows of the sale
+    // (SaleMstID) on the server, so these rows follow the sale.
+    final int broker = int.tryParse(brokerCode?.toString() ?? '') ?? 0;
+    final double bro = brokerageAmt ?? 0.0;
+    if (broker > 0 && bro > 0) {
+      final String brokerStr = broker.toString();
+      final String companyStr = companyPartyCode.value.toString();
+      for (int index = 0; index < 2; index++) {
+        rows.add(_creditDebitParams(
+          mstId: 0,
+          purMstId: 0,
+          saleMstId: 0,
+          invoiceDate: invoiceDate,
+          orgInvoiceDate: DateFormat('yyyy-MM-dd').format(invoiceDate),
+          paymentMstId: 0,
+          dueDate: dueDate,
+          remarks1: ' ',
+          remarks2: ' ',
+          partyCode: index == 0 ? brokerStr : companyStr,
+          creditRs: index == 0 ? bro : 0.00,
+          debitRs: index == 0 ? 0.00 : bro,
+          invAmtRs: bro,
+          drCr: index == 0 ? 'CR' : 'DR',
+          formType: 'Sale',
+          entryType: 'BROKER',
+          traType: 'BROKER',
+          formName: 'FrmSaleEntry',
+          perPartyCode: index == 0 ? companyStr : brokerStr,
+          orgCt: totalWt,
+          dueDays: dueDays,
+          invoiceNo: '',
+          srNo: rows.length + 1,
+          brokerCode: brokerCode,
+        ));
+      }
+    }
+    return rows;
   }
 
   /// Items for the single-save API. Existing items keep their PolishSaleDetID
@@ -7048,6 +7128,8 @@ class DefaultController extends GetxController {
           dueDate: dueDate,
           // party ledger = Net Rs Amount (NetRsAmount of the sale)
           totalAmt: (summary?['NetRsAmount'] as num?)?.toDouble() ?? totalAmt,
+          // broker ledger = Brokerage Rs Amount (BroRsAmount of the sale)
+          brokerageAmt: (summary?['BroRsAmount'] as num?)?.toDouble(),
           totalWt: totalWt,
         ),
       };
@@ -7135,6 +7217,8 @@ class DefaultController extends GetxController {
           dueDate: dueDate,
           // party ledger = Net Rs Amount (NetRsAmount of the sale)
           totalAmt: (summary?['NetRsAmount'] as num?)?.toDouble() ?? totalAmt,
+          // broker ledger = Brokerage Rs Amount (BroRsAmount of the sale)
+          brokerageAmt: (summary?['BroRsAmount'] as num?)?.toDouble(),
           totalWt: totalWt,
         ),
       };

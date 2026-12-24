@@ -727,6 +727,27 @@ Widget buildSectionTitle(String title) {
 //   );
 // }
 
+/// Item amounts after Less / Add: the invoice's net amount shared over its
+/// items by their own amounts. The last item takes the rounding difference, so
+/// the rows always add up to the net amount.
+List<double> netItemAmounts(List<num> amounts, dynamic invoiceNet) {
+  final double total = amounts.fold(0.0, (sum, a) => sum + a);
+  final double net = (invoiceNet is num ? invoiceNet : num.tryParse('$invoiceNet') ?? 0).toDouble();
+  if (total == 0 || net == 0) return [for (final a in amounts) a.toDouble()];
+
+  final int decimals = Dec.amountRs < 2 ? Dec.amountRs : 2;
+  final result = <double>[];
+  double used = 0;
+  for (int i = 0; i < amounts.length; i++) {
+    final double value = i == amounts.length - 1
+        ? net - used
+        : double.parse((net * amounts[i] / total).toStringAsFixed(decimals));
+    used += value;
+    result.add(value);
+  }
+  return result;
+}
+
 void showPurchaseInvoiceDetails(
     BuildContext context,
     OutstandingPurchaseSaleDetails payment,
@@ -743,15 +764,46 @@ void showPurchaseInvoiceDetails(
         return detail.invoiceNo == payment.invNo; // Assuming 'invNo' matches
       });
 
-      // Filter relevant rough details
-      final relevantRoughDetails = roughDetailsList.where((detail) {
-        return detail.roughPurMstID ==
-            payment.mstID; // Assuming 'invNo' matches
-      }).toList();
+      // Rough and Polish Purchase both number their entries 1, 2, 3 ...,
+      // so the entry is found by id + Invoice No.
+      String inv(dynamic v) => (v ?? '').toString().trim().toUpperCase();
+      final isPolishPurchase = defaultController.polishPurchaseList.any((p) =>
+          p.polishPurMstID == payment.mstID &&
+          inv(p.invoiceNo) == inv(payment.invNo));
+      num toNum(dynamic v) => v is num ? v : num.tryParse('$v') ?? 0;
+
+      // Items of the invoice
+      final List<({String name, num wt, num rate, num amount})> invoiceItems =
+          isPolishPurchase
+              ? [
+                  for (final d in defaultController.polishPurchaseDetailList)
+                    if (d.polishPurMstID == payment.mstID)
+                      (
+                        name: d.polishType ?? 'Polish',
+                        wt: toNum(d.wt),
+                        rate: toNum(d.rateRs),
+                        amount: toNum(d.amountRs),
+                      ),
+                ]
+              : [
+                  for (final d in roughDetailsList)
+                    if (d.roughPurMstID == payment.mstID)
+                      (
+                        name: getRoughName(d.roughTypeCode.toString()),
+                        wt: toNum(d.wt),
+                        rate: toNum(d.rateRs),
+                        amount: toNum(d.amtRs),
+                      ),
+                ];
+
+      final netAmounts = netItemAmounts(
+          [for (final item in invoiceItems) item.amount], payment.amtRs);
 
       final paymentHistory = defaultController.creditDebitDataList
           .where((e) =>
               e.invoiceNo.toString() == payment.invNo &&
+              e.partyCode == payment.partyCode &&
+              e.formType == payment.trnType &&
               e.entryType == 'PAYMENT')
           .toList()
         ..sort((a, b) =>
@@ -916,7 +968,7 @@ void showPurchaseInvoiceDetails(
                       ],
                     ),
                     const Divider(thickness: 1),
-                    if (relevantRoughDetails.isNotEmpty) ...[
+                    if (invoiceItems.isNotEmpty) ...[
                       // const Text(
                       //   "Rough Details",
                       //   style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
@@ -942,7 +994,7 @@ void showPurchaseInvoiceDetails(
                               ),
                               child: Row(
                                 children: [
-                                  _buildCell("Rough Type",
+                                  _buildCell(isPolishPurchase ? "Polish Type" : "Rough Type",
                                       isHeader: true, isCenterLeft: true),
                                   _buildCell("Carats", isHeader: true),
                                   _buildCell("Rate (₹)", isHeader: true),
@@ -952,7 +1004,8 @@ void showPurchaseInvoiceDetails(
                               ),
                             ),
                             // Table Rows
-                            ...relevantRoughDetails.map((detail) {
+                            ...invoiceItems.indexed.map((entry) {
+                              final (index, detail) = entry;
                               return Container(
                                 padding:
                                     const EdgeInsets.symmetric(horizontal: 8),
@@ -965,14 +1018,11 @@ void showPurchaseInvoiceDetails(
                                 ),
                                 child: Row(
                                   children: [
+                                    _buildCell(detail.name, isCenterLeft: true),
+                                    _buildCell(detail.wt.toStringAsFixed(2)),
                                     _buildCell(
-                                        getRoughName(
-                                            detail.roughTypeCode.toString()),
-                                        isCenterLeft: true),
-                                    _buildCell(detail.wt!.toStringAsFixed(2)),
-                                    _buildCell(
-                                        detail.rateRs!.toStringAsFixed(Dec.rateRs)),
-                                    _buildCell(detail.amtRs!.toStringAsFixed(Dec.amountRs),
+                                        detail.rate.toStringAsFixed(Dec.rateRs)),
+                                    _buildCell(netAmounts[index].toStringAsFixed(Dec.amountRs),
                                         isLastColumn: true),
                                   ],
                                 ),
@@ -1199,9 +1249,18 @@ void showSaleInvoiceDetails(
             payment.mstID; // Assuming 'invNo' matches
       }).toList();
 
+      final netAmounts = netItemAmounts([
+        for (final item in relevantRoughDetails)
+          item.amountRs is num
+              ? item.amountRs as num
+              : num.tryParse('${item.amountRs}') ?? 0
+      ], payment.amtRs);
+
       final paymentHistory = defaultController.creditDebitDataList
           .where((e) =>
               e.invoiceNo.toString() == payment.invNo &&
+              e.partyCode == payment.partyCode &&
+              e.formType == payment.trnType &&
               e.entryType == 'PAYMENT')
           .toList()
         ..sort((a, b) =>
@@ -1391,7 +1450,7 @@ void showSaleInvoiceDetails(
                               ),
                               child: Row(
                                 children: [
-                                  _buildCell("Rough Type",
+                                  _buildCell("Type",
                                       isHeader: true, isCenterLeft: true),
                                   _buildCell("Carats", isHeader: true),
                                   _buildCell("Rate (₹)", isHeader: true),
@@ -1401,7 +1460,8 @@ void showSaleInvoiceDetails(
                               ),
                             ),
                             // Table Rows
-                            ...relevantRoughDetails.map((detail) {
+                            ...relevantRoughDetails.indexed.map((entry) {
+                              final (index, detail) = entry;
                               return Container(
                                 padding:
                                     const EdgeInsets.symmetric(horizontal: 8),
@@ -1415,15 +1475,18 @@ void showSaleInvoiceDetails(
                                 child: Row(
                                   children: [
                                     _buildCell(
-                                        getRoughName(
-                                            detail.roughTypeCode.toString()),
+                                        // Polish items have no rough type
+                                        (detail.roughTypeCode ?? 0) > 0
+                                            ? getRoughName(detail.roughTypeCode
+                                                .toString())
+                                            : (detail.type ?? 'Polish'),
                                         isCenterLeft: true),
                                     _buildCell(
                                         detail.carats!.toStringAsFixed(2)),
                                     _buildCell(
                                         detail.rateRs!.toStringAsFixed(Dec.rateRs)),
                                     _buildCell(
-                                        detail.amountRs!.toStringAsFixed(Dec.amountRs),
+                                        netAmounts[index].toStringAsFixed(Dec.amountRs),
                                         isLastColumn: true),
                                   ],
                                 ),

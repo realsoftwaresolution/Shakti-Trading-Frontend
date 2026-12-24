@@ -4,6 +4,50 @@ import 'package:real_web_rough_entry_system/common/widgets.dart';
 import 'package:real_web_rough_entry_system/purchase/outstanding_purchase_details.dart';
 import 'package:real_web_rough_entry_system/tab-view-dashboard/dashboard_payment_card.dart';
 
+/// Opens the invoice popup. Loads the invoice's items first when no screen has
+/// loaded them yet, so the popup is not empty on a fresh login.
+Future<void> openInvoiceDetails(
+  BuildContext context,
+  OutstandingPurchaseSaleDetails payment, {
+  required bool isHighlighted,
+  required bool isOverdue,
+}) async {
+  final isSale = payment.trnType == 'Sale';
+  if (isSale) {
+    await defaultController.getSaleDetailsData();
+  } else {
+    await Future.wait([
+      defaultController.getPurchaseData(),
+      defaultController.getPurchaseDetailsData(),
+      defaultController.getPolishPurchaseData(force: false),
+      if (defaultController.roughModel.isEmpty) defaultController.getRoughData(),
+      if (defaultController.polishTypeModelList.isEmpty) defaultController.getPolishTypeData(),
+    ]);
+  }
+  if (!context.mounted) return;
+  if (isSale) {
+    showSaleInvoiceDetails(
+      context,
+      payment,
+      defaultController.polishSaleList,
+      defaultController.saleDetailsList,
+      isHighlighted,
+      isSale,
+      isOverdue,
+    );
+  } else {
+    showPurchaseInvoiceDetails(
+      context,
+      payment,
+      defaultController.purchaseDataList,
+      defaultController.roughDetailsModel,
+      isHighlighted,
+      isSale,
+      isOverdue,
+    );
+  }
+}
+
 class HorizontalListWithArrows extends StatefulWidget {
   final List<OutstandingPurchaseSaleDetails> payments;
 
@@ -93,32 +137,18 @@ class _HorizontalListWithArrowsState extends State<HorizontalListWithArrows> {
             final payment = widget.payments[index];
             final dueDateTime = payment.dueDate != null ? DateTime.tryParse(payment.dueDate!) : null;
             final isHighlighted = dueDateTime != null && _isSameDate(dueDateTime, DateTime.now());
-            final isSale = payment.trnType == 'Sale';
             final isOverdue = dueDateTime != null &&
                 dueDateTime.isBefore(DateTime.now()) &&
                 !isHighlighted;
 
             return DashboardPaymentCard(
               payment: payment,
-              onTap: () => isSale
-                  ? showSaleInvoiceDetails(
-                      context,
-                      payment,
-                      defaultController.polishSaleList,
-                      defaultController.saleDetailsList,
-                      isHighlighted,
-                      isSale,
-                      isOverdue,
-                    )
-                  : showPurchaseInvoiceDetails(
-                      context,
-                      payment,
-                      defaultController.purchaseDataList,
-                      defaultController.roughDetailsModel,
-                      isHighlighted,
-                      isSale,
-                      isOverdue,
-                    ),
+              onTap: () => openInvoiceDetails(
+                context,
+                payment,
+                isHighlighted: isHighlighted,
+                isOverdue: isOverdue,
+              ),
             );
           },
         ),

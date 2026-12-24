@@ -125,9 +125,9 @@ class _ReportScreenState extends State<ReportScreen> {
         title: 'Polish Purchase Outstanding As On Date', asOn: true, allowAllInvoices: false, purchaseType: 'POLISH'),
     // Sales
     'SALE OUTSTANDING': PartyOutstandingDataGridSource(PartyOutstandingKind.receivable,
-        title: 'Sale Outstanding', allowAllInvoices: false),
+        title: 'Sale Outstanding', allowAllInvoices: false, brokerRows: true),
     'SALE OUTSTANDING AS ON': PartyOutstandingDataGridSource(PartyOutstandingKind.receivable,
-        title: 'Sale Outstanding As On Date', asOn: true, allowAllInvoices: false),
+        title: 'Sale Outstanding As On Date', asOn: true, allowAllInvoices: false, brokerRows: true),
   };
   //  summary (one line per invoice) / details (one line per item)
   final Map<String, TradeDetailsDataGridSource> _detailSources = {
@@ -800,7 +800,7 @@ class _ReportScreenState extends State<ReportScreen> {
       case 'TRIAL BALANCE NEW':
         return _trialBalanceNew.rows.length;
       default:
-        return _partySource?.rows.length ??
+        return _partySource?.recordCount ??
             _detailSource?.rows.length ??
             _stockSource?.rows.length ??
             _summarySource?.groups.length ??
@@ -1926,6 +1926,12 @@ class _ReportScreenState extends State<ReportScreen> {
               allowFiltering: true,
               allowColumnsResizing: true,
               selectionMode: SelectionMode.singleDeselect,
+              // Sale Outstanding: tap "Outstanding: BROKER / PARTY" to collapse / expand it
+              onCellTap: (details) {
+                final i = details.rowColumnIndex.rowIndex - 1; // row 0 = column titles
+                final shown = src.effectiveRows;
+                if (i >= 0 && i < shown.length) src.toggleSection(shown[i]);
+              },
               columns: <GridColumn>[
                 for (final c in columns)
                   GridColumn(

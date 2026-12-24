@@ -43,6 +43,10 @@ class PartyOutstandingRow {
   final double wt;
   /// Net Rs Amount of the invoice (Polish Sale: NetRsAmount).
   final double netAmt;
+
+  /// Brokerage % and Rs amount of the invoice (Polish Sale: BroPer / BroRsAmount).
+  final double broPer;
+  final double broAmt;
   final double invoiceAmt;
   final double paidAmt;
   final double balanceAmt;
@@ -69,6 +73,8 @@ class PartyOutstandingRow {
     required this.pcs,
     required this.wt,
     this.netAmt = 0,
+    this.broPer = 0,
+    this.broAmt = 0,
     required this.invoiceAmt,
     required this.paidAmt,
     required this.balanceAmt,
@@ -82,6 +88,9 @@ class PartyOutstandingRow {
 
   /// still something to pay / receive (or paid too much)
   bool get isPending => status != 'PAID';
+
+  /// The invoice has a brokerage (listed in the BROKER section).
+  bool get hasBrokerage => broAmt.abs() > 0.0001 || broPer.abs() > 0.0001;
 
   String get typeLabel {
     if (type == 'ROUGH') return 'Rough Purchase';
@@ -102,6 +111,8 @@ class PartyOutstandingRow {
         pcs: _i(j['Pcs']),
         wt: _d(j['Wt']),
         netAmt: _d(j['NetAmt']),
+        broPer: _d(j['BroPer']),
+        broAmt: _d(j['BroAmt']),
         invoiceAmt: _d(j['InvoiceAmt']),
         paidAmt: _d(j['PaidAmt']),
         balanceAmt: _d(j['BalanceAmt']),
@@ -200,12 +211,21 @@ class PartyOutstandingDataGridSource extends DataGridSource {
   /// Payable only: 'ROUGH' / 'POLISH' = only Rough / Polish Purchase (null = both).
   final String? purchaseType;
 
+  /// Invoice wise in two sections, like the desktop report:
+  ///   Outstanding: BROKER = one row per invoice with a brokerage
+  ///                         (Invoice Amt / Balance = brokerage amount)
+  ///   Outstanding: PARTY  = the invoices
+  /// Each section has a header row with its count and totals; tap it to
+  /// collapse / expand. Used by the Sale Outstanding reports.
+  final bool brokerRows;
+
   PartyOutstandingDataGridSource(
     this.kind, {
     String? title,
     this.asOn = false,
     this.allowAllInvoices = true,
     this.purchaseType,
+    this.brokerRows = false,
   }) : reportTitle = title ?? (kind == PartyOutstandingKind.payable ? 'Party Payable' : 'Party Receivable') {
     refresh();
   }
@@ -241,6 +261,57 @@ class PartyOutstandingDataGridSource extends DataGridSource {
 
   /// "Net Amt" column (Net Rs Amount of the invoice) on the sale reports.
   bool get showNet => !isPayable;
+
+  /// BROKER / PARTY sections and the "Bro %" column (invoice wise only).
+  bool get showBrokerage => brokerRows && !partyWise;
+
+  static const String brokerGroup = 'BROKER';
+  static const String partyGroup = 'PARTY';
+  static const String brokerageStatus = 'BROKERAGE';
+
+  /// section header row -> its section
+  final Map<DataGridRow, String> _headerOf = {};
+  /// detail row of the BROKER section
+  final Set<DataGridRow> _brokerDetail = {};
+  /// collapsed sections
+  final Set<String> _collapsed = {};
+  /// all rows of each section, also while it is collapsed
+  final Map<String, List<DataGridRow>> _sectionRows = {};
+
+  bool isHeaderRow(DataGridRow row) => _headerOf.containsKey(row);
+  bool isBrokerRow(DataGridRow row) => _brokerDetail.contains(row);
+  /// a BROKER or PARTY row (not a section header): what the totals count
+  bool isDetailRow(DataGridRow row) => !isHeaderRow(row);
+
+  /// Rows of both sections, collapsed or not (section headers are not counted).
+  int get recordCount =>
+      _headerOf.isEmpty ? _rows.length : _sectionRows.values.fold(0, (p, l) => p + l.length);
+
+  /// Rows that the totals add up: the shown BROKER / PARTY rows plus every
+  /// row of a collapsed section (the total does not change on collapse).
+  List<DataGridRow> _totalRows(List<DataGridRow> shown) => [
+        ...shown.where(isDetailRow),
+        for (final g in _collapsed) ...?_sectionRows[g],
+      ];
+
+  /// Rows for PDF / Excel: as shown, with collapsed sections written out in full.
+  List<DataGridRow> get exportRows {
+    final out = <DataGridRow>[];
+    for (final r in visibleReportRows(this)) {
+      out.add(r);
+      final g = _headerOf[r];
+      if (g != null && _collapsed.contains(g)) out.addAll(_sectionRows[g] ?? const []);
+    }
+    return out;
+  }
+
+  /// Tap on a section header: collapse / expand that section.
+  void toggleSection(DataGridRow row) {
+    final g = _headerOf[row];
+    if (g == null) return;
+    if (!_collapsed.remove(g)) _collapsed.add(g);
+    refresh();
+  }
 
   List<DataGridRow> _rows = [];
   List<PartyOutstandingRow> _filtered = [];
@@ -315,6 +386,9 @@ class PartyOutstandingDataGridSource extends DataGridSource {
 
   void refresh() {
     _filtered = data.where(_inFilter).toList();
+    _headerOf.clear();
+    _brokerDetail.clear();
+    _sectionRows.clear();
     _rows = partyWise ? _partyRows(_filtered) : _invoiceRows(_filtered);
     // a grid column filter on a column this view does not have would break the grid
     dropStaleGridFilters(this, partyWise ? partyColumns : invoiceColumns);
@@ -338,6 +412,7 @@ class PartyOutstandingDataGridSource extends DataGridSource {
 
   List<ReportCol> get exportColumns => (partyWise ? partyColumns : invoiceColumns).map((c) {
         if (c == 'Inv Date' || c == 'Due Date') return ReportCol(c, ReportColKind.date);
+        if (c == 'Bro %') return ReportCol(c, ReportColKind.number, decimals: 2);
         if (c == 'Overdue Days' || c == 'Max Overdue Days' || c == 'Invoices') {
           return ReportCol(c, ReportColKind.integer, center: c == 'Invoices');
         }
@@ -350,8 +425,12 @@ class PartyOutstandingDataGridSource extends DataGridSource {
         view: viewName,
         info: [rangeText, ...info, gridFilterText(this)],
         columns: exportColumns,
-        rows: visibleReportRows(this),
+        rows: exportRows,
         summed: summedColumns.toSet(),
+        totalCount: exportRows.where(isDetailRow).length,
+        // section headers are shown but not added into the totals
+        inTotal: isDetailRow,
+        boldRow: isHeaderRow,
       );
 
   // ---------- invoice wise ----------
@@ -361,6 +440,7 @@ class PartyOutstandingDataGridSource extends DataGridSource {
         'Inv Date',
         'Party',
         'Broker',
+        if (showBrokerage) 'Bro %',
         'Wt',
         if (showNet) 'Net Amt',
         'Invoice Amt',
@@ -371,23 +451,122 @@ class PartyOutstandingDataGridSource extends DataGridSource {
         'Status',
       ];
 
-  List<DataGridRow> _invoiceRows(List<PartyOutstandingRow> list) => list
-      .map((r) => DataGridRow(cells: [
-            if (showType) DataGridCell<String>(columnName: 'Type', value: r.type == 'ROUGH' ? 'Rough' : 'Polish'),
-            DataGridCell<String>(columnName: 'Invoice No', value: r.invoiceNo),
-            DataGridCell<ReportDate?>(columnName: 'Inv Date', value: ReportDate.of(r.invoiceDate)),
-            DataGridCell<String>(columnName: 'Party', value: r.partyName),
-            DataGridCell<String>(columnName: 'Broker', value: r.brokerName),
-            DataGridCell<double>(columnName: 'Wt', value: r.wt),
-            if (showNet) DataGridCell<double>(columnName: 'Net Amt', value: r.netAmt),
-            DataGridCell<double>(columnName: 'Invoice Amt', value: r.invoiceAmt),
-            DataGridCell<double>(columnName: paidLabel, value: r.paidAmt),
-            DataGridCell<double>(columnName: 'Balance', value: r.balanceAmt),
-            DataGridCell<ReportDate?>(columnName: 'Due Date', value: ReportDate.of(r.dueDate)),
-            DataGridCell<int>(columnName: 'Overdue Days', value: r.overdueDays),
-            DataGridCell<String>(columnName: 'Status', value: r.status),
-          ]))
-      .toList();
+  DataGridRow _invoiceRow(PartyOutstandingRow r) => DataGridRow(cells: [
+        if (showType) DataGridCell<String>(columnName: 'Type', value: r.type == 'ROUGH' ? 'Rough' : 'Polish'),
+        DataGridCell<String>(columnName: 'Invoice No', value: r.invoiceNo),
+        DataGridCell<ReportDate?>(columnName: 'Inv Date', value: ReportDate.of(r.invoiceDate)),
+        DataGridCell<String>(columnName: 'Party', value: r.partyName),
+        DataGridCell<String>(columnName: 'Broker', value: r.brokerName),
+        if (showBrokerage) const DataGridCell<double?>(columnName: 'Bro %', value: null),
+        DataGridCell<double>(columnName: 'Wt', value: r.wt),
+        if (showNet) DataGridCell<double>(columnName: 'Net Amt', value: r.netAmt),
+        DataGridCell<double>(columnName: 'Invoice Amt', value: r.invoiceAmt),
+        DataGridCell<double>(columnName: paidLabel, value: r.paidAmt),
+        DataGridCell<double>(columnName: 'Balance', value: r.balanceAmt),
+        DataGridCell<ReportDate?>(columnName: 'Due Date', value: ReportDate.of(r.dueDate)),
+        DataGridCell<int>(columnName: 'Overdue Days', value: r.overdueDays),
+        DataGridCell<String>(columnName: 'Status', value: r.status),
+      ]);
+
+  /// BROKER section row of an invoice (like the desktop report): Invoice Amt
+  /// = the invoice amount, Balance = the brokerage amount still outstanding.
+  DataGridRow _brokerRow(PartyOutstandingRow r) => DataGridRow(cells: [
+        if (showType) DataGridCell<String>(columnName: 'Type', value: r.type == 'ROUGH' ? 'Rough' : 'Polish'),
+        DataGridCell<String>(columnName: 'Invoice No', value: r.invoiceNo),
+        DataGridCell<ReportDate?>(columnName: 'Inv Date', value: ReportDate.of(r.invoiceDate)),
+        DataGridCell<String>(columnName: 'Party', value: r.partyName),
+        DataGridCell<String>(columnName: 'Broker', value: r.brokerName),
+        DataGridCell<double?>(columnName: 'Bro %', value: r.broPer),
+        DataGridCell<double>(columnName: 'Wt', value: r.wt),
+        if (showNet) DataGridCell<double>(columnName: 'Net Amt', value: r.netAmt),
+        DataGridCell<double>(columnName: 'Invoice Amt', value: r.invoiceAmt),
+        DataGridCell<double?>(columnName: paidLabel, value: null),
+        DataGridCell<double>(columnName: 'Balance', value: r.broAmt),
+        DataGridCell<ReportDate?>(columnName: 'Due Date', value: ReportDate.of(r.dueDate)),
+        const DataGridCell<int?>(columnName: 'Overdue Days', value: null),
+        const DataGridCell<String>(columnName: 'Status', value: brokerageStatus),
+      ]);
+
+  /// Section header: "Outstanding: BROKER", its count and totals.
+  DataGridRow _headerRow(String group, List<DataGridRow> details) {
+    double sum(String col) => details.fold(0.0, (p, row) {
+          final v = row.getCells().firstWhere((c) => c.columnName == col).value;
+          return v is num ? p + v.toDouble() : p;
+        });
+    final open = !_collapsed.contains(group);
+    final n = details.length;
+    final what = group == brokerGroup ? 'Brokerage' : 'Invoice';
+    return DataGridRow(cells: [
+      if (showType) const DataGridCell<String>(columnName: 'Type', value: ''),
+      DataGridCell<String>(columnName: 'Invoice No', value: '${open ? '▾' : '▸'} $group'),
+      const DataGridCell<ReportDate?>(columnName: 'Inv Date', value: null),
+      DataGridCell<String>(columnName: 'Party', value: '$n $what${n == 1 ? '' : 's'}'),
+      const DataGridCell<String>(columnName: 'Broker', value: ''),
+      const DataGridCell<double?>(columnName: 'Bro %', value: null),
+      DataGridCell<double>(columnName: 'Wt', value: sum('Wt')),
+      if (showNet) DataGridCell<double>(columnName: 'Net Amt', value: sum('Net Amt')),
+      DataGridCell<double>(columnName: 'Invoice Amt', value: sum('Invoice Amt')),
+      DataGridCell<double>(columnName: paidLabel, value: sum(paidLabel)),
+      DataGridCell<double>(columnName: 'Balance', value: sum('Balance')),
+      const DataGridCell<ReportDate?>(columnName: 'Due Date', value: null),
+      const DataGridCell<int?>(columnName: 'Overdue Days', value: null),
+      const DataGridCell<String>(columnName: 'Status', value: ''),
+    ]);
+  }
+
+  List<DataGridRow> _invoiceRows(List<PartyOutstandingRow> list) {
+    if (!showBrokerage) return list.map(_invoiceRow).toList();
+    final brokers = list.where((r) => r.hasBrokerage).map(_brokerRow).toList();
+    final parties = list.map(_invoiceRow).toList();
+    _brokerDetail.addAll(brokers);
+    final out = <DataGridRow>[];
+    for (final (group, details) in [(brokerGroup, brokers), (partyGroup, parties)]) {
+      if (details.isEmpty) continue;
+      final head = _headerRow(group, details);
+      _headerOf[head] = group;
+      _sectionRows[group] = details;
+      out.add(head);
+      if (!_collapsed.contains(group)) out.addAll(details);
+    }
+    return out;
+  }
+
+  int _sectionOf(DataGridRow row) {
+    final g = _headerOf[row];
+    if (g != null) return g == brokerGroup ? 0 : 1;
+    return isBrokerRow(row) ? 0 : 1;
+  }
+
+  /// Sorting stays inside each section: BROKER first, then PARTY, each
+  /// header on top of its rows.
+  @override
+  int compare(DataGridRow? a, DataGridRow? b, SortColumnDetails sortColumn) {
+    if (_headerOf.isEmpty || a == null || b == null) return super.compare(a, b, sortColumn);
+    final sa = _sectionOf(a), sb = _sectionOf(b);
+    if (sa != sb) return sa.compareTo(sb);
+    final ha = isHeaderRow(a), hb = isHeaderRow(b);
+    if (ha || hb) return ha == hb ? 0 : (ha ? -1 : 1);
+    return super.compare(a, b, sortColumn);
+  }
+
+  /// Totals row = BROKER + PARTY rows (each section's own totals are in its
+  /// header row), like the desktop report.
+  @override
+  String calculateSummaryValue(
+      GridTableSummaryRow summaryRow, GridSummaryColumn? summaryColumn, RowColumnIndex rowColumnIndex) {
+    if (_headerOf.isEmpty || summaryColumn == null) {
+      return super.calculateSummaryValue(summaryRow, summaryColumn, rowColumnIndex);
+    }
+    final rows = _totalRows(effectiveRows);
+    if (summaryColumn.name == 'count') return rows.length.toString();
+    double s = 0;
+    for (final row in rows) {
+      final v = row.getCells().firstWhere((c) => c.columnName == summaryColumn.columnName,
+          orElse: () => const DataGridCell<Object?>(columnName: '', value: null)).value;
+      if (v is num) s += v.toDouble();
+    }
+    return s.toString();
+  }
 
   // ---------- party wise ----------
   List<String> get partyColumns => [
@@ -459,6 +638,7 @@ class PartyOutstandingDataGridSource extends DataGridSource {
       return n == 0 && col != 'Invoices' ? '-' : '$n';
     }
     if (col == 'Wt') return Dec.numberFormat(Dec.weight).format(v);
+    if (col == 'Bro %') return '${(v as num).toStringAsFixed(2)}%';
     if (v is num) return Dec.numberFormat(Dec.forLabel(col)).format(v);
     return v.toString();
   }
@@ -467,19 +647,31 @@ class PartyOutstandingDataGridSource extends DataGridSource {
     if (s == 'PAID') return const Color(0xFF16A34A);
     if (s == 'PARTLY PAID') return const Color(0xFFD97706);
     if (s == 'EXTRA PAID') return const Color(0xFF7C3AED);
+    if (s == brokerageStatus) return const Color(0xFF2563EB);
     return const Color(0xFFDC2626); // UNPAID
   }
 
   @override
   DataGridRowAdapter buildRow(DataGridRow row) {
     final i = _rows.indexOf(row);
+    final bool head = isHeaderRow(row);
     return DataGridRowAdapter(
-      color: i.isEven ? AppColors.tableRowAlt : AppColors.surface,
+      color: head ? const Color(0xFFE2E8F0) : (i.isEven ? AppColors.tableRowAlt : AppColors.surface),
       cells: row.getCells().map<Widget>((c) {
         final col = c.columnName;
         final text = textOf(col, c.value);
         Widget child;
-        if (col == 'Status') {
+        if (head) {
+          // section header ("▾ BROKER", count, totals), bold
+          child = Text(
+            text,
+            overflow: TextOverflow.ellipsis,
+            softWrap: false,
+            style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+          );
+        } else if (col == 'Status' && text.isEmpty) {
+          child = const SizedBox.shrink();
+        } else if (col == 'Status') {
           final color = _statusColor(text);
           child = Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -521,7 +713,7 @@ class PartyOutstandingDataGridSource extends DataGridSource {
     String text = summaryValue;
     if (v != null) {
       if (summaryColumn.name == 'count') {
-        text = '${v.toInt()} ${partyWise ? 'Parties' : 'Invoices'}';
+        text = '${v.toInt()} ${partyWise ? 'Parties' : (_headerOf.isNotEmpty ? 'Entries' : 'Invoices')}';
       } else if (summaryColumn.name == 'Invoices') {
         text = v.toInt().toString();
       } else if (summaryColumn.name == 'Wt') {
@@ -544,9 +736,12 @@ class PartyOutstandingDataGridSource extends DataGridSource {
       ? ['Invoices', 'Wt', if (showNet) 'Net Amt', 'Invoice Amt', paidLabel, 'Balance', 'Overdue Amt']
       : ['Wt', if (showNet) 'Net Amt', 'Invoice Amt', paidLabel, 'Balance'];
 
+  // section headers are not counted in the totals
+  bool _inTotal(DataGridRow r) => isDetailRow(r);
+
   // ---------- PDF ----------
   Future<void> exportToPdf() async {
-    final shown = visibleReportRows(this);
+    final shown = exportRows;
     if (shown.isEmpty) {
       infoDialog(messageText: 'No data available to print.');
       return;
@@ -593,6 +788,10 @@ class PartyOutstandingDataGridSource extends DataGridSource {
                 : PdfTextAlignment.right);
     for (final r in shown) {
       final pr = grid.rows.add();
+      if (isHeaderRow(r)) {
+        pr.style.backgroundBrush = PdfSolidBrush(PdfColor(226, 232, 240));
+        pr.style.font = PdfStandardFont(PdfFontFamily.helvetica, 9, style: PdfFontStyle.bold);
+      }
       final cells = r.getCells();
       for (int i = 0; i < cells.length; i++) {
         pr.cells[i].value = textOf(cells[i].columnName, cells[i].value);
@@ -606,10 +805,10 @@ class PartyOutstandingDataGridSource extends DataGridSource {
     for (int i = 0; i < columns.length; i++) {
       final col = columns[i];
       if (i == 0) {
-        total.cells[i].value = 'Total (${shown.length})';
+        total.cells[i].value = 'Total (${shown.where(_inTotal).length})';
       } else if (summedColumns.contains(col)) {
         double s = 0;
-        for (final r in shown) {
+        for (final r in shown.where(_inTotal)) {
           final v = r.getCells()[i].value;
           if (v is num) s += v.toDouble();
         }

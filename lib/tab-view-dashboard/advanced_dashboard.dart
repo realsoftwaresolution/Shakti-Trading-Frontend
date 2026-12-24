@@ -5,11 +5,34 @@ import 'package:real_web_rough_entry_system/app_theme.dart';
 import 'package:real_web_rough_entry_system/common/components/app_data_grid.dart';
 import 'package:real_web_rough_entry_system/common/utils/currency_formatter.dart';
 import 'package:real_web_rough_entry_system/common/widgets.dart';
+import 'package:real_web_rough_entry_system/party/party_model.dart';
 import 'package:real_web_rough_entry_system/purchase/outstanding_purchase_details.dart';
 import 'package:real_web_rough_entry_system/tab-view-dashboard/dashboard_kpi_card.dart';
 import 'package:real_web_rough_entry_system/tab-view-dashboard/list_view.dart';
 import 'package:shimmer/shimmer.dart';
 import 'package:syncfusion_flutter_datagrid/datagrid.dart';
+
+/// 'CASH' / 'BANK' when the party is a Cash / Bank book, else null.
+/// Same rule as the Book Party list of the Payment screen and the Cash And
+/// Bank report (the type code alone is not enough: CASH can have any code).
+String? cashBankKind(PartyMstModel party) {
+  final int? code = party.typeCode ?? int.tryParse(party.partyType ?? '');
+  final typeName = getPartyType(code).toUpperCase().trim();
+  final partyType = (party.partyType ?? '').toUpperCase().trim();
+  final name = (party.partyName ?? '').toUpperCase().trim();
+
+  if (code == 3 || partyType == 'CASH' || typeName.contains('CASH')) return 'CASH';
+  if (name == 'CASH' ||
+      name.startsWith('CASH ') ||
+      name.contains('CASH A/C') ||
+      name.contains('PETTY CASH')) {
+    return 'CASH';
+  }
+  if (code == 4 || partyType == 'BANK' || typeName.contains('BANK') || name.contains('BANK')) {
+    return 'BANK';
+  }
+  return null;
+}
 
 class AdvancedDashboard extends StatefulWidget {
   const AdvancedDashboard({super.key});
@@ -33,24 +56,40 @@ class _AdvancedDashboardState extends State<AdvancedDashboard> {
   final TextEditingController _upcomingSearchController = TextEditingController();
   String _upcomingSearchQuery = '';
 
+  Worker? _companyWorker;
+
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (defaultController.outstandingPurchaseSaleDetailsList.isEmpty) {
-        defaultController.getOutstandingPurchaseSaleDetails();
-      }
-      if (defaultController.partyMstList.isEmpty) {
-        defaultController.getPartyData();
-      }
-      if (defaultController.creditDebitDataList.isEmpty) {
-        defaultController.getCreditDebitData();
-      }
+    // Fresh figures every time the dashboard opens or the company changes.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _reloadData());
+    _companyWorker = ever<int>(defaultController.companyCode, (code) {
+      if (code != 0) _reloadData();
     });
+  }
+
+  /// Reloads everything the dashboard shows: unpaid invoices, parties
+  /// (opening balances) and the ledger (cash / bank balances).
+  Future<void> _reloadData() async {
+    await Future.wait([
+      defaultController.getOutstandingPurchaseSaleDetails(force: true),
+      defaultController.getPartyData(force: true),
+      defaultController.getCreditDebitData(force: true),
+      if (defaultController.partyTypeMstList.isEmpty) defaultController.getPartyTypeData(),
+    ]);
+  }
+
+  /// Unpaid invoices of the working company.
+  List<OutstandingPurchaseSaleDetails> get _companyInvoices {
+    final company = defaultController.companyCode.value;
+    return defaultController.outstandingPurchaseSaleDetailsList
+        .where((e) => company == 0 || e.companyCode == null || e.companyCode == company)
+        .toList();
   }
 
   @override
   void dispose() {
+    _companyWorker?.dispose();
     _overdueSearchController.dispose();
     _upcomingSearchController.dispose();
     super.dispose();
@@ -69,9 +108,7 @@ class _AdvancedDashboardState extends State<AdvancedDashboard> {
                 defaultController.outstandingPurchaseSaleDetailsList.isEmpty
             ? _buildLoadingState()
             : RefreshIndicator(
-                onRefresh: () async {
-                  await defaultController.getOutstandingPurchaseSaleDetails();
-                },
+                onRefresh: _reloadData,
                 child: SingleChildScrollView(
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
@@ -112,9 +149,7 @@ class _AdvancedDashboardState extends State<AdvancedDashboard> {
       builder: (context, constraints) {
         final isMobile = constraints.maxWidth < 650;
         final refreshButton = OutlinedButton.icon(
-          onPressed: () {
-            defaultController.getOutstandingPurchaseSaleDetails();
-          },
+          onPressed: _reloadData,
           icon: defaultController.isLoadingDashboardData.value
               ? SizedBox(
                   width: 14,
@@ -248,7 +283,7 @@ class _AdvancedDashboardState extends State<AdvancedDashboard> {
   // ==================== TOP KPI SUMMARY SECTION ====================
 
   Widget _buildKpiSummarySection() {
-    final allDetails = defaultController.outstandingPurchaseSaleDetailsList;
+    final allDetails = _companyInvoices;
 
     // Purchase calculations
     final purchaseList = allDetails.where((e) => e.trnType == 'Purchase').toList();
@@ -266,11 +301,17 @@ class _AdvancedDashboardState extends State<AdvancedDashboard> {
 
     // Cash and Bank accounts data
     final cashBankData = <Map<String, dynamic>>[];
+    final company = defaultController.companyCode.value;
     for (final partyType in defaultController.partyMstList) {
-      if (partyType.typeCode == 3 ||
-          (partyType.typeCode == 4 && partyType.companyCode == defaultController.companyCode.value)) {
+      final kind = cashBankKind(partyType);
+      final ofCompany = company == 0 ||
+          (partyType.companyCode ?? 0) == 0 ||
+          partyType.companyCode == company;
+      if (kind != null && partyType.partyCode != null && ofCompany) {
         final partyTransactions = defaultController.creditDebitDataList
-            .where((cd) => cd.partyCode == partyType.partyCode)
+            .where((cd) =>
+                cd.partyCode == partyType.partyCode &&
+                (company == 0 || cd.companyCode == company))
             .toList();
 
         final double sumCredit = partyTransactions.fold(
@@ -281,8 +322,10 @@ class _AdvancedDashboardState extends State<AdvancedDashboard> {
         final double opBalCr = (partyType.creditOpBalRs is num) ? (partyType.creditOpBalRs as num).toDouble() : 0.0;
         final double opBalDr = (partyType.debitOpBalRs is num) ? (partyType.debitOpBalRs as num).toDouble() : 0.0;
 
-        final double balance = (sumCredit - sumDebit) + (opBalCr - opBalDr);
-        final isCash = partyType.typeCode == 3;
+        // Money in a Cash / Bank book is Debit (Receive), money out is Credit
+        // (Payment) - same as the Cash And Bank report.
+        final double balance = (opBalDr - opBalCr) + (sumDebit - sumCredit);
+        final isCash = kind == 'CASH';
         final partyName = getPartyName(partyType.partyCode);
 
         cashBankData.add({
@@ -389,7 +432,7 @@ class _AdvancedDashboardState extends State<AdvancedDashboard> {
 
   Widget _buildTodayPaymentSection() {
     final today = DateTime.now();
-    final allDetails = defaultController.outstandingPurchaseSaleDetailsList;
+    final allDetails = _companyInvoices;
 
     final todayPayments = allDetails.where((details) {
       if (details.dueDate == null) return false;
@@ -435,7 +478,7 @@ class _AdvancedDashboardState extends State<AdvancedDashboard> {
                     ),
                   ),
                   Text(
-                    "All bills and collections are up to date for ${DateFormat('dd MMMM yyyy').format(today)}.",
+                    "No bill or collection falls due on ${DateFormat('dd MMMM yyyy').format(today)}.",
                     style: TextStyle(
                       fontSize: 11.5,
                       color: AppColors.textSecondary,
@@ -495,7 +538,7 @@ class _AdvancedDashboardState extends State<AdvancedDashboard> {
   Widget _buildOverduePaymentSection() {
     final today = DateTime.now();
     final todayDate = DateTime(today.year, today.month, today.day);
-    final allDetails = defaultController.outstandingPurchaseSaleDetailsList;
+    final allDetails = _companyInvoices;
 
     // Extract all overdue payments
     final overdueList = allDetails.where((details) {
@@ -711,7 +754,7 @@ class _AdvancedDashboardState extends State<AdvancedDashboard> {
   Widget _buildUpcomingPaymentSection() {
     final today = DateTime.now();
     final todayDate = DateTime(today.year, today.month, today.day);
-    final allDetails = defaultController.outstandingPurchaseSaleDetailsList;
+    final allDetails = _companyInvoices;
 
     // Extract all upcoming (future) payments
     final upcomingList = allDetails.where((details) {
@@ -1105,29 +1148,8 @@ class _AdvancedDashboardState extends State<AdvancedDashboard> {
     final source = _DashboardDataGridSource(
       payments: payments,
       onSelectPayment: (payment) {
-        final isSale = payment.trnType == 'Sale';
         final isHighlighted = payment.dueDate != null && _isSameDate(DateTime.parse(payment.dueDate!), DateTime.now());
-        if (isSale) {
-          showSaleInvoiceDetails(
-            context,
-            payment,
-            defaultController.polishSaleList,
-            defaultController.saleDetailsList,
-            isHighlighted,
-            isSale,
-            isOverdue,
-          );
-        } else {
-          showPurchaseInvoiceDetails(
-            context,
-            payment,
-            defaultController.purchaseDataList,
-            defaultController.roughDetailsModel,
-            isHighlighted,
-            isSale,
-            isOverdue,
-          );
-        }
+        openInvoiceDetails(context, payment, isHighlighted: isHighlighted, isOverdue: isOverdue);
       },
     );
 
@@ -1299,6 +1321,21 @@ class _DashboardDataGridSource extends DataGridSource {
   @override
   List<DataGridRow> get rows => _rows;
 
+  /// Due Date and Status are text cells: sort them by the real date.
+  @override
+  int compare(DataGridRow? a, DataGridRow? b, SortColumnDetails sortColumn) {
+    if (a != null && b != null && (sortColumn.name == 'DueDate' || sortColumn.name == 'Status')) {
+      DateTime dueOf(DataGridRow row) {
+        final i = _rows.indexOf(row);
+        return (i < 0 ? null : DateTime.tryParse(payments[i].dueDate ?? '')) ?? DateTime(9999);
+      }
+
+      final result = dueOf(a).compareTo(dueOf(b));
+      return sortColumn.sortDirection == DataGridSortDirection.ascending ? result : -result;
+    }
+    return super.compare(a, b, sortColumn);
+  }
+
   @override
   DataGridRowAdapter? buildRow(DataGridRow row) {
     final trnType = row.getCells()[0].value as String;
@@ -1311,10 +1348,9 @@ class _DashboardDataGridSource extends DataGridSource {
     final isSale = trnType == 'Sale';
     final isOverdue = status.contains('overdue');
 
-    final originalPayment = payments.firstWhere(
-      (p) => (p.invNo ?? '') == invNo,
-      orElse: () => payments.first,
-    );
+    // the row's own invoice (two parties can use the same Invoice No)
+    final rowIndex = _rows.indexOf(row);
+    final originalPayment = payments[rowIndex < 0 ? 0 : rowIndex];
 
     return DataGridRowAdapter(
       cells: [

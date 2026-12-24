@@ -21,7 +21,7 @@ import 'package:real_web_rough_entry_system/common/components/app_text_field.dar
 import 'package:real_web_rough_entry_system/common/widgets.dart';
 import 'package:real_web_rough_entry_system/controllers/default_controller.dart';
 import 'package:real_web_rough_entry_system/header.dart';
-import 'package:real_web_rough_entry_system/memo%20issue/invoice_generator.dart';
+import 'package:real_web_rough_entry_system/memo%20issue/memo_issue_a5_print.dart';
 import 'package:real_web_rough_entry_system/memo%20issue/memo_issue_datagrid.dart';
 import 'package:real_web_rough_entry_system/memo%20issue/memo_issue_details_model.dart';
 import 'package:real_web_rough_entry_system/memo%20issue/memo_issue_model.dart';
@@ -1016,28 +1016,30 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
   Future<void> _handlePrint() async {
     if (!_isFromEdit || selectedDate == null || _selectedTypeParty.value.isEmpty) return;
 
-    final invoiceGenerator = MemoIssueInvoiceGenerator();
-    final pdfData = await invoiceGenerator.generateInvoice(
-      id: selectedMemoIssueMstID.value,
-      invoiceDate: selectedDate!,
-      partyCode: _selectedTypeParty.value,
-      entries: entries,
-      totalWt: totalWt,
-      totalAmt: totalAmountRs,
-      totalRate: totalRateRs,
-    );
-
-    if (_chkPreview.value) {
-      await Printing.layoutPdf(
-        onLayout: (PdfPageFormat format) async => pdfData,
-      );
+    String nameOf(String code) {
+      final int? c = int.tryParse(code);
+      if (c == null) return '';
+      final n = getPartyName(c);
+      return n == 'Unknown' ? '' : n;
     }
 
-    if (_chkPrint.value && !kDebugMode) {
-      await Printing.sharePdf(
-        bytes: pdfData,
-        filename:
-            'Memo-Issue/${getPartyName(int.tryParse(_selectedTypeParty.value))}/${DateTime.now().millisecondsSinceEpoch}.pdf',
+    // A5 landscape approval memo (Shakti Gems layout)
+    final pdfData = await MemoIssueA5Print().generate(
+      partyName: nameOf(_selectedTypeParty.value),
+      brokerName: nameOf(_selectedTypeBroker.value),
+      memoDate: selectedDate!,
+      memoNo: memoNoController.text.trim(),
+      currency: _selectedCurrency.value,
+      entries: entries,
+    );
+
+    // Open the browser print dialog only. No file download (sharePdf
+    // downloaded the PDF on the live web build).
+    if (_chkPreview.value || _chkPrint.value) {
+      await Printing.layoutPdf(
+        format: MemoIssueA5Print.pageFormat, // A5 landscape
+        name: 'Memo-Issue-${memoNoController.text.trim()}',
+        onLayout: (PdfPageFormat format) async => pdfData,
       );
     }
   }

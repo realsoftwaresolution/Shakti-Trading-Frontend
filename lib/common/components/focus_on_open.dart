@@ -14,7 +14,7 @@ void focusAddButtonOnOpen(State state, FocusNode node) {
     Future.delayed(const Duration(milliseconds: 150), () {
       if (!state.mounted) return;
       if (node.context == null || !node.canRequestFocus) return;
-      final route = ModalRoute.of(state.context);
+      final route = _routeOf(node);
       if (route != null && !route.isCurrent) return;
 
       // Respect a click / typing that already happened in this form.
@@ -31,6 +31,14 @@ void focusAddButtonOnOpen(State state, FocusNode node) {
     });
   });
 }
+
+/// The page [node]'s button is on.
+///
+/// Looked up from the button, not from the form: `ModalRoute.of` rebuilds the
+/// widget it is asked from every time a popup opens or closes. Asked from the
+/// form, closing the column filter popup rebuilt the whole search list and
+/// the filter just picked was lost.
+ModalRoute<dynamic>? _routeOf(FocusNode node) => ModalRoute.of(node.context!);
 
 bool _isInside(BuildContext child, BuildContext parent) {
   if (child == parent) return true;
@@ -70,7 +78,7 @@ Future<void> focusAddButtonAfterCancel(State state, FocusNode node) async {
     Future.delayed(const Duration(milliseconds: 60), () {
       if (!state.mounted) return;
       if (node.context == null || !node.canRequestFocus) return;
-      final route = ModalRoute.of(state.context);
+      final route = _routeOf(node);
       if (route != null && !route.isCurrent) return;
       node.requestFocus();
     });

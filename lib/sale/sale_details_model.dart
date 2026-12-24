@@ -19,6 +19,8 @@ class SaleDetailsModel {
   int? roughPurMstID;
   int? roughTypeCode;
   String? description;
+  /// Memo Sale row: the Memo Receive item it bills (null = Manual row)
+  int? memoRecDetID;
 
   SaleDetailsModel(
       {this.polishSaleDetID,
@@ -40,7 +42,8 @@ class SaleDetailsModel {
       this.invNo,
       this.roughPurMstID,
       this.roughTypeCode,
-      this.description});
+      this.description,
+      this.memoRecDetID});
 
   SaleDetailsModel.fromJson(Map<String, dynamic> json) {
     polishSaleDetID = _parseInt(json['PolishSaleDetID']);
@@ -63,6 +66,7 @@ class SaleDetailsModel {
     roughPurMstID = _parseInt(json['RoughPurMstID']);
     roughTypeCode = _parseInt(json['RoughTypeCode']);
     description = json['Description'];
+    memoRecDetID = _parseInt(json['MemoRecDetID']);
   }
 
   static int? _parseInt(dynamic value) {
@@ -94,6 +98,7 @@ class SaleDetailsModel {
     data['RoughPurMstID'] = roughPurMstID;
     data['RoughTypeCode'] = roughTypeCode;
     data['Description'] = description;
+    data['MemoRecDetID'] = memoRecDetID;
     return data;
   }
 }
