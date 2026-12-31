@@ -23,8 +23,11 @@ import 'package:real_web_rough_entry_system/payment/edit_book_party_credit_debit
 import 'package:real_web_rough_entry_system/payment/payment_datagrid.dart';
 import 'package:real_web_rough_entry_system/payment/payment_details_model.dart';
 import 'package:real_web_rough_entry_system/payment/payment_mst_model.dart';
+import 'package:real_web_rough_entry_system/payment/payment_allocation_grid.dart';
+import 'package:real_web_rough_entry_system/payment/payment_grid_helper.dart';
 import 'package:real_web_rough_entry_system/payment/pending_payment_model.dart';
 import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
+import 'package:real_web_rough_entry_system/common/text_change_listener.dart';
 
 class PaymentFormScreen extends StatefulWidget {
   final bool showHeader;
@@ -114,6 +117,10 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
   RxList<PaymentDetailsModel> editAccountPartyCreditDebitDataGridSource = <PaymentDetailsModel>[].obs;
   RxList<PaymentMstModel> filteredDataGridSource = <PaymentMstModel>[].obs;
   Worker? _listWorker;
+  Worker? _pendingWorker;
+  Worker? _balanceWorker;
+  bool _isSaving = false;
+  int _formVersion = 0; // changes whenever the form is cleared
   List<Map<String, String>> entries = [];
 
   // Form State Flags
@@ -130,21 +137,28 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
 
   final _formKey = GlobalKey<FormState>();
 
-  // Calculation getters for Edit settlement adjustments
-  double get totalJAmtRsBook => editBookPartyCreditDebitDataGridSource.fold(
-      0.0, (prev, e) => prev + (e.jAmtRs ?? 0.0));
+  // Amounts already allocated to the rows on screen
+  double get totalJAmtRsBook => _isFromEdit
+      ? editBookPartyCreditDebitDataGridSource.fold(0.0, (prev, e) => prev + (e.jAmtRs ?? 0.0))
+      : bookPartyCreditDebitDataGridSource.fold(0.0, (prev, e) => prev + _toDouble(e.jAmtRs));
 
-  double get totalUAmtRsBook => editBookPartyCreditDebitDataGridSource.fold(
-      0.0, (prev, e) => prev + (e.uAmtRs ?? 0.0));
+  double get totalUAmtRsBook => _isFromEdit
+      ? editBookPartyCreditDebitDataGridSource.fold(0.0, (prev, e) => prev + (e.uAmtRs ?? 0.0))
+      : bookPartyCreditDebitDataGridSource.fold(0.0, (prev, e) => prev + _toDouble(e.uAmtRs));
 
-  double get totalJAmtRsAccount => editAccountPartyCreditDebitDataGridSource.fold(
-      0.0, (prev, e) => prev + (e.jAmtRs ?? 0.0));
+  double get totalJAmtRsAccount => _isFromEdit
+      ? editAccountPartyCreditDebitDataGridSource.fold(0.0, (prev, e) => prev + (e.jAmtRs ?? 0.0))
+      : accountPartyCreditDebitDataGridSource.fold(0.0, (prev, e) => prev + _toDouble(e.jAmtRs));
 
-  double get totalUAmtRsAccount => editAccountPartyCreditDebitDataGridSource.fold(
-      0.0, (prev, e) => prev + (e.uAmtRs ?? 0.0));
+  double get totalUAmtRsAccount => _isFromEdit
+      ? editAccountPartyCreditDebitDataGridSource.fold(0.0, (prev, e) => prev + (e.uAmtRs ?? 0.0))
+      : accountPartyCreditDebitDataGridSource.fold(0.0, (prev, e) => prev + _toDouble(e.uAmtRs));
 
   /// Bottom toolbar "+ Add" button; focused when the form opens.
   final FocusNode _toolbarAddFocus = FocusNode();
+
+  /// Bottom toolbar "Save" button; focused by Enter on the last grid row.
+  final FocusNode _toolbarSaveFocus = FocusNode();
 
   @override
   void initState() {
@@ -167,6 +181,25 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
         paymentDataGridSource.value = List.of(defaultController.paymentMstList);
       }
       setState(() {});
+    });
+
+    // The outstanding list and the ledger are reloaded in the background after a
+    // save / delete. Show the new values if a party was already picked meanwhile.
+    _pendingWorker = ever(defaultController.pendingPaymentList, (_) {
+      if (!mounted || !_isEnabled || _isFromEdit) return;
+      final bool hasAllocation = totalJAmtRsBook != 0 ||
+          totalUAmtRsBook != 0 ||
+          totalJAmtRsAccount != 0 ||
+          totalUAmtRsAccount != 0 ||
+          [..._bookRows, ..._accountRows].any((e) => _toDouble(e.jAmtDollar) != 0 || _toDouble(e.uAmtDollar) != 0);
+      if (hasAllocation) return;
+      onSelectBookParty();
+      onSelectAccountParty();
+    });
+    _balanceWorker = ever(defaultController.creditDebitDataList, (_) {
+      if (!mounted || !_isEnabled) return;
+      _showBalance(balance1Controller, selectedTypeBookParty.value);
+      _showBalance(balance2Controller, selectedTypeAccountParty.value);
     });
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -198,15 +231,59 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
     // Udhar (Debit) Listener: Typing disables Credit & syncs on-account controllers
     udharDebitController.addListener(_onUdharChanged);
 
+    // (addTextListener: only typing counts, not a click in the field)
     // Amount [$] follows Amount [Rs] / Ex.Rate; typing $ sets Ex.Rate = Rs / $
-    jamaCreditController.addListener(_onJamaRsForDollar);
-    udharDebitController.addListener(_onUdharRsForDollar);
-    exRateController.addListener(_onExRateChanged);
-    jamaDollarController.addListener(_onJamaDollarChanged);
-    udharDollarController.addListener(_onUdharDollarChanged);
+    jamaCreditController.addTextListener(_onJamaRsForDollar);
+    udharDebitController.addTextListener(_onUdharRsForDollar);
+    exRateController.addTextListener(_onExRateChanged);
+    jamaDollarController.addTextListener(_onJamaDollarChanged);
+    udharDollarController.addTextListener(_onUdharDollarChanged);
   }
 
   // ==================== EX.RATE / AMOUNT [$] ====================
+
+  /// The payment's $ amounts for the Account grid; the Book grid is the opposite side.
+  late final PaymentDollarHeader _dollarHeader = PaymentDollarHeader(
+    exRate: () => _num(exRateController),
+    jamaRs: () => _num(jamaCreditController),
+    udharRs: () => _num(udharDebitController),
+    jamaDollar: () => _num(jamaDollarController),
+    udharDollar: () => _num(udharDollarController),
+  );
+  late final PaymentDollarHeader _bookDollarHeader = PaymentDollarHeader(
+    exRate: _dollarHeader.exRate,
+    jamaRs: _dollarHeader.udharRs,
+    udharRs: _dollarHeader.jamaRs,
+    jamaDollar: _dollarHeader.udharDollar,
+    udharDollar: _dollarHeader.jamaDollar,
+  );
+
+  /// Changes when a $ amount on a row changes (refreshes the On A/C $ badges)
+  final ValueNotifier<int> _rowDollarVersion = ValueNotifier<int>(0);
+  void _rowDollarsChanged() => _rowDollarVersion.value++;
+
+  List<dynamic> get _bookRows =>
+      _isFromEdit ? editBookPartyCreditDebitDataGridSource : bookPartyCreditDebitDataGridSource;
+  List<dynamic> get _accountRows =>
+      _isFromEdit ? editAccountPartyCreditDebitDataGridSource : accountPartyCreditDebitDataGridSource;
+
+  /// Fills the rows' $ from the Ex.Rate when an older payment is opened. Typing
+  /// Ex.Rate or $ in the header must not change the rows.
+  void _refillRowDollars() {
+    final bool book = PaymentRowAmounts.fillAllDollars(_bookRows, _bookDollarHeader);
+    final bool account = PaymentRowAmounts.fillAllDollars(_accountRows, _dollarHeader);
+    if (book) {
+      _isFromEdit
+          ? editBookPartyCreditDebitDataGridSource.refresh()
+          : bookPartyCreditDebitDataGridSource.refresh();
+    }
+    if (account) {
+      _isFromEdit
+          ? editAccountPartyCreditDebitDataGridSource.refresh()
+          : accountPartyCreditDebitDataGridSource.refresh();
+    }
+    if (book || account) _rowDollarsChanged();
+  }
 
   double _num(TextEditingController c) => double.tryParse(c.text.trim()) ?? 0.0;
 
@@ -259,16 +336,18 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
   }
 
   void _onJamaDollarChanged() {
-    if (!_syncingDollar) _syncExRateFromDollar(jamaCreditController, jamaDollarController);
+    if (_syncingDollar) return;
+    _syncExRateFromDollar(jamaCreditController, jamaDollarController);
   }
 
   void _onUdharDollarChanged() {
-    if (!_syncingDollar) _syncExRateFromDollar(udharDebitController, udharDollarController);
+    if (_syncingDollar) return;
+    _syncExRateFromDollar(udharDebitController, udharDollarController);
   }
 
-  void _clearDollarFields({bool keepExRate = false}) {
+  void _clearDollarFields() {
     _syncingDollar = true;
-    if (!keepExRate) exRateController.clear();
+    exRateController.clear();
     jamaDollarController.clear();
     udharDollarController.clear();
     _syncingDollar = false;
@@ -282,14 +361,11 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
         });
       }
       final double val = double.tryParse(jamaCreditController.text) ?? 0.00;
-      if (_isFromEdit) {
-        bookUdharController.text = (val - totalUAmtRsBook).toStringAsFixed(Dec.amountRs);
-        accountCreditController.text = (val - totalJAmtRsAccount).toStringAsFixed(Dec.amountRs);
-      } else {
-        bookUdharController.text = jamaCreditController.text;
-        accountCreditController.text = jamaCreditController.text;
-      }
+      bookUdharController.text = (val - totalUAmtRsBook).toStringAsFixed(Dec.amountRs);
+      accountCreditController.text = (val - totalJAmtRsAccount).toStringAsFixed(Dec.amountRs);
     } else {
+      bookUdharController.clear();
+      accountCreditController.clear();
       if (!_isDebitEnabled && _isEnabled) {
         setState(() {
           _isDebitEnabled = true;
@@ -306,14 +382,11 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
         });
       }
       final double val = double.tryParse(udharDebitController.text) ?? 0.00;
-      if (_isFromEdit) {
-        bookCreditController.text = (val - totalJAmtRsBook).toStringAsFixed(Dec.amountRs);
-        accountUdharController.text = (val - totalUAmtRsAccount).toStringAsFixed(Dec.amountRs);
-      } else {
-        bookCreditController.text = udharDebitController.text;
-        accountUdharController.text = udharDebitController.text;
-      }
+      bookCreditController.text = (val - totalJAmtRsBook).toStringAsFixed(Dec.amountRs);
+      accountUdharController.text = (val - totalUAmtRsAccount).toStringAsFixed(Dec.amountRs);
     } else {
+      bookCreditController.clear();
+      accountUdharController.clear();
       if (!_isCreditEnabled && _isEnabled) {
         setState(() {
           _isCreditEnabled = true;
@@ -325,14 +398,12 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
   @override
   void dispose() {
     _toolbarAddFocus.dispose();
+    _toolbarSaveFocus.dispose();
     _listWorker?.dispose();
+    _pendingWorker?.dispose();
+    _balanceWorker?.dispose();
     jamaCreditController.removeListener(_onJamaChanged);
     udharDebitController.removeListener(_onUdharChanged);
-    jamaCreditController.removeListener(_onJamaRsForDollar);
-    udharDebitController.removeListener(_onUdharRsForDollar);
-    exRateController.removeListener(_onExRateChanged);
-    jamaDollarController.removeListener(_onJamaDollarChanged);
-    udharDollarController.removeListener(_onUdharDollarChanged);
 
     invNoController.dispose();
     dateController.dispose();
@@ -353,6 +424,7 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
     udharDollarController.dispose();
     fromDateController.dispose();
     toDateController.dispose();
+    _rowDollarVersion.dispose();
 
     _dateFocus.dispose();
     _checkNoFocus.dispose();
@@ -375,6 +447,7 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
       infoDialog(messageText: 'You do not have permission to add a new entry here.');
       return;
     }
+    _formVersion++; // a voucher still loading for edit must not replace this entry
     setState(() {
       _isEnabled = true;
       _isCreditEnabled = true;
@@ -395,24 +468,58 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
     }
   }
 
+  /// Outstanding rows of a party. These are copies: the amounts typed in the grid
+  /// must not stay in the shared list, or they come back after Cancel.
+  List<PendingPaymentModel> _pendingRowsOf(String partyCode) =>
+      defaultController.pendingPaymentList
+          .where((e) =>
+              e.partyCode == int.parse(partyCode) &&
+              e.companyCode == defaultController.companyCode.value)
+          .map((e) => PendingPaymentModel.fromJson(e.toJson()))
+          .toList();
+
   void onSelectBookParty() {
     if (selectedTypeBookParty.isNotEmpty) {
-      bookPartyCreditDebitDataGridSource.value = defaultController.pendingPaymentList
-          .where((e) =>
-              e.partyCode == int.parse(selectedTypeBookParty.value) &&
-              e.companyCode == defaultController.companyCode.value)
-          .toList();
+      bookPartyCreditDebitDataGridSource.value = _pendingRowsOf(selectedTypeBookParty.value);
     }
   }
 
   void onSelectAccountParty() {
     if (selectedTypeAccountParty.isNotEmpty) {
-      accountPartyCreditDebitDataGridSource.value = defaultController.pendingPaymentList
-          .where((e) =>
-              e.partyCode == int.parse(selectedTypeAccountParty.value) &&
-              e.companyCode == defaultController.companyCode.value)
-          .toList();
+      accountPartyCreditDebitDataGridSource.value = _pendingRowsOf(selectedTypeAccountParty.value);
     }
+  }
+
+  /// Edit mode: the voucher's account rows for the selected Account Party, with
+  /// no amounts (the Jama / Udhar amounts were cleared too).
+  Future<void> _reloadEditAccountRows() async {
+    final String party = selectedTypeAccountParty.value;
+    final int version = _formVersion;
+    editAccountPartyCreditDebitDataGridSource.value = <PaymentDetailsModel>[];
+    if (party.isEmpty) return;
+    final rows = (await defaultController.getAccPartyPaymentDetails(
+      int.parse(party),
+      selectedPaymentMstID.value,
+    ))
+        .toList();
+    if (!mounted || version != _formVersion || party != selectedTypeAccountParty.value) return;
+    for (final row in rows) {
+      row.jAmtRs = 0.0;
+      row.uAmtRs = 0.0;
+      row.jAmtDollar = 0.0;
+      row.uAmtDollar = 0.0;
+    }
+    editAccountPartyCreditDebitDataGridSource.value = rows;
+    // On-account amounts, in case Jama / Udhar was typed while loading
+    _onJamaChanged();
+    _onUdharChanged();
+  }
+
+  void _showBalance(TextEditingController controller, String partyCode) {
+    final party = defaultController.partyMstList
+        .firstWhereOrNull((p) => p.partyCode.toString() == partyCode);
+    if (party == null) return;
+    controller.text = getSelectedPartyBalance(selectedParty: party).toStringAsFixed(Dec.amountRs);
   }
 
   void _onPaymentDateChanged(DateTime? pickedDate) {
@@ -424,11 +531,159 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
   }
 
   Future<void> _handleSave() async {
+    if (_isSaving) return;
+    _isSaving = true;
+    final bool fromSaveButton = _toolbarSaveFocus.hasFocus;
+    final int version = _formVersion;
+    try {
+      await _save();
+    } finally {
+      _isSaving = false;
+    }
+    // Not saved: Save lost the focus while it was busy. Back to it after the alert.
+    if (mounted &&
+        fromSaveButton &&
+        version == _formVersion &&
+        !_accountDataGridController.isCurrentCellInEditing) {
+      focusAddButtonAfterCancel(this, _toolbarSaveFocus);
+    }
+  }
+
+  // ==================== ENTER: REMARKS -> GRID ROWS -> SAVE ====================
+
+  /// Enter on Remarks: opens the first row, on the side the payment is on.
+  void _onRemarksEnter() {
+    final rows = _shownAccountRows();
+    final bool isUdhar = _num(udharDebitController) > 0;
+    if (rows.isEmpty || (!isUdhar && _num(jamaCreditController) <= 0)) {
+      _toolbarSaveFocus.requestFocus();
+      return;
+    }
+    _remarks1Focus.unfocus();
+    _openAccountCell(paymentEntryOf<Object>(rows.first), isUdhar ? 'Udhar Rs' : 'Jama Rs');
+  }
+
+  /// The row that follows [entry], kept while Enter is on the $ of [entry]: its
+  /// new Rs can move the row in a sorted list.
+  ({Object entry, Object? next})? _afterDollar;
+
+  /// Enter in a grid cell: Rs, then $ of the same row, then Rs of the next row,
+  /// after the last row Save. $ is skipped when the payment has no $ amount,
+  /// because the $ cells can't be opened then.
+  Future<void> _onGridEnter(Object entry, Object? next, String column) async {
+    // Saving submits an open cell too; the focus is not moved then
+    if (!mounted || _isSaving) return;
+    final String side = column.startsWith('Jama') ? 'Jama' : 'Udhar';
+    if (column.endsWith('Rs')) {
+      if (_num(side == 'Jama' ? jamaDollarController : udharDollarController) > 0) {
+        _afterDollar = (entry: entry, next: next);
+        await _openAccountCell(entry, '$side \$');
+        return;
+      }
+    } else if (identical(_afterDollar?.entry, entry)) {
+      next = _afterDollar!.next;
+    }
+    _afterDollar = null;
+    if (next == null) {
+      // The grid redraws after a submit; take the focus after that
+      await WidgetsBinding.instance.endOfFrame;
+      if (mounted && _isEnabled) _toolbarSaveFocus.requestFocus();
+      return;
+    }
+    await _openAccountCell(next, '$side Rs');
+  }
+
+  /// Rows of the Account grid as shown (sorted / filtered)
+  List<DataGridRow> _shownAccountRows() {
+    final grid = accountPartyDataGridKey.currentWidget;
+    return grid is SfDataGrid ? grid.source.effectiveRows : const [];
+  }
+
+  Future<void> _openAccountCell(Object? entry, String column) async {
+    final int version = _formVersion;
+    int find() => _shownAccountRows().indexWhere((r) => identical(paymentEntryOf<Object>(r), entry));
+
+    // Let the grid finish redrawing, then bring the cell on screen: a grid asked
+    // to open a cell that is not on screen does not open any cell afterwards.
+    await WidgetsBinding.instance.endOfFrame;
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted || version != _formVersion || find() < 0) return;
+    int columnOf(int row) =>
+        _shownAccountRows()[row].getCells().indexWhere((c) => c.columnName == column);
+    await _accountDataGridController.scrollToCell(
+        find().toDouble(), columnOf(find()).toDouble(),
+        rowPosition: DataGridScrollPosition.makeVisible,
+        columnPosition: DataGridScrollPosition.makeVisible);
+    await WidgetsBinding.instance.endOfFrame;
+    final int row = mounted && version == _formVersion ? find() : -1;
+    if (row < 0 || _accountDataGridController.isCurrentCellInEditing) return;
+    await _accountDataGridController.beginEdit(RowColumnIndex(row, columnOf(row)));
+  }
+
+  /// Clears the form as soon as the server has saved / deleted the voucher. After
+  /// an error nothing is cleared, so the entry can be corrected and saved again.
+  VoidCallback _clearWhenDone() {
+    final int version = _formVersion;
+    return () {
+      _isSaving = false;
+      if (mounted && version == _formVersion) {
+        _handleCancel();
+        // + Add takes the focus once the success popup is closed
+        focusAddButtonAfterCancel(this, _toolbarAddFocus);
+      }
+    };
+  }
+
+  /// Message if the Rs on the rows is more than the payment's own Rs amount.
+  /// (The server checks the same.)
+  String? _rowRsError() {
+    String? check(String side, String rows, TextEditingController total, double used) {
+      final double amount = _num(total);
+      if (Dec.roundAmountRs(used - amount) <= 0) return null;
+      return 'Total $side Rs of the $rows rows (${used.toStringAsFixed(Dec.amountRs)}) cannot be greater than '
+          'the payment amount (${amount.toStringAsFixed(Dec.amountRs)}).';
+    }
+
+    // The book side is the opposite of the payment
+    return check('Jama', 'Account', jamaCreditController, totalJAmtRsAccount) ??
+        check('Udhar', 'Account', udharDebitController, totalUAmtRsAccount) ??
+        check('Jama', 'Book', udharDebitController, totalJAmtRsBook) ??
+        check('Udhar', 'Book', jamaCreditController, totalUAmtRsBook);
+  }
+
+  /// Message if the $ on the rows is more than the payment's own $ amount.
+  String? _rowDollarError() {
+    String? check(String side, double total, double used) {
+      if (Dec.roundAmountDollar(used - total) <= 0) return null;
+      return 'Total $side \$ of the rows (${used.toStringAsFixed(Dec.amountDollar)}) cannot be greater than '
+          '$side Amount [\$] (${total.toStringAsFixed(Dec.amountDollar)}).';
+    }
+
+    return check('Jama', _num(jamaDollarController),
+            PaymentRowAmounts.sum(_accountRows, PaymentRowAmounts.jamaDollar)) ??
+        check('Udhar', _num(udharDollarController),
+            PaymentRowAmounts.sum(_accountRows, PaymentRowAmounts.udharDollar));
+  }
+
+  Future<void> _save() async {
     if (!_rights.canSave(_isFromEdit)) {
       infoDialog(messageText: 'You do not have permission to save this entry.');
       return;
     }
     if (!_isEnabled) return;
+
+    // An amount still open in a cell counts too
+    for (final grid in [_bookDataGridController, _accountDataGridController]) {
+      if (!grid.isCurrentCellInEditing) continue;
+      await grid.endEdit();
+      if (!mounted || grid.isCurrentCellInEditing) return; // more than the row's outstanding
+    }
+
+    final String? rowError = _rowRsError() ?? _rowDollarError();
+    if (rowError != null) {
+      infoDialog(messageText: rowError);
+      return;
+    }
 
     if (_isFromEdit) {
       if (selectedTypeBookParty.isEmpty || selectedTypeAccountParty.isEmpty) {
@@ -457,8 +712,8 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
         uAmtDollar: _num(udharDollarController),
         partyCode: int.parse(selectedTypeBookParty.value),
         accountCode: int.parse(selectedTypeAccountParty.value),
+        onDone: _clearWhenDone(),
       );
-      _handleCancel();
     } else {
       if (_formKey.currentState?.validate() ?? false) {
         if (selectedTypeBookParty.isEmpty || selectedTypeAccountParty.isEmpty) {
@@ -493,8 +748,8 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
           uAmtDollar: _num(udharDollarController),
           partyCode: int.parse(selectedTypeBookParty.value),
           accountCode: int.parse(selectedTypeAccountParty.value),
+          onDone: _clearWhenDone(),
         );
-        _handleCancel();
       } else {
         infoDialog(messageText: 'Please fill all required fields.');
       }
@@ -507,11 +762,40 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
       return;
     }
     if (!_isEnabled || !_isFromEdit) return;
-    await defaultController.deletePaymentData(id: selectedPaymentMstID.value);
-    _handleCancel();
+
+    Get.defaultDialog(
+      title: 'Confirm Delete',
+      middleText: 'Are you sure you want to delete this Payment?',
+      textConfirm: 'Delete',
+      textCancel: 'Cancel',
+      confirmTextColor: Colors.white,
+      buttonColor: AppColors.danger,
+      onConfirm: () async {
+        Get.back();
+        await defaultController.deletePaymentData(
+          id: selectedPaymentMstID.value,
+          onDone: _clearWhenDone(),
+        );
+      },
+    );
+  }
+
+  /// Closes a cell that is still open in a grid, without keeping its amount.
+  /// Must run before the rows are cleared or replaced: a grid that loses its row
+  /// while the cell is open does not open any cell afterwards.
+  void _closeOpenCells() {
+    <Object>[..._bookRows, ..._accountRows].forEach(PaymentAllocationGrid.clearTyped);
+    for (final grid in [_bookDataGridController, _accountDataGridController]) {
+      if (grid.isCurrentCellInEditing) grid.endEdit();
+    }
   }
 
   void _handleCancel() {
+    _closeOpenCells();
+    _formVersion++;
+    selectedPaymentMstID.value = 0;
+    selectedDate = null;
+    paymentDay = null;
     dateController.clear();
     invNoController.clear();
     dueDateController.clear();
@@ -543,22 +827,28 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
   }
 
   Future<void> _selectPaymentById(int mstId) async {
-    selectedPaymentMstID.value = mstId;
-
     final PaymentMstModel? selectedPaymentData = defaultController.paymentMstList.firstWhereOrNull(
       (e) => e.paymentMstID == mstId,
     );
     if (selectedPaymentData == null) return;
+
+    // Nothing of an entry that was open before may stay in this voucher
+    _handleCancel();
+    selectedPaymentMstID.value = mstId;
+    final int version = _formVersion;
 
     // editBookPartyCreditDebitDataGridSource.value = await defaultController.getBookPartyPaymentDetails(
     //   selectedPaymentData.partyCode!,
     //   mstId,
     // );
 
-    editAccountPartyCreditDebitDataGridSource.value = await defaultController.getAccPartyPaymentDetails(
+    final accountRows = (await defaultController.getAccPartyPaymentDetails(
       selectedPaymentData.accountCode!,
       mstId,
-    );
+    ))
+        .toList();
+    if (!mounted || version != _formVersion) return;
+    editAccountPartyCreditDebitDataGridSource.value = accountRows;
 
     mstIdController.text = mstId.toString();
     balance1Controller.text = getSelectedPartyBalance(
@@ -586,6 +876,7 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
     selectedTypeBookParty.value = selectedPaymentData.partyCode.toString();
     selectedTypeAccountParty.value = selectedPaymentData.accountCode.toString();
 
+    _isFromEdit = true; // the totals below are of the edit rows
     if ((selectedPaymentData.jAmtRs ?? 0.00) > 0.00) {
       _isDebitEnabled = false;
       _isCreditEnabled = true;
@@ -596,6 +887,11 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
       _isDebitEnabled = true;
       bookCreditController.text = ((double.tryParse(udharDebitController.text) ?? 0.00) - totalJAmtRsBook).toStringAsFixed(Dec.amountRs);
       accountUdharController.text = ((double.tryParse(udharDebitController.text) ?? 0.00) - totalUAmtRsAccount).toStringAsFixed(Dec.amountRs);
+    }
+
+    // Payments saved before the grid had $: work it out from the Ex.Rate
+    if (_accountRows.every((e) => _toDouble(e.jAmtDollar) == 0 && _toDouble(e.uAmtDollar) == 0)) {
+      _refillRowDollars();
     }
 
     setState(() {
@@ -774,12 +1070,13 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
     bookUdharController.clear();
     accountCreditController.clear();
     accountUdharController.clear();
-    _clearDollarFields(keepExRate: true);
+    _clearDollarFields();
     _isCreditEnabled = true;
     _isDebitEnabled = true;
   }
 
   void _onBookPartyChanged(String? value) {
+    _closeOpenCells();
     selectedTypeBookParty.value = value ?? '';
 
     if (selectedTypeAccountParty.value.isNotEmpty) {
@@ -807,6 +1104,12 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
     }
 
     _resetFieldsBelowParties();
+    if (_isFromEdit) {
+      _reloadEditAccountRows();
+    } else {
+      onSelectBookParty();
+      onSelectAccountParty();
+    }
 
     if (value != null && value.isNotEmpty) {
       final selectedParty = defaultController.partyMstList
@@ -829,6 +1132,7 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
   }
 
   void _onAccountPartyChanged(String? value) {
+    _closeOpenCells();
     selectedTypeAccountParty.value = value ?? '';
 
     if (selectedTypeBookParty.value.isNotEmpty) {
@@ -856,6 +1160,12 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
     }
 
     _resetFieldsBelowParties();
+    if (_isFromEdit) {
+      _reloadEditAccountRows();
+    } else {
+      onSelectBookParty();
+      onSelectAccountParty();
+    }
 
     if (value != null && value.isNotEmpty) {
       final selectedParty = defaultController.partyMstList
@@ -1184,8 +1494,11 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
                           titleColumnSpan: 1,
                           columns: const <GridSummaryColumn>[
                             GridSummaryColumn(name: 'Jama AmtRs', columnName: 'Jama AmtRs', summaryType: GridSummaryType.sum),
+                            GridSummaryColumn(name: 'Jama Amt \$', columnName: 'Jama Amt \$', summaryType: GridSummaryType.sum),
                             GridSummaryColumn(name: 'Udhar AmtRs', columnName: 'Udhar AmtRs', summaryType: GridSummaryType.sum),
+                            GridSummaryColumn(name: 'Udhar Amt \$', columnName: 'Udhar Amt \$', summaryType: GridSummaryType.sum),
                             GridSummaryColumn(name: 'Acc. AmtRs', columnName: 'Acc. AmtRs', summaryType: GridSummaryType.sum),
+                            GridSummaryColumn(name: 'Acc. Amt \$', columnName: 'Acc. Amt \$', summaryType: GridSummaryType.sum),
                           ],
                           position: GridTableSummaryRowPosition.bottom,
                         )
@@ -1720,18 +2033,7 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
                   focusNode: _remarks1Focus,
                   enabled: _isEnabled,
                   prefixIcon: Icon(Icons.notes_rounded, size: 16, color: AppColors.textSecondary),
-                  onFieldSubmitted: (_) {
-                    if (selectedTypeBookParty.isNotEmpty && selectedTypeAccountParty.isNotEmpty) {
-                      _remarks1Focus.unfocus();
-                      Future.delayed(const Duration(milliseconds: 50), () {
-                        if (udharDebitController.text.isNotEmpty) {
-                          _bookDataGridController.beginEdit(RowColumnIndex(0, 3));
-                        } else {
-                          _bookDataGridController.beginEdit(RowColumnIndex(0, 4));
-                        }
-                      });
-                    }
-                  },
+                  onFieldSubmitted: (_) => _onRemarksEnter(),
                 );
 
                 if (isCompact) {
@@ -1840,9 +2142,11 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
                   children: [
                     Icon(Icons.table_chart_outlined, size: 16, color: AppColors.primary),
                     const SizedBox(width: 6),
-                    Text(
-                      'BOOK OUTSTANDING (${bookPartyCreditDebitDataGridSource.length})',
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                    Obx(
+                      () => Text(
+                        'BOOK OUTSTANDING (${_bookRows.length})',
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                      ),
                     ),
                   ],
                 ),
@@ -1850,11 +2154,11 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
                   children: [
                     _buildPillBadge('On A/C Cr: ', bookCreditController, AppColors.success),
                     const SizedBox(width: 4),
-                    _buildDollarPill(bookCreditController, AppColors.success),
+                    _buildDollarPill(udharDollarController, () => PaymentRowAmounts.sum(_bookRows, PaymentRowAmounts.jamaDollar), AppColors.success),
                     const SizedBox(width: 6),
                     _buildPillBadge('On A/C Dr: ', bookUdharController, AppColors.danger),
                     const SizedBox(width: 4),
-                    _buildDollarPill(bookUdharController, AppColors.danger),
+                    _buildDollarPill(jamaDollarController, () => PaymentRowAmounts.sum(_bookRows, PaymentRowAmounts.udharDollar), AppColors.danger),
                   ],
                 ),
               ],
@@ -1877,14 +2181,18 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
                             udharDebitController,
                             bookUdharController,
                             bookCreditController,
-                            jamaCreditController)
+                            jamaCreditController,
+                            dollarHeader: _bookDollarHeader,
+                            onDollarChanged: _rowDollarsChanged)
                         : BookPartyCreditDebitDataGrid(
                             bookPartyCreditDebitDataGridSource,
                             _accountDataGridController,
                             udharDebitController,
                             bookUdharController,
                             bookCreditController,
-                            jamaCreditController),
+                            jamaCreditController,
+                            dollarHeader: _bookDollarHeader,
+                            onDollarChanged: _rowDollarsChanged),
                     columns: _buildOutstandingGridColumns(isBook: true),
                     tableSummaryRows: [
                       GridTableSummaryRow(
@@ -1896,6 +2204,10 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
                           GridSummaryColumn(name: 'OutAmtRsSum', columnName: 'Out AmtRs', summaryType: GridSummaryType.sum),
                           GridSummaryColumn(name: 'UdharRsSum', columnName: 'Udhar Rs', summaryType: GridSummaryType.sum),
                           GridSummaryColumn(name: 'AmtRsSum', columnName: 'Amt Rs', summaryType: GridSummaryType.sum),
+                          GridSummaryColumn(name: 'JamaDollarSum', columnName: 'Jama \$', summaryType: GridSummaryType.sum),
+                          GridSummaryColumn(name: 'UdharDollarSum', columnName: 'Udhar \$', summaryType: GridSummaryType.sum),
+                          GridSummaryColumn(name: 'OutDollarSum', columnName: 'Out Amt \$', summaryType: GridSummaryType.sum),
+                          GridSummaryColumn(name: 'AmtDollarSum', columnName: 'Amt \$', summaryType: GridSummaryType.sum),
                         ],
                         position: GridTableSummaryRowPosition.bottom,
                       )
@@ -1943,9 +2255,11 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
                   children: [
                     Icon(Icons.table_chart_outlined, size: 16, color: AppColors.primary),
                     const SizedBox(width: 6),
-                    Text(
-                      'ACCOUNT OUTSTANDING (${accountPartyCreditDebitDataGridSource.length})',
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                    Obx(
+                      () => Text(
+                        'ACCOUNT OUTSTANDING (${_accountRows.length})',
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                      ),
                     ),
                   ],
                 ),
@@ -1953,11 +2267,11 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
                   children: [
                     _buildPillBadge('On A/C Cr: ', accountCreditController, AppColors.success),
                     const SizedBox(width: 4),
-                    _buildDollarPill(accountCreditController, AppColors.success),
+                    _buildDollarPill(jamaDollarController, () => PaymentRowAmounts.sum(_accountRows, PaymentRowAmounts.jamaDollar), AppColors.success),
                     const SizedBox(width: 6),
                     _buildPillBadge('On A/C Dr: ', accountUdharController, AppColors.danger),
                     const SizedBox(width: 4),
-                    _buildDollarPill(accountUdharController, AppColors.danger),
+                    _buildDollarPill(udharDollarController, () => PaymentRowAmounts.sum(_accountRows, PaymentRowAmounts.udharDollar), AppColors.danger),
                   ],
                 ),
               ],
@@ -1979,13 +2293,19 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
                             udharDebitController,
                             accountUdharController,
                             accountCreditController,
-                            jamaCreditController)
+                            jamaCreditController,
+                            dollarHeader: _dollarHeader,
+                            onEnter: _onGridEnter,
+                            onDollarChanged: _rowDollarsChanged)
                         : AccountPartyCreditDebitDataGrid(
                             accountPartyCreditDebitDataGridSource,
                             udharDebitController,
                             accountUdharController,
                             accountCreditController,
-                            jamaCreditController),
+                            jamaCreditController,
+                            dollarHeader: _dollarHeader,
+                            onEnter: _onGridEnter,
+                            onDollarChanged: _rowDollarsChanged),
                     columns: _buildOutstandingGridColumns(isBook: false),
                     tableSummaryRows: [
                       GridTableSummaryRow(
@@ -1997,6 +2317,10 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
                           GridSummaryColumn(name: 'OutAmtRsSum', columnName: 'Out AmtRs', summaryType: GridSummaryType.sum),
                           GridSummaryColumn(name: 'UdharRsSum', columnName: 'Udhar Rs', summaryType: GridSummaryType.sum),
                           GridSummaryColumn(name: 'AmtRsSum', columnName: 'Amt Rs', summaryType: GridSummaryType.sum),
+                          GridSummaryColumn(name: 'JamaDollarSum', columnName: 'Jama \$', summaryType: GridSummaryType.sum),
+                          GridSummaryColumn(name: 'UdharDollarSum', columnName: 'Udhar \$', summaryType: GridSummaryType.sum),
+                          GridSummaryColumn(name: 'OutDollarSum', columnName: 'Out Amt \$', summaryType: GridSummaryType.sum),
+                          GridSummaryColumn(name: 'AmtDollarSum', columnName: 'Amt \$', summaryType: GridSummaryType.sum),
                         ],
                         position: GridTableSummaryRowPosition.bottom,
                       )
@@ -2024,13 +2348,14 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
     );
   }
 
-  /// On-account amount in $ = on-account Rs / Ex.Rate (0 while no Ex.Rate).
-  Widget _buildDollarPill(TextEditingController rsController, Color color) {
+  /// On-account amount in $ = the payment's $ less the $ given to the rows.
+  Widget _buildDollarPill(
+      TextEditingController dollarController, double Function() usedOnRows, Color color) {
     return AnimatedBuilder(
-      animation: Listenable.merge([rsController, exRateController]),
+      animation: Listenable.merge([dollarController, _rowDollarVersion]),
       builder: (context, _) {
-        final double ex = _num(exRateController);
-        final double usd = ex > 0 ? _num(rsController) / ex : 0.0;
+        final double usd =
+            dollarController.text.isEmpty ? 0.0 : _num(dollarController) - usedOnRows();
         return Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
           decoration: BoxDecoration(
@@ -2090,6 +2415,7 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
           ),
           Obx(() => AppButton(
                 text: 'Save',
+                focusNode: _toolbarSaveFocus,
                 icon: Icons.save_rounded,
                 isLoading: defaultController.isLoading.value,
                 onPressed: _isEnabled ? _handleSave : null,
@@ -2127,52 +2453,27 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
   // ==================== DATAGRID COLUMNS DEFINITIONS ====================
 
   List<GridColumn> _buildSearchGridColumns() {
+    // Same order as the cells in PaymentDataGridSource. Column name -> header
+    const Map<String, String> headers = {
+      'Id': 'MST ID',
+      'Date': 'Date',
+      'Day': 'Day',
+      'Cheque No.': 'Cheque / Ref No.',
+      'Party': 'Book Party',
+      'Account': 'Account Party',
+      'Rate Type': 'Rate Type',
+      'Ex.Rate': 'Ex.Rate',
+      'Jama AmtRs': 'Jama Amt Rs',
+      r'Jama Amt $': r'Jama Amt $',
+      'Udhar AmtRs': 'Udhar Amt Rs',
+      r'Udhar Amt $': r'Udhar Amt $',
+      'Remarks': 'Remarks',
+      'Acc. AmtRs': 'Acc. Amt Rs',
+      r'Acc. Amt $': r'Acc. Amt $',
+    };
     return <GridColumn>[
-      GridColumn(
-        columnName: 'Id',
-        visible: false,
-        label: _buildGridHeader('Id'),
-      ),
-      GridColumn(
-        columnName: 'Date',
-        label: _buildGridHeader('Date'),
-      ),
-      GridColumn(
-        columnName: 'Day',
-        label: _buildGridHeader('Day'),
-      ),
-      GridColumn(
-        columnName: 'Cheque No.',
-        label: _buildGridHeader('Cheque No.'),
-      ),
-      GridColumn(
-        columnName: 'Party',
-        label: _buildGridHeader('Party'),
-      ),
-      GridColumn(
-        columnName: 'Account',
-        label: _buildGridHeader('Account'),
-      ),
-      GridColumn(
-        columnName: 'Rate Type',
-        label: _buildGridHeader('Rate Type'),
-      ),
-      GridColumn(
-        columnName: 'Jama AmtRs',
-        label: _buildGridHeader('Jama AmtRs'),
-      ),
-      GridColumn(
-        columnName: 'Udhar AmtRs',
-        label: _buildGridHeader('Udhar AmtRs'),
-      ),
-      GridColumn(
-        columnName: 'Remarks',
-        label: _buildGridHeader('Remarks'),
-      ),
-      GridColumn(
-        columnName: 'Acc. AmtRs',
-        label: _buildGridHeader('Acc. AmtRs'),
-      ),
+      for (final h in headers.entries)
+        GridColumn(columnName: h.key, label: _buildGridHeader(h.value)),
     ];
   }
 
@@ -2203,15 +2504,31 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
         label: _buildGridHeader('Jama Rs'),
       ),
       GridColumn(
+        columnName: 'Jama \$',
+        allowEditing: creditController.text.isNotEmpty,
+        label: _buildGridHeader('Jama \$'),
+      ),
+      GridColumn(
         columnName: 'Udhar Rs',
         allowEditing: udharController.text.isNotEmpty,
         label: _buildGridHeader('Udhar Rs'),
+      ),
+      GridColumn(
+        columnName: 'Udhar \$',
+        allowEditing: udharController.text.isNotEmpty,
+        label: _buildGridHeader('Udhar \$'),
       ),
       GridColumn(
         columnName: 'Out AmtRs',
         allowEditing: false,
         label: _buildGridHeader('Out AmtRs'),
         width: 150
+      ),
+      GridColumn(
+        columnName: 'Out Amt \$',
+        allowEditing: false,
+        width: 110,
+        label: _buildGridHeader('Out Amt \$'),
       ),
       GridColumn(
         columnName: 'Trn Type',
@@ -2238,6 +2555,12 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
         allowEditing: false,
         width: 150,
         label: _buildGridHeader('Amt Rs'),
+      ),
+      GridColumn(
+        columnName: 'Amt \$',
+        allowEditing: false,
+        width: 110,
+        label: _buildGridHeader('Amt \$'),
       ),
     ];
   }

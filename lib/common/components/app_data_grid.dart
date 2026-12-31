@@ -2,6 +2,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:real_web_rough_entry_system/app_theme.dart';
+import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 import 'package:syncfusion_flutter_core/theme.dart';
 import 'package:syncfusion_flutter_datagrid/datagrid.dart';
 import 'package:real_web_rough_entry_system/common/components/app_data_grid_filter_dialog.dart';
@@ -343,7 +344,7 @@ class _AppDataGridState extends State<AppDataGrid> {
     for (final row in widget.source.rows) {
       for (final cell in row.getCells()) {
         if (cell.columnName == col.columnName && cell.value != null) {
-          final valStr = cell.value.toString();
+          final valStr = Dec.formatCell(cell.columnName, cell.value);
           if (valStr.length > maxCellString.length) {
             maxCellString = valStr;
           }
@@ -614,7 +615,7 @@ class _AppDataGridState extends State<AppDataGrid> {
       summary = '<= $toVal';
     } else if (conditions.isNotEmpty) {
       if (conditions.length == 1 && conditions.first.type == FilterType.equals) {
-        summary = '= ${conditions.first.value}';
+        summary = '= ${Dec.formatCell(colName, conditions.first.value)}';
       } else {
         summary = '${conditions.length} values';
       }

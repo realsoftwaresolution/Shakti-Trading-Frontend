@@ -5,6 +5,7 @@ import 'package:pdf/pdf.dart';
 // ignore: implementation_imports
 import 'package:pdf/src/priv.dart' show PdfDict, PdfNum, PdfName;
 import 'package:pdf/widgets.dart' as pw;
+import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 import 'package:real_web_rough_entry_system/common/widgets.dart';
 import 'package:real_web_rough_entry_system/memo%20issue/memo_issue_print_images.dart';
 
@@ -84,7 +85,7 @@ class MemoIssueA5Print {
     final rows = entries
         .map((e) => _PrintRow(
               description: _description(e),
-              carats: (e['wt'] ?? '').toString(),
+              carats: Dec.text(e['wt'], Dec.weight, empty: ''),
               rate: _rate(isDollar ? e['rateDollar'] : (e['rateRs'] ?? e['rate']), isDollar),
             ))
         .toList();
@@ -133,19 +134,12 @@ class MemoIssueA5Print {
 
   late pw.Font _rupeeFont;
 
-  /// "₹ 6.50" / "\$ 0.07": 2 decimals, more only when they are not zero
-  /// (5.505 stays 5.505).
+  /// "₹ 6.500" / "\$ 0.0700": decimal places of Company Master.
   static String _rate(dynamic v, bool isDollar) {
     final String raw = (v ?? '').toString().trim();
-    final double? n = double.tryParse(raw);
-    if (n == null) return raw;
-    final int dot = raw.indexOf('.');
-    final int places = dot < 0 ? 2 : (raw.length - dot - 1).clamp(2, 6);
-    String text = n.toStringAsFixed(places);
-    while (text.contains('.') && text.endsWith('0') && text.length - text.indexOf('.') - 1 > 2) {
-      text = text.substring(0, text.length - 1);
-    }
-    return '${isDollar ? '\$' : '\u20B9'} $text';
+    if (double.tryParse(raw) == null) return raw;
+    final int places = isDollar ? Dec.rateDollar : Dec.rateRs;
+    return '${isDollar ? '\$' : '\u20B9'} ${Dec.text(raw, places)}';
   }
 
   /// POLISH/REJECTION | Shape | Charni | Color | Clarity
@@ -164,8 +158,8 @@ class MemoIssueA5Print {
 
     final List<String> parts = type.toUpperCase() == 'ROUGH'
         ? [type, name('charni', getCharniName), name('quality', getQualityName)]
+        // The type word (POLISH / POLISH/REJECTION) is not printed.
         : [
-            type,
             name('shape', getShapeName),
             name('charni', getCharniName),
             name('color', getColorName),
@@ -257,7 +251,6 @@ class MemoIssueA5Print {
       at(38.0, 125.8, pw.Text('Broker', style: label)),
       at(38.0, 145.7, pw.Text('Through', style: label)),
       at(409.6, 105.8, pw.Text('Date', style: label)),
-      at(409.6, 125.8, pw.Text('Memo No', style: label)),
 
       centered(0, _w, 169.4,
           'Please accept the following goods on approval for assortment or to show of Cut & Polished Diamonds', label),
@@ -323,10 +316,13 @@ class MemoIssueA5Print {
 
     // Values that change per memo.
     final values = <pw.Widget>[
-      oneLine(80, 105.5, 320, partyName, value),
-      oneLine(80, 125.5, 320, brokerName, value),
-      oneLine(452, 105.5, 108, dateText, value),
-      oneLine(452, 125.5, 108, memoNo, value),
+      // Party and broker line up with the M/S and Broker labels.
+      oneLine(80, 105.7, 320, partyName, value),
+      oneLine(80, 125.7, 320, brokerName, value),
+      oneLine(458, 105.5, 104, dateText, value),
+      // The paper has no "Memo No" label, so it is printed with the value.
+      at(409.6, 125.8, pw.Text('Memo No :', style: const pw.TextStyle(fontSize: 8.82, color: _ink))),
+      oneLine(458, 125.5, 104, memoNo, value),
     ];
 
     // Item rows
@@ -335,8 +331,9 @@ class MemoIssueA5Print {
       final r = rows[i];
       values
         ..add(oneLine(_tblLeft + 4, top, _colCarats - _tblLeft - 8, r.description, cell))
-        ..add(oneLine(_colCarats + 4, top, _colRate - _colCarats - 10, r.carats, cell, align: pw.TextAlign.right))
-        ..add(oneLine(_colRate + 4, top, _colRemarks - _colRate - 10, r.rate, cell, align: pw.TextAlign.right));
+        // Carats and rate are centred in their columns.
+        ..add(oneLine(_colCarats, top, _colRate - _colCarats, r.carats, cell, align: pw.TextAlign.center))
+        ..add(oneLine(_colRate, top, _colRemarks - _colRate, r.rate, cell, align: pw.TextAlign.center));
       // Remarks stays empty.
     }
 

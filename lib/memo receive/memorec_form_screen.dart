@@ -54,11 +54,11 @@ class MemoRecFormScreenState extends State<MemoRecFormScreen> {
   // Item Quick Entry Controllers
   final TextEditingController invNoItemController = TextEditingController();
   final TextEditingController pcsController = TextEditingController(text: '0');
-  final TextEditingController wtController = TextEditingController(text: '0.000');
-  final TextEditingController rateRsController = TextEditingController(text: '0.00');
-  final TextEditingController amountRsController = TextEditingController(text: '0.00');
-  final TextEditingController rateDollarController = TextEditingController(text: '0.00');
-  final TextEditingController amountDollarController = TextEditingController(text: '0.00');
+  final TextEditingController wtController = TextEditingController(text: Dec.zero(Dec.weight));
+  final TextEditingController rateRsController = TextEditingController(text: Dec.zero(Dec.rateRs));
+  final TextEditingController amountRsController = TextEditingController(text: Dec.zero(Dec.amountRs));
+  final TextEditingController rateDollarController = TextEditingController(text: Dec.zero(Dec.rateDollar));
+  final TextEditingController amountDollarController = TextEditingController(text: Dec.zero(Dec.amountDollar));
   final TextEditingController penWtController = TextEditingController(text: Dec.zero(Dec.weight));
 
   // New Return-Specific Line Controllers (Editable)
@@ -452,7 +452,7 @@ class MemoRecFormScreenState extends State<MemoRecFormScreen> {
           ? parentMemo.invoiceNo!
           : '${d.memoIssueMstID}';
       final roughName = getRoughName(d.roughTypeCode?.toString());
-      final label = 'Memo #$memoNo - ${d.type ?? 'ROUGH'} - ${d.carats ?? 0} ct - ₹${d.rateRs ?? d.rateD ?? 0}';
+      final label = 'Memo #$memoNo - ${d.type ?? 'ROUGH'} - ${Dec.text(d.carats, Dec.weight)} ct - ${d.rateRs == null && d.rateD != null ? '\$${Dec.text(d.rateD, Dec.rateDollar)}' : '₹${Dec.text(d.rateRs, Dec.rateRs)}'}';
       return DropdownMenuItem<String>(
         value: d.memoIssueDetID.toString(),
         child: Text(
@@ -729,11 +729,11 @@ class MemoRecFormScreenState extends State<MemoRecFormScreen> {
     descripController.clear();
 
     pcsController.text = '0';
-    wtController.text = '0.000';
-    rateRsController.text = '0.00';
-    amountRsController.text = '0.00';
-    rateDollarController.text = '0.00';
-    amountDollarController.text = '0.00';
+    wtController.text = Dec.zero(Dec.weight);
+    rateRsController.text = Dec.zero(Dec.rateRs);
+    amountRsController.text = Dec.zero(Dec.amountRs);
+    rateDollarController.text = Dec.zero(Dec.rateDollar);
+    amountDollarController.text = Dec.zero(Dec.amountDollar);
     penWtController.text = Dec.zero(Dec.weight);
 
     recPcsController.text = '1';
@@ -866,10 +866,10 @@ class MemoRecFormScreenState extends State<MemoRecFormScreen> {
 
       pcsController.text = entry['pcs']?.toString() ?? '1';
       wtController.text = entry['wt']?.toString() ?? Dec.zero(Dec.weight);
-      rateRsController.text = entry['rateRs']?.toString() ?? entry['rate']?.toString() ?? '0.00';
-      amountRsController.text = entry['amountRs']?.toString() ?? entry['amount']?.toString() ?? '0.00';
-      rateDollarController.text = entry['rateDollar']?.toString() ?? '0.00';
-      amountDollarController.text = entry['amountDollar']?.toString() ?? '0.00';
+      rateRsController.text = entry['rateRs']?.toString() ?? entry['rate']?.toString() ?? Dec.zero(Dec.rateRs);
+      amountRsController.text = entry['amountRs']?.toString() ?? entry['amount']?.toString() ?? Dec.zero(Dec.amountRs);
+      rateDollarController.text = entry['rateDollar']?.toString() ?? Dec.zero(Dec.rateDollar);
+      amountDollarController.text = entry['amountDollar']?.toString() ?? Dec.zero(Dec.amountDollar);
       penWtController.text = entry['penWt']?.toString() ?? Dec.zero(Dec.weight);
 
       recPcsController.text = entry['recPcs']?.toString() ?? '1';
@@ -995,6 +995,21 @@ class MemoRecFormScreenState extends State<MemoRecFormScreen> {
       return;
     }
 
+    Get.defaultDialog(
+      title: 'Confirm Delete',
+      middleText: 'Are you sure you want to delete this Memo Return?',
+      textConfirm: 'Delete',
+      textCancel: 'Cancel',
+      confirmTextColor: Colors.white,
+      buttonColor: AppColors.danger,
+      onConfirm: () async {
+        Get.back();
+        await _deleteSelected();
+      },
+    );
+  }
+
+  Future<void> _deleteSelected() async {
     final bool ok = await defaultController.deleteMemoRecData(
       id: selectedMemoRecMstID.value,
       entries: recEntries.map((e) => e.map((k, v) => MapEntry(k, v?.toString() ?? ''))).toList(),
@@ -2024,13 +2039,13 @@ class MemoRecFormScreenState extends State<MemoRecFormScreen> {
                                           align: TextAlign.right),
                                       _buildTableCell(recEntries[i]['wt']?.toString() ?? Dec.zero(Dec.weight),
                                           align: TextAlign.right),
-                                      _buildTableCell('₹ ${recEntries[i]['rateRs'] ?? recEntries[i]['rate'] ?? '0.00'}',
+                                      _buildTableCell('₹ ${recEntries[i]['rateRs'] ?? recEntries[i]['rate'] ?? Dec.zero(Dec.rateRs)}',
                                           align: TextAlign.right),
-                                      _buildTableCell('₹ ${recEntries[i]['amountRs'] ?? recEntries[i]['amount'] ?? '0.00'}',
+                                      _buildTableCell('₹ ${recEntries[i]['amountRs'] ?? recEntries[i]['amount'] ?? Dec.zero(Dec.amountRs)}',
                                           align: TextAlign.right, isBold: true),
-                                      _buildTableCell('\$ ${recEntries[i]['rateDollar'] ?? '0.00'}',
+                                      _buildTableCell('\$ ${recEntries[i]['rateDollar'] ?? Dec.zero(Dec.rateDollar)}',
                                           align: TextAlign.right),
-                                      _buildTableCell('\$ ${recEntries[i]['amountDollar'] ?? '0.00'}',
+                                      _buildTableCell('\$ ${recEntries[i]['amountDollar'] ?? Dec.zero(Dec.amountDollar)}',
                                           align: TextAlign.right, isBold: true),
                                       _buildTableCell(recEntries[i]['penWt']?.toString() ?? Dec.zero(Dec.weight),
                                           align: TextAlign.right),

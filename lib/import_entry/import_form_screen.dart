@@ -72,12 +72,12 @@ class ImportFormScreenState extends State<ImportFormScreen> {
   final TextEditingController pcsController = TextEditingController();
   final TextEditingController wtController = TextEditingController();
   final TextEditingController lessRateController = TextEditingController();
-  final TextEditingController lessAmountController = TextEditingController(text: '0.00');
+  final TextEditingController lessAmountController = TextEditingController(text: Dec.zero(Dec.amountRs));
   final TextEditingController rateController = TextEditingController();
   final TextEditingController ratePerController = TextEditingController();
-  final TextEditingController amountController = TextEditingController(text: '0.00');
-  final TextEditingController finalAmountController = TextEditingController(text: '0.00');
-  final TextEditingController roundOfController = TextEditingController(text: '0.00');
+  final TextEditingController amountController = TextEditingController(text: Dec.zero(Dec.amountRs));
+  final TextEditingController finalAmountController = TextEditingController(text: Dec.zero(Dec.amountRs));
+  final TextEditingController roundOfController = TextEditingController(text: Dec.zero(Dec.amountRs));
 
   // ==================== FOCUS ====================
   final FocusNode _dateFocus = FocusNode();
@@ -318,11 +318,11 @@ class ImportFormScreenState extends State<ImportFormScreen> {
     wtController.clear();
     rateController.clear();
     ratePerController.clear();
-    lessRateController.text = '0.00';
-    lessAmountController.text = '0.00';
-    amountController.text = '0.00';
-    finalAmountController.text = '0.00';
-    roundOfController.text = '0.00';
+    lessRateController.text = Dec.zero(Dec.rateRs);
+    lessAmountController.text = Dec.zero(Dec.amountRs);
+    amountController.text = Dec.zero(Dec.amountRs);
+    finalAmountController.text = Dec.zero(Dec.amountRs);
+    roundOfController.text = Dec.zero(Dec.amountRs);
   }
 
   void _addEntry() {
@@ -1119,7 +1119,7 @@ class ImportFormScreenState extends State<ImportFormScreen> {
       enabled: _isEnabled,
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       inputFormatters: [Dec.inputFormatter(Dec.weight)],
-      hintText: '0.000',
+      hintText: Dec.zero(Dec.weight),
       onChanged: (_) => setState(() => _recalcItem()),
       onFieldSubmitted: (_) => _rateFocus.requestFocus(),
     );
@@ -1131,7 +1131,7 @@ class ImportFormScreenState extends State<ImportFormScreen> {
       enabled: _isEnabled,
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       inputFormatters: [Dec.inputFormatter(Dec.rateRs)],
-      hintText: '0.00',
+      hintText: Dec.zero(Dec.rateRs),
       onChanged: (_) => setState(() => _recalcItem()),
       onFieldSubmitted: (_) => _ratePerFocus.requestFocus(),
     );
@@ -1148,7 +1148,7 @@ class ImportFormScreenState extends State<ImportFormScreen> {
       onFieldSubmitted: (_) => _finalAmountFocus.requestFocus(),
     );
     AppTextField readOnlyField(String label, TextEditingController c) =>
-        AppTextField(label: label, controller: c, enabled: false, readOnly: true, hintText: '0.00');
+        AppTextField(label: label, controller: c, enabled: false, readOnly: true, hintText: Dec.zero(Dec.forLabel(label)));
     final finalAmount = AppTextField(
       label: 'Final Amount',
       controller: finalAmountController,
@@ -1156,7 +1156,7 @@ class ImportFormScreenState extends State<ImportFormScreen> {
       enabled: _isEnabled,
       keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
       inputFormatters: [Dec.inputFormatter(Dec.amountRs, allowNegative: true)],
-      hintText: '0.00',
+      hintText: Dec.zero(Dec.amountRs),
       onChanged: (_) => setState(_recalcRoundOf),
       onFieldSubmitted: (_) => _addEntry(),
     );
@@ -1368,13 +1368,13 @@ class ImportFormScreenState extends State<ImportFormScreen> {
               _cell(_name(getColorName, entries[i]['colorCode'])),
               _cell(entries[i]['pcs']?.toString() ?? '0', align: r),
               _cell(entries[i]['wt']?.toString() ?? Dec.zero(Dec.weight), align: r),
-              _cell(entries[i]['rate']?.toString() ?? '0.00', align: r),
+              _cell(entries[i]['rate']?.toString() ?? Dec.zero(Dec.rateRs), align: r),
               _cell(entries[i]['ratePer']?.toString() ?? '0.00', align: r),
-              _cell(entries[i]['lessRate']?.toString() ?? '0.00', align: r),
-              _cell(entries[i]['lessAmount']?.toString() ?? '0.00', align: r),
-              _cell(entries[i]['amount']?.toString() ?? '0.00', align: r),
-              _cell(entries[i]['finalAmount']?.toString() ?? '0.00', align: r),
-              _cell(entries[i]['roundOf']?.toString() ?? '0.00', align: r),
+              _cell(entries[i]['lessRate']?.toString() ?? Dec.zero(Dec.rateRs), align: r),
+              _cell(entries[i]['lessAmount']?.toString() ?? Dec.zero(Dec.amountRs), align: r),
+              _cell(entries[i]['amount']?.toString() ?? Dec.zero(Dec.amountRs), align: r),
+              _cell(entries[i]['finalAmount']?.toString() ?? Dec.zero(Dec.amountRs), align: r),
+              _cell(entries[i]['roundOf']?.toString() ?? Dec.zero(Dec.amountRs), align: r),
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 import 'package:real_web_rough_entry_system/app_theme.dart';
+import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 import 'package:real_web_rough_entry_system/assort/rough_assort_mst_model.dart';
 import 'package:real_web_rough_entry_system/controllers/default_controller.dart';
 import 'package:syncfusion_flutter_datagrid/datagrid.dart';
@@ -26,7 +27,7 @@ class RoughAssortDataGridSource extends DataGridSource {
             columnName: 'Assort Wt', value: (assort.assortWt!)),
         DataGridCell<double>(
             columnName: 'Amount',
-            value: double.parse(totalRate.toStringAsFixed(2))),
+            value: Dec.roundAmountRs(totalRate)),
         // DataGridCell<String>(
         //     columnName: 'Rec Date', value: purchase.recdate),
         // DataGridCell<String>(
@@ -76,7 +77,7 @@ class RoughAssortDataGridSource extends DataGridSource {
       padding: const EdgeInsets.symmetric(horizontal: 5.0),
       child: Text(
         /*isFirstColumn ? 'Total' :*/
-        summaryValue,
+        Dec.formatSummary(summaryColumn?.columnName, summaryValue),
         // isFirstColumn ? summaryValue : double.parse(summaryValue).toStringAsFixed(2), // 'Total' in the first column
         style: TextStyle(
           fontSize: 12,
@@ -104,7 +105,7 @@ class RoughAssortDataGridSource extends DataGridSource {
           alignment: Alignment.centerLeft,
           padding: const EdgeInsets.symmetric(horizontal: 5.0),
           child: Text(
-            dataGridCell.value.toString(),
+            Dec.formatCell(dataGridCell.columnName, dataGridCell.value),
             style: TextStyle(
               fontSize: 12,
               color: AppColors.textPrimary,

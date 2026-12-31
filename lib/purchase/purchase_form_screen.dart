@@ -69,66 +69,66 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
   final RxBool _chkExp = false.obs; // In reference image, Fix is checked by default
   final TextEditingController expPerController = TextEditingController(text: '0.0000');
   final TextEditingController expFixDollarController = TextEditingController();
-  final TextEditingController expFixRsController = TextEditingController(text: '0.000');
+  final TextEditingController expFixRsController = TextEditingController(text: Dec.zero(Dec.amountRs));
 
   final RxBool _chkLin = false.obs;
   final TextEditingController linPerController = TextEditingController();
-  final TextEditingController linFixDollarController = TextEditingController(text: '0.000');
-  final TextEditingController linFixRsController = TextEditingController(text: '0.000');
+  final TextEditingController linFixDollarController = TextEditingController(text: Dec.zero(Dec.amountDollar));
+  final TextEditingController linFixRsController = TextEditingController(text: Dec.zero(Dec.amountRs));
 
   final TextEditingController totExpPerController = TextEditingController(text: '0.0000');
-  final TextEditingController totExpFixDollarController = TextEditingController(text: '0.000');
-  final TextEditingController totExpFixRsController = TextEditingController(text: '0.000');
+  final TextEditingController totExpFixDollarController = TextEditingController(text: Dec.zero(Dec.amountDollar));
+  final TextEditingController totExpFixRsController = TextEditingController(text: Dec.zero(Dec.amountRs));
 
   final RxBool _chkBro = false.obs;
   final TextEditingController broPerController = TextEditingController();
-  final TextEditingController broFixDollarController = TextEditingController(text: '0.000');
-  final TextEditingController broRsController = TextEditingController(text: '0.000');
+  final TextEditingController broFixDollarController = TextEditingController(text: Dec.zero(Dec.amountDollar));
+  final TextEditingController broRsController = TextEditingController(text: Dec.zero(Dec.amountRs));
 
   final RxBool _chkAdd = false.obs;
   final TextEditingController addPerController = TextEditingController();
-  final TextEditingController addFixDollarController = TextEditingController(text: '0.000');
-  final TextEditingController addFixRsController = TextEditingController(text: '0.000');
+  final TextEditingController addFixDollarController = TextEditingController(text: Dec.zero(Dec.amountDollar));
+  final TextEditingController addFixRsController = TextEditingController(text: Dec.zero(Dec.amountRs));
 
   final RxBool _chkLess = false.obs;
   final TextEditingController lessPerController = TextEditingController();
-  final TextEditingController lessFixDollarController = TextEditingController(text: '0.000');
-  final TextEditingController lessFixRsController = TextEditingController(text: '0.000');
+  final TextEditingController lessFixDollarController = TextEditingController(text: Dec.zero(Dec.amountDollar));
+  final TextEditingController lessFixRsController = TextEditingController(text: Dec.zero(Dec.amountRs));
 
   final TextEditingController remarksController = TextEditingController();
 
   // ==================== BOTTOM SECTION: CHARGES, TAXES & SUMMARY ====================
   final RxBool _chkInv = false.obs;
   final TextEditingController invChargePerController = TextEditingController();
-  final TextEditingController invChargeDollarController = TextEditingController(text: '0.000');
-  final TextEditingController invChargeRsController = TextEditingController(text: '0.000');
+  final TextEditingController invChargeDollarController = TextEditingController(text: Dec.zero(Dec.amountDollar));
+  final TextEditingController invChargeRsController = TextEditingController(text: Dec.zero(Dec.amountRs));
 
   final RxBool _chkCom = false.obs;
   final TextEditingController comPerController = TextEditingController();
-  final TextEditingController comDollarController = TextEditingController(text: '0.000');
-  final TextEditingController comRsController = TextEditingController(text: '0.000');
+  final TextEditingController comDollarController = TextEditingController(text: Dec.zero(Dec.amountDollar));
+  final TextEditingController comRsController = TextEditingController(text: Dec.zero(Dec.amountRs));
 
-  final TextEditingController totAmtDollarController = TextEditingController(text: '0.000');
-  final TextEditingController totAmtRsController = TextEditingController(text: '0.000');
+  final TextEditingController totAmtDollarController = TextEditingController(text: Dec.zero(Dec.amountDollar));
+  final TextEditingController totAmtRsController = TextEditingController(text: Dec.zero(Dec.amountRs));
 
   final TextEditingController gstPerController = TextEditingController(text: '0.25');
-  final TextEditingController gstAmtDollarController = TextEditingController(text: '0.000');
-  final TextEditingController gstAmtRsController = TextEditingController(text: '0.000');
+  final TextEditingController gstAmtDollarController = TextEditingController(text: Dec.zero(Dec.amountDollar));
+  final TextEditingController gstAmtRsController = TextEditingController(text: Dec.zero(Dec.amountRs));
 
-  final TextEditingController netAmtDollarController = TextEditingController(text: '0.000');
-  final TextEditingController netAmtRsController = TextEditingController(text: '0.000');
+  final TextEditingController netAmtDollarController = TextEditingController(text: Dec.zero(Dec.amountDollar));
+  final TextEditingController netAmtRsController = TextEditingController(text: Dec.zero(Dec.amountRs));
 
-  final TextEditingController roundOfDollarController = TextEditingController(text: '0.000');
-  final TextEditingController roundOfRsController = TextEditingController(text: '0.000');
+  final TextEditingController roundOfDollarController = TextEditingController(text: Dec.zero(Dec.amountDollar));
+  final TextEditingController roundOfRsController = TextEditingController(text: Dec.zero(Dec.amountRs));
 
-  final TextEditingController finalAmtDollarController = TextEditingController(text: '0.000');
-  final TextEditingController finalAmtRsController = TextEditingController(text: '0.000');
+  final TextEditingController finalAmtDollarController = TextEditingController(text: Dec.zero(Dec.amountDollar));
+  final TextEditingController finalAmtRsController = TextEditingController(text: Dec.zero(Dec.amountRs));
 
-  final TextEditingController expBrNetDollarController = TextEditingController(text: '0.000');
-  final TextEditingController expBrNetRsController = TextEditingController(text: '0.000');
+  final TextEditingController expBrNetDollarController = TextEditingController(text: Dec.zero(Dec.amountDollar));
+  final TextEditingController expBrNetRsController = TextEditingController(text: Dec.zero(Dec.amountRs));
 
-  final TextEditingController totNetAmtDollarController = TextEditingController(text: '0.000');
-  final TextEditingController totNetAmtRsController = TextEditingController(text: '0.000');
+  final TextEditingController totNetAmtDollarController = TextEditingController(text: Dec.zero(Dec.amountDollar));
+  final TextEditingController totNetAmtRsController = TextEditingController(text: Dec.zero(Dec.amountRs));
 
   // ==================== FOCUS NODES ====================
   final FocusNode _invNoFocus = FocusNode();
@@ -410,8 +410,8 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
     final double rateRs = double.tryParse(rateRsController.text) ?? 0.0;
     final double rateDollar = double.tryParse(rateDollarController.text) ?? 0.0;
     final amts = _itemAmounts(wt, rateRs, rateDollar);
-    amountRsController.text = amts[0] > 0 ? amts[0].toStringAsFixed(Dec.amountRs) : '0.00';
-    amountDollarController.text = amts[1] > 0 ? amts[1].toStringAsFixed(Dec.amountDollar) : '0.00';
+    amountRsController.text = amts[0] > 0 ? amts[0].toStringAsFixed(Dec.amountRs) : Dec.zero(Dec.amountRs);
+    amountDollarController.text = amts[1] > 0 ? amts[1].toStringAsFixed(Dec.amountDollar) : Dec.zero(Dec.amountDollar);
   }
 
   /// [amount Rs, amount $] of an item. The rate of the other currency is shown
@@ -558,8 +558,8 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
           fixDCtrl.text = d.toStringAsFixed(Dec.amountDollar);
           fixRCtrl.text = r.toStringAsFixed(Dec.amountRs);
         } else {
-          fixDCtrl.text = '0.000';
-          fixRCtrl.text = '0.000';
+          fixDCtrl.text = Dec.zero(Dec.amountDollar);
+          fixRCtrl.text = Dec.zero(Dec.amountRs);
         }
       }
       return (p, d, r);
@@ -1147,59 +1147,59 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
     _chkExp.value = false;
     expPerController.text = '0.0000';
     expFixDollarController.clear();
-    expFixRsController.text = '0.000';
+    expFixRsController.text = Dec.zero(Dec.amountRs);
 
     _chkLin.value = false;
     linPerController.clear();
-    linFixDollarController.text = '0.000';
-    linFixRsController.text = '0.000';
+    linFixDollarController.text = Dec.zero(Dec.amountDollar);
+    linFixRsController.text = Dec.zero(Dec.amountRs);
 
     totExpPerController.text = '0.0000';
-    totExpFixDollarController.text = '0.000';
-    totExpFixRsController.text = '0.000';
+    totExpFixDollarController.text = Dec.zero(Dec.amountDollar);
+    totExpFixRsController.text = Dec.zero(Dec.amountRs);
 
     _chkBro.value = false;
     broPerController.clear();
-    broFixDollarController.text = '0.000';
-    broRsController.text = '0.000';
+    broFixDollarController.text = Dec.zero(Dec.amountDollar);
+    broRsController.text = Dec.zero(Dec.amountRs);
 
     _chkAdd.value = false;
     addPerController.clear();
-    addFixDollarController.text = '0.000';
-    addFixRsController.text = '0.000';
+    addFixDollarController.text = Dec.zero(Dec.amountDollar);
+    addFixRsController.text = Dec.zero(Dec.amountRs);
 
     _chkLess.value = false;
     lessPerController.clear();
-    lessFixDollarController.text = '0.000';
-    lessFixRsController.text = '0.000';
+    lessFixDollarController.text = Dec.zero(Dec.amountDollar);
+    lessFixRsController.text = Dec.zero(Dec.amountRs);
 
     remarksController.clear();
 
     _chkInv.value = false;
     invChargePerController.clear();
-    invChargeDollarController.text = '0.000';
-    invChargeRsController.text = '0.000';
+    invChargeDollarController.text = Dec.zero(Dec.amountDollar);
+    invChargeRsController.text = Dec.zero(Dec.amountRs);
 
     _chkCom.value = false;
     comPerController.clear();
-    comDollarController.text = '0.000';
-    comRsController.text = '0.000';
+    comDollarController.text = Dec.zero(Dec.amountDollar);
+    comRsController.text = Dec.zero(Dec.amountRs);
 
-    totAmtDollarController.text = '0.000';
-    totAmtRsController.text = '0.000';
+    totAmtDollarController.text = Dec.zero(Dec.amountDollar);
+    totAmtRsController.text = Dec.zero(Dec.amountRs);
     gstPerController.text = '0.25';
-    gstAmtDollarController.text = '0.000';
-    gstAmtRsController.text = '0.000';
-    netAmtDollarController.text = '0.000';
-    netAmtRsController.text = '0.000';
-    roundOfDollarController.text = '0.000';
-    roundOfRsController.text = '0.000';
-    finalAmtDollarController.text = '0.000';
-    finalAmtRsController.text = '0.000';
-    expBrNetDollarController.text = '0.000';
-    expBrNetRsController.text = '0.000';
-    totNetAmtDollarController.text = '0.000';
-    totNetAmtRsController.text = '0.000';
+    gstAmtDollarController.text = Dec.zero(Dec.amountDollar);
+    gstAmtRsController.text = Dec.zero(Dec.amountRs);
+    netAmtDollarController.text = Dec.zero(Dec.amountDollar);
+    netAmtRsController.text = Dec.zero(Dec.amountRs);
+    roundOfDollarController.text = Dec.zero(Dec.amountDollar);
+    roundOfRsController.text = Dec.zero(Dec.amountRs);
+    finalAmtDollarController.text = Dec.zero(Dec.amountDollar);
+    finalAmtRsController.text = Dec.zero(Dec.amountRs);
+    expBrNetDollarController.text = Dec.zero(Dec.amountDollar);
+    expBrNetRsController.text = Dec.zero(Dec.amountRs);
+    totNetAmtDollarController.text = Dec.zero(Dec.amountDollar);
+    totNetAmtRsController.text = Dec.zero(Dec.amountRs);
     _clearGridSelection();
   }
 
@@ -1932,43 +1932,43 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
 
     _chkExp.value = partyEntry.chkExp == 'FIX' || partyEntry.chkExp == '1';
     expPerController.text = partyEntry.expPer?.toString() ?? '0.0000';
-    expFixDollarController.text = partyEntry.expFix?.toString() ?? '0.000';
-    expFixRsController.text = partyEntry.expFixRs?.toString() ?? '0.000';
+    expFixDollarController.text = Dec.text(partyEntry.expFix, Dec.amountDollar);
+    expFixRsController.text = Dec.text(partyEntry.expFixRs, Dec.amountRs);
 
     _chkLin.value = partyEntry.chkLin == 'FIX' || partyEntry.chkLin == '1';
     linPerController.text = partyEntry.linPer?.toString() ?? '';
-    linFixDollarController.text = partyEntry.linFix?.toString() ?? '0.000';
-    linFixRsController.text = partyEntry.linFixRs?.toString() ?? '0.000';
+    linFixDollarController.text = Dec.text(partyEntry.linFix, Dec.amountDollar);
+    linFixRsController.text = Dec.text(partyEntry.linFixRs, Dec.amountRs);
 
     _chkBro.value = partyEntry.chkBro == 'FIX' || partyEntry.chkBro == '1';
     broPerController.text = partyEntry.broPer?.toString() ?? '';
-    broFixDollarController.text = partyEntry.broFix?.toString() ?? '0.000';
-    broRsController.text = partyEntry.broRs?.toString() ?? '0.000';
+    broFixDollarController.text = Dec.text(partyEntry.broFix, Dec.amountDollar);
+    broRsController.text = Dec.text(partyEntry.broRs, Dec.amountRs);
 
     _chkAdd.value = partyEntry.chkAdd == 'FIX' || partyEntry.chkAdd == '1';
     addPerController.text = partyEntry.addPer?.toString() ?? '';
-    addFixDollarController.text = partyEntry.addFix?.toString() ?? '0.000';
-    addFixRsController.text = partyEntry.addFixRs?.toString() ?? '0.000';
+    addFixDollarController.text = Dec.text(partyEntry.addFix, Dec.amountDollar);
+    addFixRsController.text = Dec.text(partyEntry.addFixRs, Dec.amountRs);
 
     _chkLess.value = partyEntry.chkLess == 'FIX' || partyEntry.chkLess == '1';
     lessPerController.text = partyEntry.lessPer?.toString() ?? '';
-    lessFixDollarController.text = partyEntry.lessFix?.toString() ?? '0.000';
-    lessFixRsController.text = partyEntry.lessFixRs?.toString() ?? '0.000';
+    lessFixDollarController.text = Dec.text(partyEntry.lessFix, Dec.amountDollar);
+    lessFixRsController.text = Dec.text(partyEntry.lessFixRs, Dec.amountRs);
 
     remarksController.text = partyEntry.remarks ?? '';
 
     _chkInv.value = partyEntry.chkInv == 'FIX' || partyEntry.chkInv == '1';
     invChargePerController.text = partyEntry.invChargePer?.toString() ?? '';
-    invChargeDollarController.text = partyEntry.invCharge?.toString() ?? '0.000';
-    invChargeRsController.text = partyEntry.invChargeRs?.toString() ?? '0.000';
+    invChargeDollarController.text = Dec.text(partyEntry.invCharge, Dec.amountDollar);
+    invChargeRsController.text = Dec.text(partyEntry.invChargeRs, Dec.amountRs);
 
     _chkCom.value = partyEntry.chkCom == 'FIX' || partyEntry.chkCom == '1';
     comPerController.text = partyEntry.comPer?.toString() ?? '';
-    comDollarController.text = partyEntry.comFix?.toString() ?? '0.000';
-    comRsController.text = partyEntry.comFixRs?.toString() ?? '0.000';
+    comDollarController.text = Dec.text(partyEntry.comFix, Dec.amountDollar);
+    comRsController.text = Dec.text(partyEntry.comFixRs, Dec.amountRs);
 
-    roundOfDollarController.text = partyEntry.roundOfD?.toString() ?? '0.000';
-    roundOfRsController.text = partyEntry.roundOfRs?.toString() ?? '0.000';
+    roundOfDollarController.text = Dec.text(partyEntry.roundOfD, Dec.amountDollar);
+    roundOfRsController.text = Dec.text(partyEntry.roundOfRs, Dec.amountRs);
 
     gstPerController.text = partyEntry.gstPer?.toString() ?? '0.25';
 
@@ -2345,7 +2345,7 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
                         inputFormatters: [
                           Dec.inputFormatter(Dec.weight),
                         ],
-                        hintText: '0.000',
+                        hintText: Dec.zero(Dec.weight),
                         onChanged: (_) => _updateItemAmount(),
                         onFieldSubmitted: (_) => (isUsd ? _rateDollarFocus : _rateRsFocus).requestFocus(),
                       );
@@ -2360,7 +2360,7 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
                         inputFormatters: [
                           Dec.inputFormatter(Dec.rateRs),
                         ],
-                        hintText: '0.00',
+                        hintText: Dec.zero(Dec.rateRs),
                         onChanged: _onRateRsChanged,
                         onFieldSubmitted: !isUsd ? (_) => _addEntry() : null,
                       );
@@ -2369,7 +2369,7 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
                         label: 'Amount (₹)',
                         controller: amountRsController,
                         enabled: false,
-                        hintText: '0.00',
+                        hintText: Dec.zero(Dec.amountRs),
                       );
 
                       final rateDollarField = AppTextField(
@@ -2381,7 +2381,7 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
                         inputFormatters: [
                           Dec.inputFormatter(Dec.rateDollar),
                         ],
-                        hintText: '0.00',
+                        hintText: Dec.zero(Dec.rateDollar),
                         onChanged: _onRateDollarChanged,
                         onFieldSubmitted: isUsd ? (_) => _addEntry() : null,
                       );
@@ -2390,7 +2390,7 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
                         label: 'Amount (\$)',
                         controller: amountDollarController,
                         enabled: false,
-                        hintText: '0.00',
+                        hintText: Dec.zero(Dec.amountDollar),
                       );
 
                       final isEditingItem = _editingEntryIndex != null;
@@ -2662,10 +2662,10 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
                       _buildTableCell(getRoughName(entries[i]['rough']?.toString())),
                       _buildTableCell(entries[i]['pc']?.toString() ?? '0', align: TextAlign.right),
                       _buildTableCell(entries[i]['wt']?.toString() ?? Dec.zero(Dec.weight), align: TextAlign.right),
-                      _buildTableCell(entries[i]['rateRs']?.toString() ?? '0.00', align: TextAlign.right),
-                      _buildTableCell(entries[i]['amtRs']?.toString() ?? '0.00', align: TextAlign.right),
-                      _buildTableCell(entries[i]['rateDollar']?.toString() ?? '0.00', align: TextAlign.right),
-                      _buildTableCell(entries[i]['amtDollar']?.toString() ?? '0.00', align: TextAlign.right),
+                      _buildTableCell(entries[i]['rateRs']?.toString() ?? Dec.zero(Dec.rateRs), align: TextAlign.right),
+                      _buildTableCell(entries[i]['amtRs']?.toString() ?? Dec.zero(Dec.amountRs), align: TextAlign.right),
+                      _buildTableCell(entries[i]['rateDollar']?.toString() ?? Dec.zero(Dec.rateDollar), align: TextAlign.right),
+                      _buildTableCell(entries[i]['amtDollar']?.toString() ?? Dec.zero(Dec.amountDollar), align: TextAlign.right),
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 2),
                         child: Row(
@@ -3119,7 +3119,7 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
                 inputFormatters: [Dec.inputFormatter(Dec.amountDollar)],
                 enabled: _isEnabled && isFix && isUsd,
                 contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                hintText: '0.000',
+                hintText: Dec.zero(Dec.amountDollar),
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 onChanged: onChanged,
               ),
@@ -3134,7 +3134,7 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
                 inputFormatters: [Dec.inputFormatter(Dec.amountRs)],
                 enabled: _isEnabled && isFix && !isUsd,
                 contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                hintText: '0.000',
+                hintText: Dec.zero(Dec.amountRs),
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 onChanged: onChanged,
               ),
@@ -3252,8 +3252,9 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
                 nextFocusNode: f[2],
                 enabled: _isEnabled && isFix && isUsd,
                 contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                hintText: '0.000',
+                hintText: Dec.zero(Dec.amountDollar),
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                inputFormatters: [Dec.inputFormatter(Dec.amountDollar)],
                 onChanged: onChanged,
               ),
             ),
@@ -3270,8 +3271,9 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
                 nextFocusNode: f[2],
                 enabled: _isEnabled && isFix && !isUsd,
                 contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                hintText: '0.000',
+                hintText: Dec.zero(Dec.amountRs),
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                inputFormatters: [Dec.inputFormatter(Dec.amountRs)],
                 onChanged: onChanged,
               ),
             ),
@@ -3315,7 +3317,7 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
               controller: gstAmtDollarController,
               enabled: false,
               contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-              hintText: '0.000',
+              hintText: Dec.zero(Dec.amountDollar),
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
             ),
           ),
@@ -3330,7 +3332,7 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
               controller: gstAmtRsController,
               enabled: false,
               contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-              hintText: '0.000',
+              hintText: Dec.zero(Dec.amountRs),
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
             ),
           ),
@@ -3368,7 +3370,7 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
                 inputFormatters: [Dec.inputFormatter(Dec.amountDollar, allowNegative: true)],
                 enabled: _isEnabled && isUsd,
                 contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                hintText: '0.000',
+                hintText: Dec.zero(Dec.amountDollar),
                 keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
                 onChanged: (_) => _updateCalculations(),
               ),
@@ -3387,7 +3389,7 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
                 inputFormatters: [Dec.inputFormatter(Dec.amountRs, allowNegative: true)],
                 enabled: _isEnabled && !isUsd,
                 contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                hintText: '0.000',
+                hintText: Dec.zero(Dec.amountRs),
                 keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
                 onChanged: (_) => _updateCalculations(),
               ),
@@ -3421,7 +3423,7 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
               controller: dollarCtrl,
               enabled: false,
               contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-              hintText: '0.000',
+              hintText: Dec.zero(Dec.amountDollar),
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
             ),
           ),
@@ -3436,7 +3438,7 @@ class PurchaseFormScreenState extends State<PurchaseFormScreen> {
               controller: rsCtrl,
               enabled: false,
               contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-              hintText: '0.000',
+              hintText: Dec.zero(Dec.amountRs),
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
             ),
           ),

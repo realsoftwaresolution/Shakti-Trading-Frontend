@@ -60,49 +60,49 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
   final TextEditingController wtController = TextEditingController();
   final TextEditingController rateRsController = TextEditingController();
   final TextEditingController amountRsController =
-      TextEditingController(text: '0.000');
+      TextEditingController(text: Dec.zero(Dec.amountRs));
   final TextEditingController rateDollarController = TextEditingController();
   final TextEditingController amountDollarController =
-      TextEditingController(text: '0.000');
+      TextEditingController(text: Dec.zero(Dec.amountDollar));
 
   // ==================== BOTTOM SECTION: CALCULATIONS ====================
   final RxBool _chkBro = false.obs;
   final TextEditingController broPerController = TextEditingController();
   final TextEditingController broFixDollarController =
-      TextEditingController(text: '0.000');
+      TextEditingController(text: Dec.zero(Dec.amountDollar));
   final TextEditingController broRsController =
-      TextEditingController(text: '0.000');
+      TextEditingController(text: Dec.zero(Dec.amountRs));
 
   final RxBool _chkAdd = false.obs;
   final TextEditingController addPerController = TextEditingController();
   final TextEditingController addFixDollarController =
-      TextEditingController(text: '0.000');
+      TextEditingController(text: Dec.zero(Dec.amountDollar));
   final TextEditingController addFixRsController =
-      TextEditingController(text: '0.000');
+      TextEditingController(text: Dec.zero(Dec.amountRs));
 
   final RxBool _chkLess = false.obs;
   final TextEditingController lessPerController = TextEditingController();
   final TextEditingController lessFixDollarController =
-      TextEditingController(text: '0.000');
+      TextEditingController(text: Dec.zero(Dec.amountDollar));
   final TextEditingController lessFixRsController =
-      TextEditingController(text: '0.000');
+      TextEditingController(text: Dec.zero(Dec.amountRs));
 
   final TextEditingController remarksController = TextEditingController();
 
   final TextEditingController netAmtDollarController =
-      TextEditingController(text: '0.000');
+      TextEditingController(text: Dec.zero(Dec.amountDollar));
   final TextEditingController netAmtRsController =
-      TextEditingController(text: '0.000');
+      TextEditingController(text: Dec.zero(Dec.amountRs));
 
   final TextEditingController roundOfDollarController =
-      TextEditingController(text: '0.000');
+      TextEditingController(text: Dec.zero(Dec.amountDollar));
   final TextEditingController roundOfRsController =
-      TextEditingController(text: '0.000');
+      TextEditingController(text: Dec.zero(Dec.amountRs));
 
   final TextEditingController finalAmtDollarController =
-      TextEditingController(text: '0.000');
+      TextEditingController(text: Dec.zero(Dec.amountDollar));
   final TextEditingController finalAmtRsController =
-      TextEditingController(text: '0.000');
+      TextEditingController(text: Dec.zero(Dec.amountRs));
 
   // ==================== FOCUS NODES ====================
   final FocusNode _invNoFocus = FocusNode();
@@ -608,8 +608,8 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
           fixDCtrl.text = d.toStringAsFixed(Dec.amountDollar);
           fixRCtrl.text = r.toStringAsFixed(Dec.amountRs);
         } else {
-          fixDCtrl.text = '0.000';
-          fixRCtrl.text = '0.000';
+          fixDCtrl.text = Dec.zero(Dec.amountDollar);
+          fixRCtrl.text = Dec.zero(Dec.amountRs);
         }
       }
       return (p, d, r);
@@ -658,7 +658,7 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
     } else {
       rndR = double.tryParse(roundOfRsController.text) ?? 0.0;
       rndD = 0.0;
-      roundOfDollarController.text = '0.000';
+      roundOfDollarController.text = Dec.zero(Dec.amountDollar);
     }
 
     // Net Amount = Final Amount + Add - Less - Brokerage - Round Of
@@ -711,9 +711,9 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
     pcsController.clear();
     wtController.clear();
     rateRsController.clear();
-    amountRsController.text = '0.000';
+    amountRsController.text = Dec.zero(Dec.amountRs);
     rateDollarController.clear();
-    amountDollarController.text = '0.000';
+    amountDollarController.text = Dec.zero(Dec.amountDollar);
   }
 
   void _addEntry() {
@@ -811,9 +811,9 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
       pcsController.text = item['pcs']?.toString() ?? '0';
       wtController.text = item['wt']?.toString() ?? '';
       rateRsController.text = item['rateRs']?.toString() ?? '';
-      amountRsController.text = item['amountRs']?.toString() ?? '0.000';
+      amountRsController.text = item['amountRs']?.toString() ?? Dec.zero(Dec.amountRs);
       rateDollarController.text = item['rateDollar']?.toString() ?? '';
-      amountDollarController.text = item['amountDollar']?.toString() ?? '0.000';
+      amountDollarController.text = item['amountDollar']?.toString() ?? Dec.zero(Dec.amountDollar);
     });
     _polishTypeFocus.requestFocus();
   }
@@ -1136,27 +1136,27 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
 
       _chkBro.value = false;
       broPerController.clear();
-      broFixDollarController.text = '0.000';
-      broRsController.text = '0.000';
+      broFixDollarController.text = Dec.zero(Dec.amountDollar);
+      broRsController.text = Dec.zero(Dec.amountRs);
 
       _chkAdd.value = false;
       addPerController.clear();
-      addFixDollarController.text = '0.000';
-      addFixRsController.text = '0.000';
+      addFixDollarController.text = Dec.zero(Dec.amountDollar);
+      addFixRsController.text = Dec.zero(Dec.amountRs);
 
       _chkLess.value = false;
       lessPerController.clear();
-      lessFixDollarController.text = '0.000';
-      lessFixRsController.text = '0.000';
+      lessFixDollarController.text = Dec.zero(Dec.amountDollar);
+      lessFixRsController.text = Dec.zero(Dec.amountRs);
 
       remarksController.clear();
 
-      netAmtDollarController.text = '0.000';
-      netAmtRsController.text = '0.000';
-      roundOfDollarController.text = '0.000';
-      roundOfRsController.text = '0.000';
-      finalAmtDollarController.text = '0.000';
-      finalAmtRsController.text = '0.000';
+      netAmtDollarController.text = Dec.zero(Dec.amountDollar);
+      netAmtRsController.text = Dec.zero(Dec.amountRs);
+      roundOfDollarController.text = Dec.zero(Dec.amountDollar);
+      roundOfRsController.text = Dec.zero(Dec.amountRs);
+      finalAmtDollarController.text = Dec.zero(Dec.amountDollar);
+      finalAmtRsController.text = Dec.zero(Dec.amountRs);
 
       selectedDate = null;
       dueDate = null;
@@ -1305,29 +1305,29 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
         broPerController.text = item.brokerPer != null && item.brokerPer != 0
             ? item.brokerPer.toString()
             : '';
-        broFixDollarController.text = item.brokerFixDollar?.toString() ?? '0.000';
-        broRsController.text = item.brokerFixRs?.toString() ?? '0.000';
+        broFixDollarController.text = Dec.text(item.brokerFixDollar, Dec.amountDollar);
+        broRsController.text = Dec.text(item.brokerFixRs, Dec.amountRs);
 
         _chkAdd.value = item.chkAdd ?? false;
         addPerController.text =
             item.addPer != null && item.addPer != 0 ? item.addPer.toString() : '';
-        addFixDollarController.text = item.addFixDollar?.toString() ?? '0.000';
-        addFixRsController.text = item.addFixRs?.toString() ?? '0.000';
+        addFixDollarController.text = Dec.text(item.addFixDollar, Dec.amountDollar);
+        addFixRsController.text = Dec.text(item.addFixRs, Dec.amountRs);
 
         _chkLess.value = item.chkLess ?? false;
         lessPerController.text = item.lessPer != null && item.lessPer != 0
             ? item.lessPer.toString()
             : '';
-        lessFixDollarController.text = item.lessFixDollar?.toString() ?? '0.000';
-        lessFixRsController.text = item.lessFixRs?.toString() ?? '0.000';
+        lessFixDollarController.text = Dec.text(item.lessFixDollar, Dec.amountDollar);
+        lessFixRsController.text = Dec.text(item.lessFixRs, Dec.amountRs);
 
         remarksController.text = item.remarks ?? '';
 
         roundOfDollarController.text =
-            item.roundOfD != null ? item.roundOfD!.toStringAsFixed(Dec.amountDollar) : '0.000';
+            item.roundOfD != null ? item.roundOfD!.toStringAsFixed(Dec.amountDollar) : Dec.zero(Dec.amountDollar);
         roundOfRsController.text = item.roundOfRs != null
             ? item.roundOfRs!.toStringAsFixed(Dec.amountRs)
-            : '0.000';
+            : Dec.zero(Dec.amountRs);
 
         entries.clear();
         for (var d in itemDetails) {
@@ -1344,11 +1344,11 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
             'charniCode': d.charniCode,
             'charni': d.charni ?? 'MIX',
             'pcs': d.pcs ?? 0,
-            'wt': d.wt?.toString() ?? Dec.zero(Dec.weight),
-            'rateRs': d.rateRs?.toString() ?? '0.00',
-            'amountRs': d.amountRs?.toString() ?? '0.00',
-            'rateDollar': d.rateDollar?.toString() ?? '0.00',
-            'amountDollar': d.amountDollar?.toString() ?? '0.00',
+            'wt': Dec.text(d.wt, Dec.weight),
+            'rateRs': Dec.text(d.rateRs, Dec.rateRs),
+            'amountRs': Dec.text(d.amountRs, Dec.amountRs),
+            'rateDollar': Dec.text(d.rateDollar, Dec.rateDollar),
+            'amountDollar': Dec.text(d.amountDollar, Dec.amountDollar),
             'packetID': d.packetID,
             'packetNo': d.packetNo,
             'colorCode': d.colorCode,
@@ -2001,7 +2001,7 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
                             onChanged: (val) {
                               _selectedCurrency.value = val ?? 'RS';
                               if (_selectedCurrency.value == 'RS') {
-                                roundOfDollarController.text = '0.000';
+                                roundOfDollarController.text = Dec.zero(Dec.amountDollar);
                               } else {
                                 final double dollarRate = double.tryParse(
                                         dollarRateController.text) ??
@@ -2247,7 +2247,7 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
                         inputFormatters: [
                           Dec.inputFormatter(Dec.weight),
                         ],
-                        hintText: '0.000',
+                        hintText: Dec.zero(Dec.weight),
                         onChanged: (_) => _updateItemAmount(),
                         onFieldSubmitted: (_) =>
                             (isUsdMode ? _rateDollarFocus : _rateRsFocus)
@@ -2265,7 +2265,7 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
                         inputFormatters: [
                           Dec.inputFormatter(Dec.rateRs),
                         ],
-                        hintText: '0.000',
+                        hintText: Dec.zero(Dec.rateRs),
                         onChanged: _onRateRsChanged,
                         onFieldSubmitted:
                             !isUsdMode ? (_) => _addEntry() : null,
@@ -2275,7 +2275,7 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
                         label: 'Amount (Rs)',
                         controller: amountRsController,
                         enabled: false,
-                        hintText: '0.000',
+                        hintText: Dec.zero(Dec.amountRs),
                       );
 
                       final rateDollarField = AppTextField(
@@ -2288,7 +2288,7 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
                         inputFormatters: [
                           Dec.inputFormatter(Dec.rateDollar),
                         ],
-                        hintText: '0.000',
+                        hintText: Dec.zero(Dec.rateDollar),
                         onChanged: _onRateDollarChanged,
                         onFieldSubmitted: isUsdMode ? (_) => _addEntry() : null,
                       );
@@ -2297,7 +2297,7 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
                         label: 'Amount (\$)',
                         controller: amountDollarController,
                         enabled: false,
-                        hintText: '0.000',
+                        hintText: Dec.zero(Dec.amountDollar),
                       );
 
                       final isEditingItem = _editingEntryIndex != null;
@@ -2636,16 +2636,16 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
                               entries[i]['wt']?.toString() ?? Dec.zero(Dec.weight),
                               align: TextAlign.right),
                           _buildTableCell(
-                              entries[i]['rateRs']?.toString() ?? '0.000',
+                              entries[i]['rateRs']?.toString() ?? Dec.zero(Dec.rateRs),
                               align: TextAlign.right),
                           _buildTableCell(
-                              entries[i]['amountRs']?.toString() ?? '0.000',
+                              entries[i]['amountRs']?.toString() ?? Dec.zero(Dec.amountRs),
                               align: TextAlign.right),
                           _buildTableCell(
-                              entries[i]['rateDollar']?.toString() ?? '0.000',
+                              entries[i]['rateDollar']?.toString() ?? Dec.zero(Dec.rateDollar),
                               align: TextAlign.right),
                           _buildTableCell(
-                              entries[i]['amountDollar']?.toString() ?? '0.000',
+                              entries[i]['amountDollar']?.toString() ?? Dec.zero(Dec.amountDollar),
                               align: TextAlign.right),
                           Padding(
                             padding: const EdgeInsets.symmetric(vertical: 2),
@@ -3027,7 +3027,7 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
                 enabled: _isEnabled && isFix && isUsdMode,
                 contentPadding:
                     const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                hintText: '0.000',
+                hintText: Dec.zero(Dec.amountDollar),
                 keyboardType:
                     const TextInputType.numberWithOptions(decimal: true),
                 onChanged: onChanged,
@@ -3044,7 +3044,7 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
                 enabled: _isEnabled && isFix && !isUsdMode,
                 contentPadding:
                     const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                hintText: '0.000',
+                hintText: Dec.zero(Dec.amountRs),
                 keyboardType:
                     const TextInputType.numberWithOptions(decimal: true),
                 onChanged: onChanged,
@@ -3086,7 +3086,7 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
                 enabled: _isEnabled && isUsdMode,
                 contentPadding:
                     const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                hintText: '0.000',
+                hintText: Dec.zero(Dec.amountDollar),
                 keyboardType: const TextInputType.numberWithOptions(
                     decimal: true, signed: true),
                 onChanged: (_) => _updateCalculations(),
@@ -3115,7 +3115,7 @@ class PolishPurchaseFormScreenState extends State<PolishPurchaseFormScreen> {
                 enabled: _isEnabled && !isUsdMode,
                 contentPadding:
                     const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                hintText: '0.000',
+                hintText: Dec.zero(Dec.amountRs),
                 keyboardType: const TextInputType.numberWithOptions(
                     decimal: true, signed: true),
                 onChanged: (_) => _updateCalculations(),

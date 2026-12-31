@@ -134,7 +134,7 @@ class ApiClient {
   }
 
   static final RegExp _notMoney = RegExp(
-      r'(Wt|Weight|Carat|Ct$|Pcs?$|Pc[A-Z]|Per$|Percent|Days?$|Code$|ID$|Id$|SrNo|No$|Decimals$)',
+      r'(Ct$|Pcs?$|Pc[A-Z]|Per1?$|Percent|Days?$|Code$|ID$|Id$|SrNo|No$|Decimals$)',
       caseSensitive: true);
   static final RegExp _exchangeKey =
       RegExp(r'(DollarRate|ExRate|Exchange|UsdRate)', caseSensitive: false);
@@ -144,17 +144,22 @@ class ApiClient {
   static final RegExp _weightKey = RegExp(r'(Wt|Weight|Carat|(^|[a-z])Ct$)');
   static final RegExp _notWeight = RegExp(r'(Rate|Amt|Amount|Per$|Percent|Decimals$)');
 
+  // $ side of the purchase expense boxes (the Rs side is ExpFixRs, InvChargeRs ...)
+  static final RegExp _dollarFix =
+      RegExp(r'^((Tot)?(Add|Less|Exp|Lin|Com|Bro)Fix1?|InvCharge)$');
+
   /// Decimal places for a field name, or null when it is not a rate / amount /
   /// exchange rate / weight.
   static int? _decimalsForKey(String key) {
     if (_weightKey.hasMatch(key) && !_notWeight.hasMatch(key)) return Dec.weight;
+    if (_dollarFix.hasMatch(key)) return Dec.amountDollar;
     if (_notMoney.hasMatch(key)) return null;
     if (_exchangeKey.hasMatch(key)) return Dec.exchangeRate;
     final bool dollar = _dollarKey.hasMatch(key);
     if (RegExp(r'Rate', caseSensitive: false).hasMatch(key)) {
       return dollar ? Dec.rateDollar : Dec.rateRs;
     }
-    if (RegExp(r'(Amt|Amount|Amont|Rs$|Dollar|Credit|Debit|Bal|Round|Net|Final|Bro.*(Rs|Dollar|USD))',
+    if (RegExp(r'(Amt|Amount|Amont|Rs$|Dollar|Usd|Credit|Debit|Bal|Round|Net|Final|Bro.*(Rs|Dollar|USD))',
             caseSensitive: false)
         .hasMatch(key)) {
       return dollar ? Dec.amountDollar : Dec.amountRs;

@@ -28,6 +28,7 @@ import 'package:real_web_rough_entry_system/memo%20issue/memo_issue_model.dart';
 import 'package:real_web_rough_entry_system/responsive.dart';
 import 'package:real_web_rough_entry_system/user/user_model.dart';
 import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
+import 'package:real_web_rough_entry_system/common/text_change_listener.dart';
 
 class MemoIssFormScreen extends StatefulWidget {
   final bool showHeader;
@@ -64,9 +65,9 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
   final TextEditingController pcsController = TextEditingController(text: '0');
   final TextEditingController wtController = TextEditingController();
   final TextEditingController rateRsController = TextEditingController();
-  final TextEditingController amountRsController = TextEditingController(text: '0.0000');
-  final TextEditingController rateDollarController = TextEditingController(text: '0.0000');
-  final TextEditingController amountDollarController = TextEditingController(text: '0.0000');
+  final TextEditingController amountRsController = TextEditingController(text: Dec.zero(Dec.amountRs));
+  final TextEditingController rateDollarController = TextEditingController(text: Dec.zero(Dec.rateDollar));
+  final TextEditingController amountDollarController = TextEditingController(text: Dec.zero(Dec.amountDollar));
   final TextEditingController penWtController = TextEditingController();
   final TextEditingController descripController = TextEditingController();
 
@@ -267,10 +268,10 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
     super.initState();
     // Default focus on the bottom toolbar + Add button when the form opens.
     focusAddButtonOnOpen(this, _toolbarAddFocus);
-    wtController.addListener(_updateItemAmountFromRs);
-    rateRsController.addListener(_updateItemAmountFromRs);
-    rateDollarController.addListener(_updateItemAmountFromDollar);
-    dollarRateController.addListener(_updateItemAmountFromRs);
+    wtController.addTextListener(_updateItemAmounts);
+    rateRsController.addTextListener(_updateItemRatesFromRs);
+    rateDollarController.addTextListener(_updateItemRatesFromDollar);
+    dollarRateController.addTextListener(_recalculateRates);
     termsController.addListener(_recalculateDueDate);
 
     memoIssueDataGridSource.value = List.of(defaultController.memoIssueList);
@@ -351,10 +352,6 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
     _listWorker?.dispose();
     _userListWorker?.dispose();
 
-    wtController.removeListener(_updateItemAmountFromRs);
-    rateRsController.removeListener(_updateItemAmountFromRs);
-    rateDollarController.removeListener(_updateItemAmountFromDollar);
-    dollarRateController.removeListener(_updateItemAmountFromRs);
     termsController.removeListener(_recalculateDueDate);
 
     idController.dispose();
@@ -420,59 +417,75 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
       (double.tryParse(dollarRateController.text) ?? 100.0) <= 0;
   bool get _isDollarCurrency => _selectedCurrency.value == '\$';
 
-  void _updateItemAmountFromRs() {
+  /// The rate typed last: true = Rate ($), false = Rate (Rs). Only the other
+  /// one is calculated, so a typed rate always stays as it was typed.
+  bool _rateTypedInDollar = false;
+
+  /// $ Rate or Rs / $ changed.
+  void _recalculateRates() =>
+      _rateTypedInDollar ? _updateItemRatesFromDollar() : _updateItemRatesFromRs();
+
+  /// Amount = Wt x Rate, the same as in the added row.
+  void _updateItemAmounts() {
+    if (_isConvertingRate) return;
+    final double wt = double.tryParse(wtController.text) ?? 0.0;
+    final double rateRs = double.tryParse(rateRsController.text) ?? 0.0;
+    final double rateD = double.tryParse(rateDollarController.text) ?? 0.0;
+    amountRsController.text = (wt * rateRs).toStringAsFixed(Dec.amountRs);
+    amountDollarController.text = (wt * rateD).toStringAsFixed(Dec.amountDollar);
+  }
+
+  void _updateItemRatesFromRs() {
     if (_isConvertingRate) return;
     // $ Rate 0 with $ selected: Rate ($) drives the row, Rs stays 0.
     if (_isZeroDollarRate && _isDollarCurrency) {
-      _updateItemAmountFromDollar();
+      _updateItemRatesFromDollar();
       return;
     }
+    _rateTypedInDollar = false;
     _isConvertingRate = true;
     try {
-      final double wt = double.tryParse(wtController.text) ?? 0.0;
       final double rateRs = double.tryParse(rateRsController.text) ?? 0.0;
       final double dollarRate = double.tryParse(dollarRateController.text) ?? 100.0;
-
-      final double amtRs = wt * rateRs;
-      amountRsController.text = amtRs.toStringAsFixed(Dec.amountRs);
-
-      if (dollarRate > 0) {
-        final double rateD = rateRs / dollarRate;
-        final double amtD = wt * rateD;
-        rateDollarController.text = rateD.toStringAsFixed(Dec.rateDollar);
-        amountDollarController.text = amtD.toStringAsFixed(Dec.amountDollar);
-      } else {
-        // $ Rate 0 with Rs selected: Rate ($) and Amount ($) stay 0.
-        rateDollarController.text = 0.0.toStringAsFixed(Dec.rateDollar);
-        amountDollarController.text = 0.0.toStringAsFixed(Dec.amountDollar);
-      }
+      // $ Rate 0 with Rs selected: Rate ($) and Amount ($) stay 0.
+      final double rateD = dollarRate > 0 ? rateRs / dollarRate : 0.0;
+      rateDollarController.text = rateD.toStringAsFixed(Dec.rateDollar);
     } finally {
       _isConvertingRate = false;
     }
+    _updateItemAmounts();
   }
 
-  void _updateItemAmountFromDollar() {
+  void _updateItemRatesFromDollar() {
     if (_isConvertingRate) return;
     // $ Rate 0 with Rs selected: Rate (Rs) drives the row, $ stays 0.
     if (_isZeroDollarRate && !_isDollarCurrency) {
-      _updateItemAmountFromRs();
+      _updateItemRatesFromRs();
       return;
     }
+    _rateTypedInDollar = true;
     _isConvertingRate = true;
     try {
-      final double wt = double.tryParse(wtController.text) ?? 0.0;
       final double rateD = double.tryParse(rateDollarController.text) ?? 0.0;
       final double dollarRate = double.tryParse(dollarRateController.text) ?? 100.0;
-
-      final double amtD = wt * rateD;
-      amountDollarController.text = amtD.toStringAsFixed(Dec.amountDollar);
-
-      final double rateRs = rateD * dollarRate;
-      final double amtRs = wt * rateRs;
-      rateRsController.text = rateRs.toStringAsFixed(Dec.rateRs);
-      amountRsController.text = amtRs.toStringAsFixed(Dec.amountRs);
+      rateRsController.text = (rateD * dollarRate).toStringAsFixed(Dec.rateRs);
     } finally {
       _isConvertingRate = false;
+    }
+    _updateItemAmounts();
+  }
+
+  /// Which rate of a loaded row was typed: the one the other follows from.
+  void _detectTypedRate() {
+    final double rateRs = double.tryParse(rateRsController.text) ?? 0.0;
+    final double rateD = double.tryParse(rateDollarController.text) ?? 0.0;
+    final double dollarRate = double.tryParse(dollarRateController.text) ?? 100.0;
+    if (dollarRate > 0 && Dec.roundRateDollar(rateRs / dollarRate) == rateD) {
+      _rateTypedInDollar = false;
+    } else if (dollarRate > 0 && Dec.roundRateRs(rateD * dollarRate) == rateRs) {
+      _rateTypedInDollar = true;
+    } else {
+      _rateTypedInDollar = _isDollarCurrency;
     }
   }
 
@@ -801,9 +814,10 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
     pcsController.text = '0';
     wtController.clear();
     rateRsController.clear();
-    amountRsController.text = '0.0000';
-    rateDollarController.text = '0.0000';
-    amountDollarController.text = '0.0000';
+    amountRsController.text = Dec.zero(Dec.amountRs);
+    rateDollarController.text = Dec.zero(Dec.rateDollar);
+    amountDollarController.text = Dec.zero(Dec.amountDollar);
+    _rateTypedInDollar = false;
     penWtController.clear();
     descripController.clear();
   }
@@ -880,11 +894,18 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
       _selectedClarity.value = entry['clarity']?.toString() ?? entry['clarityCode']?.toString() ?? '';
       _selectedCharni.value = entry['charni']?.toString() ?? entry['charniCode']?.toString() ?? '';
       pcsController.text = entry['pcs']?.toString() ?? '1';
-      wtController.text = entry['wt']?.toString() ?? '';
-      rateRsController.text = entry['rateRs']?.toString() ?? entry['rate']?.toString() ?? '';
-      amountRsController.text = entry['amountRs']?.toString() ?? entry['amount']?.toString() ?? '';
-      rateDollarController.text = entry['rateDollar']?.toString() ?? '';
-      amountDollarController.text = entry['amountDollar']?.toString() ?? '';
+      // The row's own values as they are: no Rs <-> $ calculation on loading.
+      _isConvertingRate = true;
+      try {
+        wtController.text = entry['wt']?.toString() ?? '';
+        rateRsController.text = entry['rateRs']?.toString() ?? entry['rate']?.toString() ?? '';
+        amountRsController.text = entry['amountRs']?.toString() ?? entry['amount']?.toString() ?? '';
+        rateDollarController.text = entry['rateDollar']?.toString() ?? '';
+        amountDollarController.text = entry['amountDollar']?.toString() ?? '';
+        _detectTypedRate();
+      } finally {
+        _isConvertingRate = false;
+      }
       penWtController.text = entry['penWt']?.toString() ?? '';
       descripController.text = entry['description']?.toString() ?? '';
     });
@@ -968,6 +989,22 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
       return;
     }
     if (!_isEnabled || !_isFromEdit) return;
+
+    Get.defaultDialog(
+      title: 'Confirm Delete',
+      middleText: 'Are you sure you want to delete this Memo Issue?',
+      textConfirm: 'Delete',
+      textCancel: 'Cancel',
+      confirmTextColor: Colors.white,
+      buttonColor: AppColors.danger,
+      onConfirm: () async {
+        Get.back();
+        await _deleteSelected();
+      },
+    );
+  }
+
+  Future<void> _deleteSelected() async {
     final bool ok = await defaultController.deleteMemoIssueData(
       id: selectedMemoIssueMstID.value,
       entries: entries,
@@ -1984,7 +2021,7 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
                     onChanged: (val) {
                       if (val != null) {
                         _selectedCurrency.value = val;
-                        _updateItemAmountFromRs();
+                        _recalculateRates();
                       }
                     },
                   ),
@@ -2849,13 +2886,13 @@ class MemoIssFormScreenState extends State<MemoIssFormScreen> {
                                     align: TextAlign.right),
                                 _buildTableCell(entries[i]['wt']?.toString() ?? Dec.zero(Dec.weight),
                                     align: TextAlign.right),
-                                _buildTableCell('₹ ${entries[i]['rateRs'] ?? entries[i]['rate'] ?? '0.00'}',
+                                _buildTableCell('₹ ${entries[i]['rateRs'] ?? entries[i]['rate'] ?? Dec.zero(Dec.rateRs)}',
                                     align: TextAlign.right),
-                                _buildTableCell('₹ ${entries[i]['amountRs'] ?? entries[i]['amount'] ?? '0.00'}',
+                                _buildTableCell('₹ ${entries[i]['amountRs'] ?? entries[i]['amount'] ?? Dec.zero(Dec.amountRs)}',
                                     align: TextAlign.right, isBold: true),
-                                _buildTableCell('\$ ${entries[i]['rateDollar'] ?? '0.00'}',
+                                _buildTableCell('\$ ${entries[i]['rateDollar'] ?? Dec.zero(Dec.rateDollar)}',
                                     align: TextAlign.right),
-                                _buildTableCell('\$ ${entries[i]['amountDollar'] ?? '0.00'}',
+                                _buildTableCell('\$ ${entries[i]['amountDollar'] ?? Dec.zero(Dec.amountDollar)}',
                                     align: TextAlign.right, isBold: true),
                                 TableCell(
                                   child: Padding(

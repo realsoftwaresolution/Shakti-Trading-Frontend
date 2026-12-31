@@ -1414,7 +1414,7 @@ class ReassortmentFormScreenState extends State<ReassortmentFormScreen> {
                 enabled: _isEnabled,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 inputFormatters: [Dec.inputFormatter(Dec.rateRs)],
-                hintText: '0.00',
+                hintText: Dec.zero(Dec.rateRs),
                 onFieldSubmitted: (_) => _addEntry(),
               );
               final amountField = AppTextField(label: 'Amount', controller: amountController, enabled: false, readOnly: true);

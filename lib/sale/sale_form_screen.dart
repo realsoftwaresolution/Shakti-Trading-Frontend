@@ -24,6 +24,7 @@ import 'package:real_web_rough_entry_system/sale/sale_model.dart';
 import 'package:real_web_rough_entry_system/responsive.dart';
 import 'package:real_web_rough_entry_system/user/user_model.dart';
 import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
+import 'package:real_web_rough_entry_system/common/text_change_listener.dart';
 
 class SaleFormScreen extends StatefulWidget {
   final bool showHeader;
@@ -40,6 +41,8 @@ class SaleFormScreenState extends State<SaleFormScreen> {
         'polish sale',
         'sale',
       ]);
+  static const String _defaultDollarRate = '100.00';
+
   // Master Header Controllers
   final TextEditingController idController = TextEditingController(text: '0');
   final TextEditingController dateController = TextEditingController();
@@ -54,7 +57,7 @@ class SaleFormScreenState extends State<SaleFormScreen> {
   final TextEditingController partyAddressController = TextEditingController();
   final TextEditingController partyLocationController = TextEditingController();
   final TextEditingController partyMobileController = TextEditingController();
-  final TextEditingController dollarRateController = TextEditingController(text: '100.00');
+  final TextEditingController dollarRateController = TextEditingController(text: _defaultDollarRate);
 
   // GST / Net / Round / Brokerage / Final summary (saved to PolishSaleLooseMst)
   final TextEditingController sgstPerController = TextEditingController(text: '0.000');
@@ -83,9 +86,9 @@ class SaleFormScreenState extends State<SaleFormScreen> {
   final TextEditingController pcsController = TextEditingController(text: '0');
   final TextEditingController wtController = TextEditingController();
   final TextEditingController rateRsController = TextEditingController();
-  final TextEditingController amountRsController = TextEditingController(text: '0.0000');
-  final TextEditingController rateDollarController = TextEditingController(text: '0.0000');
-  final TextEditingController amountDollarController = TextEditingController(text: '0.0000');
+  final TextEditingController amountRsController = TextEditingController(text: Dec.zero(Dec.amountRs));
+  final TextEditingController rateDollarController = TextEditingController(text: Dec.zero(Dec.rateDollar));
+  final TextEditingController amountDollarController = TextEditingController(text: Dec.zero(Dec.amountDollar));
   final TextEditingController penWtController = TextEditingController();
   final TextEditingController descripController = TextEditingController();
 
@@ -496,10 +499,10 @@ class SaleFormScreenState extends State<SaleFormScreen> {
     super.initState();
     // Default focus on the bottom toolbar + Add button when the form opens.
     focusAddButtonOnOpen(this, _toolbarAddFocus);
-    wtController.addListener(_updateItemAmountFromRs);
-    rateRsController.addListener(_updateItemAmountFromRs);
-    rateDollarController.addListener(_updateItemAmountFromDollar);
-    dollarRateController.addListener(_updateItemAmountFromRs);
+    wtController.addTextListener(_updateItemAmounts);
+    rateRsController.addTextListener(_updateItemRatesFromRs);
+    rateDollarController.addTextListener(_updateItemRatesFromDollar);
+    dollarRateController.addTextListener(_recalculateRates);
     termsController.addListener(_recalculateDueDate);
     // Editing a % box drops the amount kept from an unticked Fix.
     for (final pair in [
@@ -598,10 +601,6 @@ class SaleFormScreenState extends State<SaleFormScreen> {
     _listWorker?.dispose();
     _userListWorker?.dispose();
 
-    wtController.removeListener(_updateItemAmountFromRs);
-    rateRsController.removeListener(_updateItemAmountFromRs);
-    rateDollarController.removeListener(_updateItemAmountFromDollar);
-    dollarRateController.removeListener(_updateItemAmountFromRs);
     termsController.removeListener(_recalculateDueDate);
     sgstPerController.dispose();
     cgstPerController.dispose();
@@ -689,59 +688,75 @@ class SaleFormScreenState extends State<SaleFormScreen> {
       (double.tryParse(dollarRateController.text) ?? 100.0) <= 0;
   bool get _isDollarCurrency => _selectedCurrency.value == '\$';
 
-  void _updateItemAmountFromRs() {
+  /// The rate typed last: true = Rate ($), false = Rate (Rs). Only the other
+  /// one is calculated, so a typed rate always stays as it was typed.
+  bool _rateTypedInDollar = false;
+
+  /// $ Rate or Rs / $ changed.
+  void _recalculateRates() =>
+      _rateTypedInDollar ? _updateItemRatesFromDollar() : _updateItemRatesFromRs();
+
+  /// Amount = Wt x Rate, the same as in the added row.
+  void _updateItemAmounts() {
+    if (_isConvertingRate) return;
+    final double wt = double.tryParse(wtController.text) ?? 0.0;
+    final double rateRs = double.tryParse(rateRsController.text) ?? 0.0;
+    final double rateD = double.tryParse(rateDollarController.text) ?? 0.0;
+    amountRsController.text = (wt * rateRs).toStringAsFixed(Dec.amountRs);
+    amountDollarController.text = (wt * rateD).toStringAsFixed(Dec.amountDollar);
+  }
+
+  void _updateItemRatesFromRs() {
     if (_isConvertingRate) return;
     // $ Rate 0 with $ selected: Rate ($) drives the row, Rs stays 0.
     if (_isZeroDollarRate && _isDollarCurrency) {
-      _updateItemAmountFromDollar();
+      _updateItemRatesFromDollar();
       return;
     }
+    _rateTypedInDollar = false;
     _isConvertingRate = true;
     try {
-      final double wt = double.tryParse(wtController.text) ?? 0.0;
       final double rateRs = double.tryParse(rateRsController.text) ?? 0.0;
       final double dollarRate = double.tryParse(dollarRateController.text) ?? 100.0;
-
-      final double amtRs = wt * rateRs;
-      amountRsController.text = amtRs.toStringAsFixed(Dec.amountRs);
-
-      if (dollarRate > 0) {
-        final double rateD = rateRs / dollarRate;
-        final double amtD = wt * rateD;
-        rateDollarController.text = rateD.toStringAsFixed(Dec.rateDollar);
-        amountDollarController.text = amtD.toStringAsFixed(Dec.amountDollar);
-      } else {
-        // $ Rate 0 with Rs selected: Rate ($) and Amount ($) stay 0.
-        rateDollarController.text = 0.0.toStringAsFixed(Dec.rateDollar);
-        amountDollarController.text = 0.0.toStringAsFixed(Dec.amountDollar);
-      }
+      // $ Rate 0 with Rs selected: Rate ($) and Amount ($) stay 0.
+      final double rateD = dollarRate > 0 ? rateRs / dollarRate : 0.0;
+      rateDollarController.text = rateD.toStringAsFixed(Dec.rateDollar);
     } finally {
       _isConvertingRate = false;
     }
+    _updateItemAmounts();
   }
 
-  void _updateItemAmountFromDollar() {
+  void _updateItemRatesFromDollar() {
     if (_isConvertingRate) return;
     // $ Rate 0 with Rs selected: Rate (Rs) drives the row, $ stays 0.
     if (_isZeroDollarRate && !_isDollarCurrency) {
-      _updateItemAmountFromRs();
+      _updateItemRatesFromRs();
       return;
     }
+    _rateTypedInDollar = true;
     _isConvertingRate = true;
     try {
-      final double wt = double.tryParse(wtController.text) ?? 0.0;
       final double rateD = double.tryParse(rateDollarController.text) ?? 0.0;
       final double dollarRate = double.tryParse(dollarRateController.text) ?? 100.0;
-
-      final double amtD = wt * rateD;
-      amountDollarController.text = amtD.toStringAsFixed(Dec.amountDollar);
-
-      final double rateRs = rateD * dollarRate;
-      final double amtRs = wt * rateRs;
-      rateRsController.text = rateRs.toStringAsFixed(Dec.rateRs);
-      amountRsController.text = amtRs.toStringAsFixed(Dec.amountRs);
+      rateRsController.text = (rateD * dollarRate).toStringAsFixed(Dec.rateRs);
     } finally {
       _isConvertingRate = false;
+    }
+    _updateItemAmounts();
+  }
+
+  /// Which rate of a loaded row was typed: the one the other follows from.
+  void _detectTypedRate() {
+    final double rateRs = double.tryParse(rateRsController.text) ?? 0.0;
+    final double rateD = double.tryParse(rateDollarController.text) ?? 0.0;
+    final double dollarRate = double.tryParse(dollarRateController.text) ?? 100.0;
+    if (dollarRate > 0 && Dec.roundRateDollar(rateRs / dollarRate) == rateD) {
+      _rateTypedInDollar = false;
+    } else if (dollarRate > 0 && Dec.roundRateRs(rateD * dollarRate) == rateRs) {
+      _rateTypedInDollar = true;
+    } else {
+      _rateTypedInDollar = _isDollarCurrency;
     }
   }
 
@@ -817,6 +832,11 @@ class SaleFormScreenState extends State<SaleFormScreen> {
       infoDialog(messageText: 'You do not have permission to add a new entry here.');
       return;
     }
+    if (_isFromEdit) {
+      // A bill is open: start empty, not with its party, items and $ Rate
+      _handleCancel();
+      _selectedCurrency.value = 'RS';
+    }
     setState(() {
       _isEnabled = true;
       _isFromEdit = false;
@@ -862,8 +882,13 @@ class SaleFormScreenState extends State<SaleFormScreen> {
   // selected Shape / Color / Clarity / Charni (empty = any), after purchases,
   // transfers in / out, sales and memos - same rule as the transfer screens
   // and the server check. Items already in this list are taken off.
+  // Memo Sale row being edited: Pen Wt = the whole stock. Its own Memo Receive
+  // Sale Wt (_memoRowWt) can always be billed; more than that only up to the
+  // stock left after the other items (_memoRowFreeWt).
   int _polishPenWtRequest = 0;
+  double? _memoRowWt, _memoRowFreeWt;
   Future<void> _updatePolishPendingWeight(String clarityVal) async {
+    _memoRowWt = null;
     if (_selectedItemType.value != 'POLISH/REJECTION') return;
     if (clarityVal.trim().isEmpty) {
       ++_polishPenWtRequest;
@@ -871,6 +896,7 @@ class SaleFormScreenState extends State<SaleFormScreen> {
       return;
     }
     final int request = ++_polishPenWtRequest;
+    double? memoRowWt, memoRowFreeWt;
     final double? left = await defaultController.polishStockLeft(
       managerId: _selectedFromManagerId.value,
       shapeCode: _resolveShapeCode(_selectedShape.value),
@@ -880,8 +906,14 @@ class SaleFormScreenState extends State<SaleFormScreen> {
       entries: entries,
       editingIndex: _editingEntryIndex,
       excludeSaleId: _isFromEdit ? int.tryParse(idController.text.trim()) : null,
+      onMemoSaleRow: (wt, freeWt) {
+        memoRowWt = wt;
+        memoRowFreeWt = freeWt;
+      },
     );
     if (!mounted || request != _polishPenWtRequest) return;
+    _memoRowWt = memoRowWt;
+    _memoRowFreeWt = memoRowFreeWt;
     if (left == null) {
       penWtController.clear(); // not loaded - the server still checks on save
     } else {
@@ -893,6 +925,21 @@ class SaleFormScreenState extends State<SaleFormScreen> {
   /// Weight decimals, so a value shown as equal is accepted.
   bool _overPenWt(double wt, double penWt) =>
       Dec.roundWeight(wt) > Dec.roundWeight(penWt);
+
+  /// Message when the Wt entered is more than the stock it can take, null when
+  /// the Wt is fine.
+  String? _wtLimitMessage(double wt) {
+    final double? memoWt = _memoRowWt, memoFree = _memoRowFreeWt;
+    if (memoWt != null && memoFree != null) {
+      if (!_overPenWt(wt, memoWt) || !_overPenWt(wt, memoFree)) return null;
+      return 'Weight (${wt.toStringAsFixed(Dec.weight)}) cannot be greater than the '
+          'stock left after the other items of this bill (${_penWtText(memoFree)})';
+    }
+    final double? limit = double.tryParse(penWtController.text.trim());
+    if (limit == null || !_overPenWt(wt, limit)) return null;
+    return 'Weight (${wt.toStringAsFixed(Dec.weight)}) cannot be greater than '
+        'Pending Weight (${limit.toStringAsFixed(Dec.weight)})';
+  }
 
   /// Stock left shown at the company's Weight decimals, rounded DOWN so the
   /// weight shown can always be saved (rounding up could show more than the
@@ -1009,7 +1056,6 @@ class SaleFormScreenState extends State<SaleFormScreen> {
       newRows.add({
         'saleType': 'MEMO',
         'memoRecDetId': memoRecDetId,
-        'memoSaleWt': wt.toStringAsFixed(Dec.weight),
         'memoNo': r['MemoNo']?.toString() ?? '',
         'type': type,
         'invNo': r['InvNo']?.toString() ?? '',
@@ -1284,14 +1330,9 @@ class SaleFormScreenState extends State<SaleFormScreen> {
       return;
     }
 
-    final double? penWt = penWtController.text.trim().isNotEmpty
-        ? double.tryParse(penWtController.text.trim())
-        : null;
-    if (penWt != null && _overPenWt(wt, penWt)) {
-      infoDialog(
-        messageText:
-            'Weight (${wt.toStringAsFixed(Dec.weight)}) cannot be greater than Pending Weight (${penWt.toStringAsFixed(Dec.weight)})',
-      );
+    final String? wtLimitMessage = _wtLimitMessage(wt);
+    if (wtLimitMessage != null) {
+      infoDialog(messageText: wtLimitMessage);
       _wtFocus.requestFocus();
       return;
     }
@@ -1314,25 +1355,13 @@ class SaleFormScreenState extends State<SaleFormScreen> {
       return;
     }
 
-    // Memo Sale row being edited: keeps its Memo Receive link; Wt can't be
-    // more than the Memo Receive Sale Wt.
+    // Memo Sale row being edited: keeps its Memo Receive link
     final Map? editingRow = (_editingEntryIndex != null &&
             _editingEntryIndex! >= 0 &&
             _editingEntryIndex! < entries.length)
         ? entries[_editingEntryIndex!]
         : null;
     final bool isMemoRow = _isMemoRow(editingRow);
-    final double? memoSaleWt = isMemoRow
-        ? double.tryParse(editingRow!['memoSaleWt']?.toString() ?? '')
-        : null;
-    if (memoSaleWt != null && _overPenWt(wt, memoSaleWt)) {
-      infoDialog(
-        messageText:
-            'Weight (${wt.toStringAsFixed(Dec.weight)}) cannot be greater than Memo Sale Weight (${memoSaleWt.toStringAsFixed(Dec.weight)})',
-      );
-      _wtFocus.requestFocus();
-      return;
-    }
 
     final double amtRs = wt * rateRs;
     final double amtD = wt * rateD;
@@ -1356,7 +1385,6 @@ class SaleFormScreenState extends State<SaleFormScreen> {
       if (selectedItemDetId.value.isNotEmpty) 'id': selectedItemDetId.value,
       'saleType': isMemoRow ? 'MEMO' : 'MANUAL',
       if (isMemoRow) 'memoRecDetId': editingRow!['memoRecDetId'],
-      if (isMemoRow && editingRow!['memoSaleWt'] != null) 'memoSaleWt': editingRow!['memoSaleWt'],
       if (isMemoRow && editingRow!['memoNo'] != null) 'memoNo': editingRow!['memoNo'],
       if (isRough && editingRoughTypeCode != null) 'roughTypeCode': editingRoughTypeCode,
       'type': _selectedItemType.value,
@@ -1435,9 +1463,12 @@ class SaleFormScreenState extends State<SaleFormScreen> {
     pcsController.text = '0';
     wtController.clear();
     rateRsController.clear();
-    amountRsController.text = '0.0000';
-    rateDollarController.text = '0.0000';
-    amountDollarController.text = '0.0000';
+    amountRsController.text = Dec.zero(Dec.amountRs);
+    rateDollarController.text = Dec.zero(Dec.rateDollar);
+    amountDollarController.text = Dec.zero(Dec.amountDollar);
+    _rateTypedInDollar = false;
+    ++_polishPenWtRequest; // a Pen Wt still loading is for the old row
+    _memoRowWt = null;
     penWtController.clear();
     descripController.clear();
   }
@@ -1530,6 +1561,7 @@ class SaleFormScreenState extends State<SaleFormScreen> {
         amountRsController.text = entry['amountRs']?.toString() ?? entry['amount']?.toString() ?? '';
         rateDollarController.text = entry['rateDollar']?.toString() ?? '';
         amountDollarController.text = entry['amountDollar']?.toString() ?? '';
+        _detectTypedRate();
       } finally {
         _isConvertingRate = false;
       }
@@ -1657,6 +1689,22 @@ class SaleFormScreenState extends State<SaleFormScreen> {
       return;
     }
     if (!_isEnabled || !_isFromEdit) return;
+
+    Get.defaultDialog(
+      title: 'Confirm Delete',
+      middleText: 'Are you sure you want to delete this Polish Sale?',
+      textConfirm: 'Delete',
+      textCancel: 'Cancel',
+      confirmTextColor: Colors.white,
+      buttonColor: AppColors.danger,
+      onConfirm: () async {
+        Get.back();
+        await _deleteSelected();
+      },
+    );
+  }
+
+  Future<void> _deleteSelected() async {
     final bool ok = await defaultController.deletePolishSaleData(
       id: selectedPolishSaleMstID.value,
       entries: entries,
@@ -1690,6 +1738,7 @@ class SaleFormScreenState extends State<SaleFormScreen> {
     _clearEntryInputs();
     selectedPolishSaleMstID.value = 0;
     entries.clear();
+    dollarRateController.text = _defaultDollarRate; // not the rate of the bill that was open
     _resetSummary();
     selectedDate = null;
     selectedInvDate = null;
@@ -2755,7 +2804,7 @@ class SaleFormScreenState extends State<SaleFormScreen> {
                     onChanged: (val) {
                       if (val != null) {
                         _selectedCurrency.value = val;
-                        _updateItemAmountFromRs();
+                        _recalculateRates();
                         setState(() {});
                       }
                     },
@@ -3284,15 +3333,9 @@ class SaleFormScreenState extends State<SaleFormScreen> {
                   onFieldSubmitted: (_) {
                     final double wt =
                         double.tryParse(wtController.text.trim()) ?? 0.0;
-                    final double? penWt =
-                        penWtController.text.trim().isNotEmpty
-                            ? double.tryParse(penWtController.text.trim())
-                            : null;
-                    if (penWt != null && _overPenWt(wt, penWt)) {
-                      infoDialog(
-                        messageText:
-                            'Weight (${wt.toStringAsFixed(Dec.weight)}) cannot be greater than Pending Weight (${penWt.toStringAsFixed(Dec.weight)})',
-                      );
+                    final String? wtLimitMessage = _wtLimitMessage(wt);
+                    if (wtLimitMessage != null) {
+                      infoDialog(messageText: wtLimitMessage);
                       _wtFocus.requestFocus();
                       return;
                     }
@@ -3669,13 +3712,13 @@ class SaleFormScreenState extends State<SaleFormScreen> {
                                     align: TextAlign.right),
                                 _buildTableCell(entries[i]['wt']?.toString() ?? Dec.zero(Dec.weight),
                                     align: TextAlign.right),
-                                _buildTableCell('₹ ${entries[i]['rateRs'] ?? entries[i]['rate'] ?? '0.00'}',
+                                _buildTableCell('₹ ${entries[i]['rateRs'] ?? entries[i]['rate'] ?? Dec.zero(Dec.rateRs)}',
                                     align: TextAlign.right),
-                                _buildTableCell('₹ ${entries[i]['amountRs'] ?? entries[i]['amount'] ?? '0.00'}',
+                                _buildTableCell('₹ ${entries[i]['amountRs'] ?? entries[i]['amount'] ?? Dec.zero(Dec.amountRs)}',
                                     align: TextAlign.right, isBold: true),
-                                _buildTableCell('\$ ${entries[i]['rateDollar'] ?? '0.00'}',
+                                _buildTableCell('\$ ${entries[i]['rateDollar'] ?? Dec.zero(Dec.rateDollar)}',
                                     align: TextAlign.right),
-                                _buildTableCell('\$ ${entries[i]['amountDollar'] ?? '0.00'}',
+                                _buildTableCell('\$ ${entries[i]['amountDollar'] ?? Dec.zero(Dec.amountDollar)}',
                                     align: TextAlign.right, isBold: true),
                                 TableCell(
                                   child: Padding(

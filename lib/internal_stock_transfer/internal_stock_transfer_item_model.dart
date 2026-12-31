@@ -30,6 +30,9 @@ class InternalStockTransferItemModel {
   final int? polishTypeCode;
   final int? colorCode;
 
+  /// Already confirmed by the receiving manager
+  final bool isConfirmed;
+
   // Transfer & Issue state
   bool isSelected;
   int issuePc;
@@ -68,6 +71,7 @@ class InternalStockTransferItemModel {
     this.charniCode,
     this.polishTypeCode,
     this.colorCode,
+    this.isConfirmed = false,
     this.isSelected = false,
     int? issuePc,
     double? issueWt,
@@ -203,6 +207,7 @@ class InternalStockTransferItemModel {
     final isSelectedVal = json['isSelected'] == true || issueWtVal > 0.0;
 
     return InternalStockTransferItemModel(
+      isConfirmed: json['InternalTransformConfirm'] == true || json['InternalTransformConfirm'] == 1,
       internalStockTransferDetID: detId != null ? parseI(detId) : null,
       internalStockTransferMstID: mstId != null ? parseI(mstId) : null,
       source: src,

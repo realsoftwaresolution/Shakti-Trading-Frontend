@@ -14,58 +14,37 @@ class PaymentDataGridSource extends DataGridSource {
   PaymentDataGridSource(RxList<PaymentMstModel> partyList) {
     _dataGridRows = partyList
         .where((e) => e.companyCode == defaultController.companyCode.value)
-        .toList()
-        .map<DataGridRow>((payment) {
-      return DataGridRow(cells: [
-        DataGridCell<int>(columnName: 'Id', value: payment.paymentMstID),
-        // DataGridCell<int>(columnName: 'Book Party', value: payment.partyCode),
-        // DataGridCell<int>(columnName: 'Account Party', value: payment.accountCode),
-        DataGridCell<String>(
-            columnName: 'Date',
-            value: formatDateFromString(payment.paymentDate!)),
-        DataGridCell<String>(columnName: 'Day', value: payment.paymentDay),
-        DataGridCell<String>(
-            columnName: 'Cheque No.', value: payment.chequeNo!),
-        DataGridCell<String>(
-            columnName: 'Party', value: getPartyName(payment.partyCode)),
-        DataGridCell<String>(
-            columnName: 'Account', value: getPartyName(payment.accountCode)),
-        DataGridCell<String>(columnName: 'Rate Type', value: payment.rateType),
-        DataGridCell<double>(columnName: 'Jama AmtRs', value: payment.jAmtRs),
-        DataGridCell<double>(columnName: 'Udhar AmtRs', value: payment.uAmtRs),
-        DataGridCell<String>(columnName: 'Remarks', value: payment.remarks1),
-        DataGridCell<double>(columnName: 'Acc. AmtRs', value: payment.aAmtRs),
-      ]);
-    }).toList();
+        .map(_buildDataRow)
+        .toList();
+  }
+
+  static double _amount(dynamic v) =>
+      v is num ? v.toDouble() : (double.tryParse('${v ?? ''}') ?? 0.0);
+
+  static DataGridRow _buildDataRow(PaymentMstModel payment) {
+    return DataGridRow(cells: [
+      DataGridCell<int>(columnName: 'Id', value: payment.paymentMstID),
+      DataGridCell<String>(
+          columnName: 'Date',
+          value: payment.paymentDate == null ? '' : formatDateFromString(payment.paymentDate!)),
+      DataGridCell<String>(columnName: 'Day', value: payment.paymentDay ?? ''),
+      DataGridCell<String>(columnName: 'Cheque No.', value: payment.chequeNo ?? ''),
+      DataGridCell<String>(columnName: 'Party', value: getPartyName(payment.partyCode)),
+      DataGridCell<String>(columnName: 'Account', value: getPartyName(payment.accountCode)),
+      DataGridCell<String>(columnName: 'Rate Type', value: payment.rateType ?? ''),
+      DataGridCell<double>(columnName: 'Ex.Rate', value: _amount(payment.exRate)),
+      DataGridCell<double>(columnName: 'Jama AmtRs', value: _amount(payment.jAmtRs)),
+      DataGridCell<double>(columnName: r'Jama Amt $', value: _amount(payment.jAmtDollar)),
+      DataGridCell<double>(columnName: 'Udhar AmtRs', value: _amount(payment.uAmtRs)),
+      DataGridCell<double>(columnName: r'Udhar Amt $', value: _amount(payment.uAmtDollar)),
+      DataGridCell<String>(columnName: 'Remarks', value: payment.remarks1 ?? ''),
+      DataGridCell<double>(columnName: 'Acc. AmtRs', value: _amount(payment.aAmtRs)),
+      DataGridCell<double>(columnName: r'Acc. Amt $', value: _amount(payment.aAmtDollar)),
+    ]);
   }
 
   void updateDataSource(List<PaymentMstModel> newData) {
-    _dataGridRows = newData
-        .map<DataGridRow>((payment) => DataGridRow(cells: [
-              DataGridCell<int>(columnName: 'Id', value: payment.paymentMstID),
-              DataGridCell<String>(
-                  columnName: 'Date', value: formatDate(payment.paymentDate!)),
-              DataGridCell<String>(
-                  columnName: 'Day', value: payment.paymentDay),
-              DataGridCell<String>(
-                  columnName: 'Cheque No.', value: payment.chequeNo!),
-              DataGridCell<String>(
-                  columnName: 'Party', value: getPartyName(payment.partyCode)),
-              DataGridCell<String>(
-                  columnName: 'Account',
-                  value: getPartyName(payment.accountCode)),
-              DataGridCell<String>(
-                  columnName: 'Rate Type', value: payment.rateType),
-              DataGridCell<double>(
-                  columnName: 'Jama AmtRs', value: payment.jAmtRs),
-              DataGridCell<double>(
-                  columnName: 'Udhar AmtRs', value: payment.uAmtRs),
-              DataGridCell<String>(
-                  columnName: 'Remarks', value: payment.remarks1),
-              DataGridCell<double>(
-                  columnName: 'Acc. AmtRs', value: payment.aAmtRs),
-            ]))
-        .toList();
+    _dataGridRows = newData.map(_buildDataRow).toList();
 
     // Notify the DataGrid about the changes
     notifyListeners();

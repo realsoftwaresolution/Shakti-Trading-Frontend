@@ -68,7 +68,7 @@ import '../assort/rough_assort_det_mst_model.dart';
 import '../main/menu_model.dart';
 import 'package:real_web_rough_entry_system/services/master_crud_service.dart';
 import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
-
+//SHAKTI_TRADING_before_update_20261225_214617.bak
 class DefaultController extends GetxController {
   static DefaultController get to => Get.find<DefaultController>();
   Dio get dio => ApiService.to.dio;
@@ -4748,23 +4748,12 @@ class DefaultController extends GetxController {
     isDeleteLoadingInternalStockTransfer.value = true;
     try {
       final cleanId = id.toString().trim();
-      dynamic response;
-      try {
-        final url = '${ApiService.to.baseUrl}internal-stock-transfer/$cleanId';
-        log('Calling DELETE $url');
-        response = await ApiService.to.dio.delete(url);
-      } on DioException catch (dioErr) {
-        if (dioErr.response?.statusCode == 404) {
-          final fallbackUrl = '${ApiService.to.baseUrl}branch-transfer/$cleanId';
-          log('Fallback to DELETE $fallbackUrl');
-          response = await ApiService.to.dio.delete(fallbackUrl);
-        } else {
-          rethrow;
-        }
-      }
+      final url = '${ApiService.to.baseUrl}internal-stock-transfer/$cleanId';
+      log('Calling DELETE $url');
+      final response = await ApiService.to.dio.delete(url);
       isDeleteLoadingInternalStockTransfer.value = false;
 
-      if (response != null && (response.statusCode == 200 || response.statusCode == 204)) {
+      if (response.statusCode == 200 || response.statusCode == 204) {
         final msg = (response.data is Map && response.data['message'] != null)
             ? response.data['message'].toString()
             : 'Internal Stock Transfer deleted successfully.';
@@ -4773,7 +4762,7 @@ class DefaultController extends GetxController {
         return true;
       } else {
         final String err =
-            (response?.data is Map && response?.data['message'] != null)
+            (response.data is Map && response.data['message'] != null)
                 ? response.data['message'].toString()
                 : 'Failed to delete Internal Stock Transfer';
         await errorDialog(messageText: err);
@@ -5702,10 +5691,28 @@ class DefaultController extends GetxController {
     };
 
     final String today = DateFormat('yyyy-MM-dd').format(paymentDate);
-    bool hasAmount(dynamic row) => ((row.jAmtRs ?? 0) > 0) || ((row.uAmtRs ?? 0) > 0);
+    bool hasAmount(dynamic row) =>
+        ((row.jAmtRs ?? 0) > 0) ||
+        ((row.uAmtRs ?? 0) > 0) ||
+        ((row.jAmtDollar ?? 0) > 0) ||
+        ((row.uAmtDollar ?? 0) > 0);
+
+    // On-account $ of one side = the payment's $ less the $ given to its rows
+    double leftDollar(double? total, List<dynamic> rows, dynamic Function(dynamic) used) {
+      final double left = Dec.roundAmountDollar(
+          (total ?? 0.0) - rows.fold<double>(0.0, (s, r) => s + ((used(r) as num?) ?? 0)));
+      return left > 0 ? left : 0.0;
+    }
+
+    // The book side is the opposite of the payment: its Udhar is the Jama amount
+    final double bookJDollar = leftDollar(uAmtDollar, bookRows, (r) => r.jAmtDollar);
+    final double bookUDollar = leftDollar(jAmtDollar, bookRows, (r) => r.uAmtDollar);
+    final double accJDollar = leftDollar(jAmtDollar, accountRows, (r) => r.jAmtDollar);
+    final double accUDollar = leftDollar(uAmtDollar, accountRows, (r) => r.uAmtDollar);
 
     // "ON ACCOUNT" ledger row for one side of the voucher
-    Map<String, dynamic> onAccountRow(int? party, int? perParty, double? credit, double? debit) =>
+    Map<String, dynamic> onAccountRow(int? party, int? perParty, double? credit, double? debit,
+            double creditDollar, double debitDollar) =>
         _creditDebitParams(
           mstId: 0,
           purMstId: 0,
@@ -5719,6 +5726,8 @@ class DefaultController extends GetxController {
           partyCode: party.toString(),
           creditRs: credit,
           debitRs: debit,
+          creditDollar: creditDollar,
+          debitDollar: debitDollar,
           invAmtRs: 0.00,
           drCr: ' ',
           formType: 'PAYMENT',
@@ -5747,7 +5756,12 @@ class DefaultController extends GetxController {
           partyCode: party.toString(),
           creditRs: value.jAmtRs,
           debitRs: value.uAmtRs,
+          creditDollar: value.jAmtDollar,
+          debitDollar: value.uAmtDollar,
           invAmtRs: value.amtRs,
+          // exactly as on the invoice (also when empty): the outstanding view
+          // groups by it, another value would split the invoice in two
+          invAmtDollar: value.amtDollar,
           drCr: value.drCr,
           formType: value.trnType,
           entryType: 'PAYMENT',
@@ -5771,12 +5785,17 @@ class DefaultController extends GetxController {
           "DueDate": value.dueDate,
           "DrCr": value.drCr,
           "AmtRs": value.amtRs,
+          "AmtDollar": value.amtDollar,
           "BAmtRs": value.bAmtRs,
+          "BAmtDollar": value.bAmtDollar,
           "BRDrCr": value.bRDrCr,
           "BDDrCr": value.bDDrCr,
           "JAmtRs": value.jAmtRs,
           "UAmtRs": value.uAmtRs,
+          "JAmtDollar": value.jAmtDollar,
+          "UAmtDollar": value.uAmtDollar,
           "OAmtRs": value.oAmtRs,
+          "OAmtDollar": value.oAmtDollar,
           "TraType": value.traType,
           "OrgInvDate": value.orgInvDate,
           "DueDays": value.dueDays,
@@ -5787,12 +5806,12 @@ class DefaultController extends GetxController {
         };
 
     final ledger = <Map<String, dynamic>>[];
-    if ((bookJAmtRs ?? 0) > 0 || (bookUAmtRs ?? 0) > 0) {
-      ledger.add(onAccountRow(partyCode, accountCode, bookJAmtRs, bookUAmtRs));
+    if ((bookJAmtRs ?? 0) > 0 || (bookUAmtRs ?? 0) > 0 || bookJDollar > 0 || bookUDollar > 0) {
+      ledger.add(onAccountRow(partyCode, accountCode, bookJAmtRs, bookUAmtRs, bookJDollar, bookUDollar));
     }
     ledger.addAll(bookRows.where(hasAmount).map((v) => invoiceRow(v, partyCode, accountCode)));
-    if ((accJAmtRs ?? 0) > 0 || (accUAmtRs ?? 0) > 0) {
-      ledger.add(onAccountRow(accountCode, partyCode, accJAmtRs, accUAmtRs));
+    if ((accJAmtRs ?? 0) > 0 || (accUAmtRs ?? 0) > 0 || accJDollar > 0 || accUDollar > 0) {
+      ledger.add(onAccountRow(accountCode, partyCode, accJAmtRs, accUAmtRs, accJDollar, accUDollar));
     }
     ledger.addAll(accountRows.where(hasAmount).map((v) => invoiceRow(v, accountCode, partyCode)));
 
@@ -5838,6 +5857,7 @@ class DefaultController extends GetxController {
     double? uAmtDollar,
     required RxList<PendingPaymentModel> accountDataGridSource,
     required RxList<PendingPaymentModel> bookDataGridSource,
+    void Function()? onDone, // saved; the lists are reloaded after this
   }) async {
     try {
       isLoading.value = true;
@@ -5872,6 +5892,7 @@ class DefaultController extends GetxController {
       isLoading.value = false;
       if (response.statusCode == 200) {
         _upsertPaymentMst(response.data['data']);
+        onDone?.call();
         successDialog(messageText: response.data['message'] ?? 'Payment Saved Successfully');
         await _refreshPaymentLists();
       } else {
@@ -5909,6 +5930,7 @@ class DefaultController extends GetxController {
     double? uAmtDollar,
     required RxList<PaymentDetailsModel> accountDataGridSource,
     required RxList<PaymentDetailsModel> bookDataGridSource,
+    void Function()? onDone, // saved; the lists are reloaded after this
   }) async {
     try {
       isLoading.value = true;
@@ -5943,6 +5965,7 @@ class DefaultController extends GetxController {
       isLoading.value = false;
       if (response.statusCode == 200) {
         _upsertPaymentMst(response.data['data']);
+        onDone?.call();
         successDialog(messageText: response.data['message'] ?? 'Payment Updated Successfully');
         await _refreshPaymentLists();
       } else {
@@ -6568,6 +6591,9 @@ class DefaultController extends GetxController {
     traType,
     dueDate,
     orgCt,
+    creditDollar,
+    debitDollar,
+    invAmtDollar,
   }) {
     final bool isPurchase = formType == 'Purchase';
 
@@ -6605,11 +6631,11 @@ class DefaultController extends GetxController {
       "ExRate": 0.00,
       "PartyCode": partyCode,
       "CreditRs": creditRs,
-      // "CreditDollar":Joi.number().precision(2),
+      if (creditDollar != null) "CreditDollar": creditDollar,
       "DebitRs": debitRs,
-      // "DebitDollar": Joi.number().precision(2),
+      if (debitDollar != null) "DebitDollar": debitDollar,
       "InvAmtRs": invAmtRs,
-      // "InvAmtDollar":Joi.number().precision(2),
+      if (invAmtDollar != null) "InvAmtDollar": invAmtDollar,
       "DrCrType": drCr,
       "FormType": formType,
       "EntryType": entryType,
@@ -6733,9 +6759,14 @@ class DefaultController extends GetxController {
   /// one Shape / Color / Clarity / Charni (empty = any) - same rule as the
   /// server check and the transfer screens (purchased + transferred in -
   /// transferred out - sold - still on memo). POLISH items already in
-  /// [entries] (this document) with the same spec are taken off, except the
-  /// one being edited. Returns null if the stock could not be loaded (the
+  /// [entries] (this document) that use the same stock are taken off, except the
+  /// one being edited - also when only one of the rows has Shape / Color filled.
+  /// Returns null if the stock could not be loaded (the
   /// server still checks on save).
+  /// Memo Sale rows: their weight is in the stock until it is billed, so they are
+  /// taken off like the other rows. For a Memo Sale row being edited the whole
+  /// stock is returned (nothing taken off); [onMemoSaleRow] gets its own Memo
+  /// Receive Sale Wt (always allowed) and the stock left after the other rows.
   Future<double?> polishStockLeft({
     required int? managerId,
     int? shapeCode,
@@ -6746,10 +6777,20 @@ class DefaultController extends GetxController {
     int? editingIndex,
     int? excludeSaleId,
     int? excludeMemoIssueId,
+    void Function(double memoSaleWt, double freeWt)? onMemoSaleRow,
   }) async {
     if (managerId == null || managerId <= 0) return null;
     int? spec(int? v) => (v == null || v == 0) ? null : v;
     final int? shape = spec(shapeCode), color = spec(colorCode), clarity = spec(clarityCode), charni = spec(charniCode);
+    // Other polish items of this document, see stock.controller.js
+    final List<String> otherRows = [
+      for (int i = 0; i < entries.length; i++)
+        if (i != editingIndex && (entries[i]['type'] ?? 'ROUGH').toString().toUpperCase() != 'ROUGH')
+          [
+            for (final key in ['shapeCode', 'colorCode', 'clarityCode', 'charniCode', 'wt', 'memoRecDetId'])
+              double.tryParse(entries[i][key]?.toString() ?? '') ?? 0,
+          ].join(','),
+    ];
     try {
       final response = await ApiService.to.dio.get(
         '${ApiService.to.baseUrl}rough-entry/stock/polish',
@@ -6762,6 +6803,7 @@ class DefaultController extends GetxController {
           if (charni != null) 'charniCode': charni,
           if (excludeSaleId != null && excludeSaleId > 0) 'excludeSaleId': excludeSaleId,
           if (excludeMemoIssueId != null && excludeMemoIssueId > 0) 'excludeMemoIssueId': excludeMemoIssueId,
+          if (otherRows.isNotEmpty) 'rows': otherRows.join(';'),
         },
       );
       final data = response.data;
@@ -6769,6 +6811,33 @@ class DefaultController extends GetxController {
       int? toI(dynamic v) => v == null ? null : int.tryParse(v.toString());
       bool same(int? want, dynamic have) => want == null || toI(have) == want;
       double left = data is Map ? toD(data['wt']) : 0.0;
+      // Memo Receive items sold but not billed yet: MemoRecDetID -> row
+      final Map<int, Map> reserved = {
+        if (data is Map && data['reserved'] is List)
+          for (final r in data['reserved'])
+            if (r is Map && toI(r['MemoRecDetID']) != null) toI(r['MemoRecDetID'])!: r,
+      };
+      // Memo Receive Sale Wt of a grid row, null when it is a normal row or its
+      // Shape / Color / Clarity / Charni was changed (then it takes other stock)
+      double? reservedWt(Map e, int? sh, int? co, int? cl, int? ch) {
+        final Map? r = reserved[toI(e['memoRecDetId']) ?? 0];
+        if (r == null ||
+            spec(toI(r['ShapeCode'])) != sh || spec(toI(r['ColorCode'])) != co ||
+            spec(toI(r['ClarityCode'])) != cl || spec(toI(r['CharniCode'])) != ch) {
+          return null;
+        }
+        return toD(r['SaleCarats']);
+      }
+      final double stock = left;
+      double result(double free) {
+        if (editingIndex == null || editingIndex < 0 || editingIndex >= entries.length) return free;
+        final double? own = reservedWt(entries[editingIndex], shape, color, clarity, charni);
+        if (own == null) return free;
+        onMemoSaleRow?.call(own, free);
+        return stock;
+      }
+      // Server has already taken off the other items
+      if (data is Map && data['freeWt'] != null) return result(toD(data['freeWt']));
       for (int i = 0; i < entries.length; i++) {
         if (i == editingIndex) continue;
         final e = entries[i];
@@ -6779,7 +6848,7 @@ class DefaultController extends GetxController {
         }
         left -= toD(e['wt']);
       }
-      return left < 0 ? 0.0 : left;
+      return result(left < 0 ? 0.0 : left);
     } catch (e) {
       log('polishStockLeft error: $e');
       return null;
@@ -8280,7 +8349,7 @@ class DefaultController extends GetxController {
 
   /// Deletes a Payment voucher with all its ledger / detail rows in one
   /// server transaction.
-  Future<void> deletePaymentData({required int id}) async {
+  Future<void> deletePaymentData({required int id, void Function()? onDone}) async {
     try {
       isDeleteLoading.value = true;
       final response =
@@ -8290,6 +8359,7 @@ class DefaultController extends GetxController {
       if (response.statusCode == 200) {
         paymentMstList.value =
             paymentMstList.where((e) => e.paymentMstID != id).toList();
+        onDone?.call();
         successDialog(messageText: response.data['message'] ?? 'Payment Deleted Successfully');
         await _refreshPaymentLists();
       } else {

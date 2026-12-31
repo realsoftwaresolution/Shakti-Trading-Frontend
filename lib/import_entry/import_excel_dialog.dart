@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:real_web_rough_entry_system/app_theme.dart';
+import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// One item read from the "IN PROGRAM" Excel (names as written in the Excel).
@@ -234,7 +235,7 @@ Future<ImportExcelChoice?> showImportExcelDialog({
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  '${result.rows.length} items, ${result.totalWt.toStringAsFixed(3)} ct from ${result.blocks} size blocks.'
+                  '${result.rows.length} items, ${result.totalWt.toStringAsFixed(Dec.weight)} ct from ${result.blocks} size blocks.'
                   '${result.skippedNoCt > 0 ? ' ${result.skippedNoCt} rows without CT were skipped.' : ''}',
                   style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
                 ),
@@ -428,8 +429,8 @@ Widget _preview(List<ImportExcelRow> rows, List<_Kind> kinds) {
                 cell(nameOf(kinds[2], r.shape)),
                 cell(nameOf(kinds[3], r.color)),
                 cell('${r.pcs}', right: true),
-                cell(r.wt.toString(), right: true),
-                cell(r.rate.toString(), right: true, color: r.rate > 0 ? null : AppColors.danger),
+                cell(r.wt.toStringAsFixed(Dec.weight), right: true),
+                cell(r.rate.toStringAsFixed(Dec.rateRs), right: true, color: r.rate > 0 ? null : AppColors.danger),
                 cell(r.lessPer.toString(), right: true),
               ]),
           ],

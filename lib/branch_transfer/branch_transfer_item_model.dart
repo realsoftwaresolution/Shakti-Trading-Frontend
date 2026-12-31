@@ -28,6 +28,9 @@ class BranchTransferItemModel {
   final int? polishTypeCode;
   final int? colorCode;
 
+  /// Already confirmed by the receiving manager
+  final bool isConfirmed;
+
   // Transfer & Issue state
   bool isSelected;
   int issuePc;
@@ -64,6 +67,7 @@ class BranchTransferItemModel {
     this.charniCode,
     this.polishTypeCode,
     this.colorCode,
+    this.isConfirmed = false,
     this.isSelected = false,
     int? issuePc,
     double? issueWt,
@@ -183,6 +187,7 @@ class BranchTransferItemModel {
     final isSelectedVal = json['isSelected'] == true || issueWtVal > 0.0;
 
     return BranchTransferItemModel(
+      isConfirmed: json['BranchTransformConfirm'] == true || json['BranchTransformConfirm'] == 1,
       source: src,
       roughTypeCode: json['RoughTypeCode'] != null
           ? parseI(json['RoughTypeCode'])

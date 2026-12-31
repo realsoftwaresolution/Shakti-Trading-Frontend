@@ -100,6 +100,14 @@ class Dec {
   /// Zero written with [decimals] places, e.g. 3 -> "0.000", 0 -> "0".
   static String zero(int decimals) => 0.0.toStringAsFixed(decimals);
 
+  /// Text of a saved value for a form field, with [decimals] places.
+  /// Empty values give [empty], or a zero when [empty] is not passed.
+  static String text(dynamic value, int decimals, {String? empty}) {
+    final double? n =
+        value is num ? value.toDouble() : double.tryParse(value?.toString() ?? '');
+    return n == null ? (empty ?? zero(decimals)) : n.toStringAsFixed(decimals);
+  }
+
   /// Text field filter: digits and at most [decimals] digits after the point
   /// (no point at all when [decimals] is 0).
   /// Pass [allowNegative] for fields that may be below zero (e.g. round off).

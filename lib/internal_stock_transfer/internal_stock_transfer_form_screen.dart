@@ -88,6 +88,9 @@ class InternalStockTransferFormScreenState extends State<InternalStockTransferFo
   // Form edit state
   bool _isEnabled = false;
   bool _isFromEdit = false;
+
+  /// The opened transfer is already confirmed by the receiving manager
+  bool _isConfirmed = false;
   bool get isEnabled => _isEnabled;
   bool get isFromEdit => _isFromEdit;
 
@@ -662,7 +665,7 @@ class InternalStockTransferFormScreenState extends State<InternalStockTransferFo
         cItem.issuePcController.text = matched.issuePc.toString();
         cItem.issueWtController.text = matched.issueWt > 0.0
             ? matched.issueWt.toStringAsFixed(Dec.weight)
-            : '0.000';
+            : Dec.zero(Dec.weight);
         cItem.updateCalculations();
       } else {
         cItem.isSelected = false;
@@ -681,7 +684,7 @@ class InternalStockTransferFormScreenState extends State<InternalStockTransferFo
         dItem.issuePcController.text = dItem.issuePc.toString();
         dItem.issueWtController.text = dItem.issueWt > 0.0
             ? dItem.issueWt.toStringAsFixed(Dec.weight)
-            : '0.000';
+            : Dec.zero(Dec.weight);
         dItem.updateCalculations();
         combinedList.add(dItem);
       }
@@ -690,6 +693,7 @@ class InternalStockTransferFormScreenState extends State<InternalStockTransferFo
     setState(() {
       _isSearch = false;
       _isFromEdit = true;
+      _isConfirmed = transfer.items.any((item) => item.isConfirmed);
       _isEnabled = false;
       _idController.text =
           transfer.internalStockTransferMstID?.toString() ?? id.toString();
@@ -1216,6 +1220,13 @@ class InternalStockTransferFormScreenState extends State<InternalStockTransferFo
                 variant: AppButtonVariant.outline,
                 icon: Icons.edit_note_rounded,
                 onPressed: () {
+                  if (_isConfirmed) {
+                    infoDialog(
+                      messageText:
+                          'This transfer is already confirmed by the receiving manager, so it cannot be edited.',
+                    );
+                    return;
+                  }
                   setState(() => _isEnabled = true);
                   _gridSource.setEnabled(true);
                 },

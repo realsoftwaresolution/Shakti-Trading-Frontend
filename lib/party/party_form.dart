@@ -430,10 +430,10 @@ class PartyFormState extends State<PartyForm> {
       _ifscController.text = partyEntry.iFSCCode ?? '';
       _accountNoController.text = partyEntry.bankAcNo ?? '';
       _sortIdController.text = partyEntry.sortID?.toString() ?? '';
-      _creditController.text = partyEntry.creditOpBalRs?.toString() ?? '';
-      _creditControllerDollor.text = partyEntry.creditOpBalDollar?.toString() ?? '';
-      _debitController.text = partyEntry.debitOpBalRs?.toString() ?? '';
-      _debitControllerDollor.text = partyEntry.debitOpBalDollar?.toString() ?? '';
+      _creditController.text = Dec.text(partyEntry.creditOpBalRs, Dec.amountRs, empty: '');
+      _creditControllerDollor.text = Dec.text(partyEntry.creditOpBalDollar, Dec.amountDollar, empty: '');
+      _debitController.text = Dec.text(partyEntry.debitOpBalRs, Dec.amountRs, empty: '');
+      _debitControllerDollor.text = Dec.text(partyEntry.debitOpBalDollar, Dec.amountDollar, empty: '');
       _isActive = partyEntry.active ?? true;
 
       String typeVal = '';
@@ -1105,7 +1105,7 @@ class PartyFormState extends State<PartyForm> {
                           nextFocusNode: _creditDollarFocus,
                           enabled: _isEnabled,
                           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          hintText: '0.00',
+                          hintText: Dec.zero(Dec.amountRs),
                         );
 
                         final creditDollarWidget = AppTextField(
@@ -1116,7 +1116,7 @@ class PartyFormState extends State<PartyForm> {
                           nextFocusNode: _debitFocus,
                           enabled: _isEnabled,
                           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          hintText: '0.00',
+                          hintText: Dec.zero(Dec.amountDollar),
                         );
 
                         final debitWidget = AppTextField(
@@ -1127,7 +1127,7 @@ class PartyFormState extends State<PartyForm> {
                           nextFocusNode: _debitDollarFocus,
                           enabled: _isEnabled,
                           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          hintText: '0.00',
+                          hintText: Dec.zero(Dec.amountRs),
                         );
 
                         final debitDollarWidget = AppTextField(
@@ -1138,7 +1138,7 @@ class PartyFormState extends State<PartyForm> {
                           nextFocusNode: _sortIdFocus,
                           enabled: _isEnabled,
                           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          hintText: '0.00',
+                          hintText: Dec.zero(Dec.amountDollar),
                         );
 
                         final sortIdWidget = AppTextField(

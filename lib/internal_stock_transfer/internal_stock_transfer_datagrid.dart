@@ -311,7 +311,7 @@ class InternalStockTransferDataGridSource extends DataGridSource {
                 textAlign: TextAlign.right,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
+                  Dec.inputFormatter(Dec.weight),
                 ],
                 style: TextStyle(
                   fontSize: 12,

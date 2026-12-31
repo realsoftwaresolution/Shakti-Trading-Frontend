@@ -38,7 +38,8 @@ Future<void> infoDialog({required String messageText}) async {
         autofocus: true, // Automatically listens for keyboard events
         onKeyEvent: (KeyEvent event) {
           if (event is KeyDownEvent &&
-              event.logicalKey == LogicalKeyboardKey.enter) {
+              (event.logicalKey == LogicalKeyboardKey.enter ||
+                  event.logicalKey == LogicalKeyboardKey.numpadEnter)) {
             Get.back(); // Close dialog on Enter key press
           }
         },
@@ -64,7 +65,8 @@ Future<void> successDialog({required String messageText}) async {
         autofocus: true, // Automatically listens for keyboard events
         onKeyEvent: (KeyEvent event) {
           if (event is KeyDownEvent &&
-              event.logicalKey == LogicalKeyboardKey.enter) {
+              (event.logicalKey == LogicalKeyboardKey.enter ||
+                  event.logicalKey == LogicalKeyboardKey.numpadEnter)) {
             Get.back(); // Close dialog on Enter key press
           }
         },
@@ -90,7 +92,8 @@ Future<void> errorDialog({required String messageText}) async {
         autofocus: true, // Automatically listens for keyboard events
         onKeyEvent: (KeyEvent event) {
           if (event is KeyDownEvent &&
-              event.logicalKey == LogicalKeyboardKey.enter) {
+              (event.logicalKey == LogicalKeyboardKey.enter ||
+                  event.logicalKey == LogicalKeyboardKey.numpadEnter)) {
             Get.back(); // Close dialog on Enter key press
           }
         },
@@ -1019,7 +1022,7 @@ void showPurchaseInvoiceDetails(
                                 child: Row(
                                   children: [
                                     _buildCell(detail.name, isCenterLeft: true),
-                                    _buildCell(detail.wt.toStringAsFixed(2)),
+                                    _buildCell(detail.wt.toStringAsFixed(Dec.weight)),
                                     _buildCell(
                                         detail.rate.toStringAsFixed(Dec.rateRs)),
                                     _buildCell(netAmounts[index].toStringAsFixed(Dec.amountRs),
@@ -1482,7 +1485,7 @@ void showSaleInvoiceDetails(
                                             : (detail.type ?? 'Polish'),
                                         isCenterLeft: true),
                                     _buildCell(
-                                        detail.carats!.toStringAsFixed(2)),
+                                        detail.carats!.toStringAsFixed(Dec.weight)),
                                     _buildCell(
                                         detail.rateRs!.toStringAsFixed(Dec.rateRs)),
                                     _buildCell(

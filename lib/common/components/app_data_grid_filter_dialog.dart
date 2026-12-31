@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:real_web_rough_entry_system/app_theme.dart';
+import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 import 'package:syncfusion_flutter_datagrid/datagrid.dart';
 
 /// Modal/Popover dialog for configuring filters on an [AppDataGrid] column,
@@ -572,8 +573,11 @@ class _AppDataGridFilterDialogState extends State<AppDataGridFilterDialog> {
   Widget _buildValuesCheckboxSection() {
     final filteredValues = _distinctValues.where((val) {
       if (_searchQuery.isEmpty) return true;
-      final s = val?.toString().toLowerCase() ?? '(blank)';
-      return s.contains(_searchQuery.toLowerCase());
+      final q = _searchQuery.toLowerCase();
+      if (val == null) return '(blank)'.contains(q);
+      // the text shown in the list, or the plain number (1234.5 for 1,234.500)
+      return Dec.formatCell(widget.column.columnName, val).toLowerCase().contains(q) ||
+          val.toString().toLowerCase().contains(q);
     }).toList();
 
     final allSelected = filteredValues.isNotEmpty &&
@@ -694,7 +698,7 @@ class _AppDataGridFilterDialogState extends State<AppDataGridFilterDialog> {
             itemBuilder: (context, index) {
               final val = filteredValues[index];
               final isChecked = _selectedValues.contains(val);
-              final displayStr = val == null ? '(Blank)' : val.toString();
+              final displayStr = val == null ? '(Blank)' : Dec.formatCell(widget.column.columnName, val);
 
               return InkWell(
                 onTap: () {
