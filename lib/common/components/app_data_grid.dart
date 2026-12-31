@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -6,6 +7,7 @@ import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 import 'package:syncfusion_flutter_core/theme.dart';
 import 'package:syncfusion_flutter_datagrid/datagrid.dart';
 import 'package:real_web_rough_entry_system/common/components/app_data_grid_filter_dialog.dart';
+import 'package:real_web_rough_entry_system/common/components/column_search_field.dart';
 
 /// Standard Enterprise [AppDataGrid] component for all system screens.
 ///
@@ -18,6 +20,7 @@ import 'package:real_web_rough_entry_system/common/components/app_data_grid_filt
 ///   - User manual column resizing via drag is also preserved.
 /// - Full sorting support: single-column and multi-column with sort numbers
 /// - Advanced column filtering with Excel-style menus
+/// - A text field under each column name: typing there filters that column
 /// - Dynamic column resizing via drag
 /// - Harmonized ERP theme matching [AppColors] (Slate 100 header, clean grid lines, primary accents)
 /// - Configurable row heights, selection modes, and summaries
@@ -43,6 +46,15 @@ class AppDataGrid extends StatefulWidget {
   // Filtering
   final bool allowFiltering;
   final bool showActiveFilterBar;
+
+  /// Shows a text field under each column name that filters the list while
+  /// typing. On for the search lists and reports; entry grids (also
+  /// any grid with [allowEditing]) do not have it.
+  final bool showColumnSearch;
+
+  /// Number columns shown as '1,234.50 Cr' (above zero) or '1,234.50 Dr'
+  /// (below zero): Cr / Dr can be typed in their text field too.
+  final Set<String> crDrColumns;
   final Color? activeFilterIconColor;
   final Color? filterIconColor;
   final Color? activeFilterBadgeColor;
@@ -107,6 +119,8 @@ class AppDataGrid extends StatefulWidget {
     this.sortingGestureType = SortingGestureType.doubleTap,
     this.allowFiltering = true,
     this.showActiveFilterBar = true,
+    this.showColumnSearch = true,
+    this.crDrColumns = const {},
     this.activeFilterIconColor,
     this.filterIconColor,
     this.activeFilterBadgeColor,
@@ -196,10 +210,32 @@ class AppDataGrid extends StatefulWidget {
 class _AppDataGridState extends State<AppDataGrid> {
   final Map<String, double> _userResizedWidths = {};
 
+  /// Height of the text field row under the column names.
+  static const double _columnSearchHeight = 28.0;
+
+  /// The text fields under the column names, by column name. Kept here because
+  /// the grid throws a header cell away when it is scrolled out of view.
+  final Map<String, _ColumnSearch> _columnSearches = {};
+
+  /// Columns whose current filter comes from their text field (and not from
+  /// the filter popup).
+  final Set<String> _typedColumns = {};
+
+  /// Text typed for each filtered column of a source. A report keeps its source
+  /// (with its filters) while another report is open, so the text is put back
+  /// when its grid is shown again.
+  static final Expando<Map<String, String>> _typedTexts = Expando();
+
+  Timer? _typingTimer;
+
+  bool get _hasColumnSearch =>
+      widget.allowFiltering && widget.showColumnSearch && !widget.allowEditing;
+
   @override
   void initState() {
     super.initState();
     widget.source.addListener(_onSourceChanged);
+    _restoreTypedText();
   }
 
   @override
@@ -210,6 +246,7 @@ class _AppDataGridState extends State<AppDataGrid> {
       widget.source.addListener(_onSourceChanged);
       _keepFilterAndSort(oldWidget);
     }
+    _dropRemovedFilters();
   }
 
   /// Most screens create a new source each time they build. Carry the filter
@@ -225,14 +262,25 @@ class _AppDataGridState extends State<AppDataGrid> {
       oldWidget.columns.map((c) => c.columnName).toList(),
       widget.columns.map((c) => c.columnName).toList(),
     );
-    if (!sameColumns) return;
+    if (!sameColumns) {
+      _dropColumnSearches();
+      _restoreTypedText();
+      return;
+    }
 
     if (newSource.filterConditions.isEmpty) {
       oldSource.filterConditions.forEach((columnName, conditions) {
+        if (_typedColumns.contains(columnName)) {
+          _setTypedFilter(columnName);
+          return;
+        }
         for (final condition in conditions) {
           newSource.addFilter(columnName, condition);
         }
       });
+    } else {
+      _dropColumnSearches();
+      _restoreTypedText();
     }
     if (newSource.sortedColumns.isEmpty) {
       newSource.sortedColumns.addAll(oldSource.sortedColumns);
@@ -241,15 +289,222 @@ class _AppDataGridState extends State<AppDataGrid> {
 
   @override
   void dispose() {
+    _typingTimer?.cancel();
     widget.source.removeListener(_onSourceChanged);
+    for (final search in _columnSearches.values) {
+      search.dispose();
+    }
     super.dispose();
   }
 
   void _onSourceChanged() {
     if (mounted) {
+      _dropRemovedFilters();
       setState(() {});
     }
   }
+
+  // ---------------------------------------------------------------------------
+  // Text field under each column name
+  // ---------------------------------------------------------------------------
+
+  /// Shows the text again of the filters the source already has.
+  void _restoreTypedText() {
+    if (!_hasColumnSearch) return;
+    _typedTexts[widget.source]?.forEach((columnName, text) {
+      if (!widget.source.filterConditions.containsKey(columnName)) return;
+      final search = _columnSearches.putIfAbsent(columnName, _ColumnSearch.new);
+      search.controller.text = text;
+      search.appliedText = text;
+      _typedColumns.add(columnName);
+    });
+  }
+
+  /// The screen itself removed filters (its Clear button): empty those fields.
+  void _dropRemovedFilters() {
+    final removed =
+        _typedColumns.where((c) => !widget.source.filterConditions.containsKey(c)).toList();
+    for (final columnName in removed) {
+      _typedColumns.remove(columnName);
+      _typedTexts[widget.source]?.remove(columnName);
+      final search = _columnSearches[columnName];
+      search?.appliedText = '';
+      search?.controller.clear();
+    }
+  }
+
+  /// Forgets everything typed (the grid now shows another list).
+  void _dropColumnSearches() {
+    _typingTimer?.cancel();
+    _typedColumns.clear();
+    final old = _columnSearches.values.toList();
+    _columnSearches.clear();
+    // The old text fields are still on screen until this build is done.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final search in old) {
+        search.dispose();
+      }
+    });
+  }
+
+  /// Empties the text field of [columnName], or of every column.
+  void _clearTypedText([String? columnName]) {
+    _typingTimer?.cancel();
+    if (columnName == null) {
+      _typedColumns.clear();
+      _typedTexts[widget.source]?.clear();
+      for (final search in _columnSearches.values) {
+        search.controller.clear();
+      }
+    } else {
+      _typedColumns.remove(columnName);
+      _typedTexts[widget.source]?.remove(columnName);
+      _columnSearches[columnName]?.controller.clear();
+    }
+    // Another column may have been waiting for the timer just stopped.
+    _applyTypedFilters();
+  }
+
+  void _onColumnSearchChanged() {
+    // Wait for a short pause in typing, so a long list does not slow it down.
+    _typingTimer?.cancel();
+    _typingTimer = Timer(const Duration(milliseconds: 200), () {
+      if (!mounted) return;
+      _applyTypedFilters();
+      setState(() {});
+    });
+  }
+
+  /// Filters every column whose text is not applied yet.
+  void _applyTypedFilters() {
+    _columnSearches.forEach((columnName, search) {
+      if (search.controller.text.trim() == search.appliedText) return;
+      _setTypedFilter(columnName);
+    });
+  }
+
+  /// Replaces the filter of [columnName] by the text typed under its name.
+  void _setTypedFilter(String columnName) {
+    final search = _columnSearches[columnName];
+    if (search == null) return;
+    final text = search.controller.text.trim();
+    search.appliedText = text;
+
+    if (text.isEmpty) {
+      // Emptied by the user: show all rows again. When the filter popup took
+      // this column over, its filter stays.
+      _typedTexts[widget.source]?.remove(columnName);
+      if (_typedColumns.remove(columnName)) {
+        widget.source.clearFilters(columnName: columnName);
+      }
+      return;
+    }
+    _typedColumns.add(columnName);
+    (_typedTexts[widget.source] ??= {})[columnName] = text;
+    widget.source.clearFilters(columnName: columnName);
+    for (final condition in _typedConditions(columnName, text)) {
+      widget.source.addFilter(columnName, condition);
+    }
+  }
+
+  /// Conditions for the rows whose [columnName] cell contains [text] (upper or
+  /// lower case does not matter).
+  List<FilterCondition> _typedConditions(String columnName, String text) {
+    FilterCondition asText(FilterType type, Object value,
+            [FilterOperator op = FilterOperator.and]) =>
+        FilterCondition(
+          type: type,
+          value: value,
+          filterBehavior: FilterBehavior.stringDataType,
+          filterOperator: op,
+        );
+
+    bool allNumbers = true;
+    bool allBools = true;
+    bool hasValue = false;
+    for (final row in widget.source.rows) {
+      for (final cell in row.getCells()) {
+        if (cell.columnName != columnName || cell.value == null) continue;
+        hasValue = true;
+        if (cell.value is! num) allNumbers = false;
+        if (cell.value is! bool) allBools = false;
+      }
+      if (hasValue && !allNumbers && !allBools) break;
+    }
+
+    // Tick columns (Active): Yes / True / Active or No / False / Inactive.
+    if (hasValue && allBools) {
+      final q = text.toLowerCase();
+      final yes = ['yes', 'true', 'active', '1'].any((w) => w.startsWith(q));
+      final no = ['no', 'false', 'inactive', '0'].any((w) => w.startsWith(q));
+      return [
+        asText(FilterType.equals, yes ? true : (no ? false : AppDataGridFilterDialog.noMatchValue)),
+      ];
+    }
+
+    if (hasValue && allNumbers) {
+      // The list shows 1,234.500 for the number 1234.5, so the typed text is
+      // read as a number too: every number that is shown starting with it.
+      // (also as shown with a sign: ₹ 1,234.50 or 1.50%)
+      String plain = text.replaceAll(',', '').replaceFirst(RegExp(r'^[₹$]\s*'), '');
+      if (plain.endsWith('%')) plain = plain.substring(0, plain.length - 1).trim();
+
+      // '1,234.50 Dr', or only 'Cr' / 'Dr'
+      final crDr = widget.crDrColumns.contains(columnName)
+          ? RegExp(r'^([\d.]*)\s*(cr?|dr?)$', caseSensitive: false).firstMatch(plain)
+          : null;
+      if (crDr != null) {
+        final isDr = crDr[2]!.toLowerCase().startsWith('d');
+        if (crDr[1]!.isEmpty) {
+          return [
+            FilterCondition(
+              type: isDr ? FilterType.lessThan : FilterType.greaterThan,
+              value: 0.0,
+              filterOperator: FilterOperator.and,
+            ),
+          ];
+        }
+        plain = '${isDr ? '-' : ''}${crDr[1]}';
+      }
+      if (RegExp(r'^-?(\d+\.?\d*|\.\d+)$').hasMatch(plain)) {
+        final point = plain.indexOf('.');
+        final decimals = point < 0 ? 0 : plain.length - point - 1;
+        final typed = double.parse(plain.endsWith('.') ? '${plain}0' : plain);
+        final step = pow(10, -decimals).toDouble();
+        final half = 0.5 * pow(10, -max(Dec.forLabel(columnName), decimals));
+        final negative = plain.startsWith('-');
+        final startOnly = point >= 0 && (plain.endsWith('.') || plain.endsWith('0'));
+        return [
+          FilterCondition(
+            type: FilterType.greaterThanOrEqual,
+            value: negative ? typed - step + half : typed - half,
+            filterOperator: FilterOperator.and,
+          ),
+          FilterCondition(
+            type: FilterType.lessThan,
+            value: negative ? typed + half : typed + step - half,
+            filterOperator: FilterOperator.and,
+          ),
+          // ... or the digits anywhere in it (34 finds 1234.5). Not after
+          // '12.' or '12.50': those can only be the start of a number.
+          if (crDr == null && !startOnly) asText(FilterType.contains, plain, FilterOperator.or),
+          // ... and without the minus sign: 105.50 finds -105.5 too.
+          if (crDr == null && startOnly && !negative)
+            for (final v in _numbersOf(columnName))
+              if (v < 0 && -v >= typed - half && -v < typed + step - half)
+                FilterCondition(type: FilterType.equals, value: v, filterOperator: FilterOperator.or),
+        ];
+      }
+    }
+
+    return [asText(FilterType.contains, text)];
+  }
+
+  Set<num> _numbersOf(String columnName) => {
+        for (final row in widget.source.rows)
+          for (final cell in row.getCells())
+            if (cell.columnName == columnName && cell.value is num) cell.value as num,
+      };
 
   /// Calculates text layout width with the given style.
   double _calculateTextWidth(String text, TextStyle style) {
@@ -401,6 +656,33 @@ class _AppDataGridState extends State<AppDataGrid> {
   }
 
   Widget _buildHeaderLabel(GridColumn col) {
+    final title = _buildHeaderTitle(col);
+    if (!_hasColumnSearch) return title;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(child: title),
+        SizedBox(
+          height: _columnSearchHeight,
+          child: col.allowFiltering ? _buildColumnSearchField(col) : null,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildColumnSearchField(GridColumn col) {
+    final search = _columnSearches.putIfAbsent(col.columnName, _ColumnSearch.new);
+    return ColumnSearchField(
+      key: ValueKey('grid_column_search_${col.columnName}'),
+      controller: search.controller,
+      focusNode: search.focusNode,
+      onChanged: (_) => _onColumnSearchChanged(),
+      onClear: () => _clearFilter(col.columnName),
+    );
+  }
+
+  Widget _buildHeaderTitle(GridColumn col) {
     final bool isFilterable = widget.allowFiltering && col.allowFiltering;
     if (!isFilterable) {
       return col.label;
@@ -427,6 +709,7 @@ class _AppDataGridState extends State<AppDataGrid> {
       column: col,
       columnLabel: label,
       source: widget.source,
+      showCurrentFilter: !_typedColumns.contains(col.columnName),
       onApplyRangeFilter: ({num? from, num? to}) {
         _applyRangeFilter(col.columnName, from: from, to: to);
       },
@@ -446,6 +729,7 @@ class _AppDataGridState extends State<AppDataGrid> {
   }
 
   void _applyRangeFilter(String columnName, {num? from, num? to}) {
+    _clearTypedText(columnName);
     widget.source.clearFilters(columnName: columnName);
     if (from != null) {
       widget.source.addFilter(
@@ -471,6 +755,7 @@ class _AppDataGridState extends State<AppDataGrid> {
   }
 
   void _applyCheckboxFilter(String columnName, List<Object?> selectedValues) {
+    _clearTypedText(columnName);
     widget.source.clearFilters(columnName: columnName);
     if (selectedValues.isEmpty) {
       // nothing ticked = no row. Compared as text, so it also works on a
@@ -492,6 +777,8 @@ class _AppDataGridState extends State<AppDataGrid> {
           FilterCondition(
             type: FilterType.equals,
             value: val,
+            // A tick column (Active) can only be compared as text.
+            filterBehavior: val is bool ? FilterBehavior.stringDataType : FilterBehavior.strongDataType,
             // The first value of a column must be AND: an OR there makes
             // SfDataGrid forget the filters of the other columns (a row
             // hidden by the Party filter came back with the Broker filter).
@@ -505,6 +792,7 @@ class _AppDataGridState extends State<AppDataGrid> {
   }
 
   void _clearFilter(String columnName) {
+    _clearTypedText(columnName);
     widget.source.clearFilters(columnName: columnName);
     setState(() {});
   }
@@ -524,8 +812,14 @@ class _AppDataGridState extends State<AppDataGrid> {
     setState(() {});
   }
 
+  /// Columns filtered from the popup. A column filtered from its text field is
+  /// not listed in the bar above the grid: the text itself is in view, and the
+  /// bar would push the list down while the user is typing.
+  List<String> get _popupFilteredColumns =>
+      widget.source.filterConditions.keys.where((c) => !_typedColumns.contains(c)).toList();
+
   Widget _buildActiveFiltersBar() {
-    final activeCols = widget.source.filterConditions.keys.toList();
+    final activeCols = _popupFilteredColumns;
     if (activeCols.isEmpty) return const SizedBox.shrink();
 
     return Container(
@@ -563,6 +857,7 @@ class _AppDataGridState extends State<AppDataGrid> {
           const SizedBox(width: 8),
           InkWell(
             onTap: () {
+              _clearTypedText();
               widget.source.clearFilters();
               setState(() {});
             },
@@ -727,7 +1022,7 @@ class _AppDataGridState extends State<AppDataGrid> {
         allowEditing: widget.allowEditing,
         editingGestureType: widget.editingGestureType,
         navigationMode: widget.navigationMode,
-        headerRowHeight: widget.headerRowHeight,
+        headerRowHeight: widget.headerRowHeight + (_hasColumnSearch ? _columnSearchHeight : 0.0),
         rowHeight: widget.rowHeight,
         columnWidthMode: widget.columnWidthMode,
         columnWidthCalculationRange: widget.columnWidthCalculationRange,
@@ -744,6 +1039,10 @@ class _AppDataGridState extends State<AppDataGrid> {
         onCellDoubleTap: widget.onCellDoubleTap,
         tableSummaryRows: widget.tableSummaryRows,
         stackedHeaderRows: widget.stackedHeaderRows,
+        // the bands above the column names have no text field: normal height
+        onQueryRowHeight: _hasColumnSearch && widget.stackedHeaderRows.isNotEmpty
+            ? (row) => row.rowIndex < widget.stackedHeaderRows.length ? widget.headerRowHeight : row.rowHeight
+            : null,
       ),
     );
 
@@ -772,15 +1071,20 @@ class _AppDataGridState extends State<AppDataGrid> {
       );
     }
 
-    if (widget.allowFiltering && widget.showActiveFilterBar && widget.source.filterConditions.isNotEmpty) {
+    final showBar =
+        widget.allowFiltering && widget.showActiveFilterBar && _popupFilteredColumns.isNotEmpty;
+    // With text fields in the header the layout below is used with and without
+    // the bar, so the grid (and the text field being typed in) is kept when
+    // the bar comes and goes.
+    if (showBar || _hasColumnSearch) {
       return LayoutBuilder(
         builder: (context, constraints) {
           if (constraints.hasBoundedHeight) {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _buildActiveFiltersBar(),
-                Expanded(child: gridWidget),
+                if (showBar) _buildActiveFiltersBar(),
+                Expanded(key: const ValueKey('grid'), child: gridWidget),
               ],
             );
           } else {
@@ -788,8 +1092,8 @@ class _AppDataGridState extends State<AppDataGrid> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
               children: [
-                _buildActiveFiltersBar(),
-                gridWidget,
+                if (showBar) _buildActiveFiltersBar(),
+                KeyedSubtree(key: const ValueKey('grid'), child: gridWidget),
               ],
             );
           }
@@ -798,6 +1102,20 @@ class _AppDataGridState extends State<AppDataGrid> {
     }
 
     return gridWidget;
+  }
+}
+
+/// What is typed in the text field under one column name.
+class _ColumnSearch {
+  final TextEditingController controller = TextEditingController();
+  final FocusNode focusNode = FocusNode();
+
+  /// The text the list is filtered by now.
+  String appliedText = '';
+
+  void dispose() {
+    controller.dispose();
+    focusNode.dispose();
   }
 }
 

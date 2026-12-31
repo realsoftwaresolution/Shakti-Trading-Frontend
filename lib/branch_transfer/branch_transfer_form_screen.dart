@@ -1690,6 +1690,7 @@ class BranchTransferFormScreenState extends State<BranchTransferFormScreen> {
               return Stack(
                 children: [
                   AppDataGrid(
+                    showColumnSearch: false,
                     controller: _dataGridController,
                     source: _gridSource,
                     columns: _buildGridColumns(),

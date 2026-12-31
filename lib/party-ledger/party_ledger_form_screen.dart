@@ -762,6 +762,7 @@ class _PartyLedgerFormScreenState extends State<PartyLedgerFormScreen> {
                     child: AppDataGrid(
                       controller: _dataGridController,
                       source: _ledgerSource,
+                      crDrColumns: const {'Closing Rs', r'Closing $'},
                       columnWidthMode: ColumnWidthMode.auto,
                       navigationMode: GridNavigationMode.cell,
                       frozenColumnsCount: 2, // hidden Id + Date

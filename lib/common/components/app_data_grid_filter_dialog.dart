@@ -10,6 +10,10 @@ class AppDataGridFilterDialog extends StatefulWidget {
   final GridColumn column;
   final String columnLabel;
   final DataGridSource source;
+
+  /// false when the column is filtered from the text field under its name:
+  /// that filter is not a From / To range or a list of ticked values.
+  final bool showCurrentFilter;
   final void Function({num? from, num? to}) onApplyRangeFilter;
   final void Function(List<Object?> selectedValues) onApplyCheckboxFilter;
   final VoidCallback onClearFilter;
@@ -21,6 +25,7 @@ class AppDataGridFilterDialog extends StatefulWidget {
     required this.column,
     required this.columnLabel,
     required this.source,
+    this.showCurrentFilter = true,
     required this.onApplyRangeFilter,
     required this.onApplyCheckboxFilter,
     required this.onClearFilter,
@@ -34,6 +39,7 @@ class AppDataGridFilterDialog extends StatefulWidget {
     required GridColumn column,
     required String columnLabel,
     required DataGridSource source,
+    bool showCurrentFilter = true,
     required void Function({num? from, num? to}) onApplyRangeFilter,
     required void Function(List<Object?> selectedValues) onApplyCheckboxFilter,
     required VoidCallback onClearFilter,
@@ -47,6 +53,7 @@ class AppDataGridFilterDialog extends StatefulWidget {
         column: column,
         columnLabel: columnLabel,
         source: source,
+        showCurrentFilter: showCurrentFilter,
         onApplyRangeFilter: onApplyRangeFilter,
         onApplyCheckboxFilter: onApplyCheckboxFilter,
         onClearFilter: onClearFilter,
@@ -134,6 +141,7 @@ class _AppDataGridFilterDialogState extends State<AppDataGridFilterDialog> {
   }
 
   void _loadExistingFilters() {
+    if (!widget.showCurrentFilter) return;
     final colName = widget.column.columnName;
     final conditions = widget.source.filterConditions[colName];
     if (conditions != null && conditions.isNotEmpty) {

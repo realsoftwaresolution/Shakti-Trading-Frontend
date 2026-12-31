@@ -36,6 +36,8 @@ import 'package:real_web_rough_entry_system/tab-view-dashboard/tab_controller.da
 import 'package:real_web_rough_entry_system/user/user_model.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'column_search_keys.dart';
+
 /// One Transaction screen: how to open it, how to fill its search list with
 /// the ids 1, 2 and 3 (weight or amount = id), and the columns to filter.
 class _Case {
@@ -201,6 +203,21 @@ void main() {
       await tester.tap(find.text('Clear All'));
       await _wait(tester);
       expect(_shownIds(tester, c.idColumn), [1, 2, 3]);
+
+      // Text field under the column name
+      final field = find.descendant(
+          of: find.byKey(ValueKey('grid_column_search_${c.textColumn}')), matching: find.byType(TextField));
+      await tester.enterText(field, c.textColumn == 'Party' ? 'y 2' : 'n 2');
+      await _wait(tester);
+      expect(_shownIds(tester, c.idColumn), [2]);
+      c.fill(dc); // data refreshed: text and filter must stay
+      await _wait(tester);
+      expect(_shownIds(tester, c.idColumn), [2]);
+      expect(tester.widget<TextField>(field).controller!.text, isNotEmpty);
+      await tester.enterText(field, '');
+      await _wait(tester);
+      expect(_shownIds(tester, c.idColumn), [1, 2, 3]);
+      await checkKeysStayInField(tester, field);
     });
   }
 }

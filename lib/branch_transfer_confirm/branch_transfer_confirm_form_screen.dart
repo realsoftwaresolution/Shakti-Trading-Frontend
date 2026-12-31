@@ -992,6 +992,7 @@ class BranchTransferConfirmFormScreenState
               return Stack(
                 children: [
                   AppDataGrid(
+                    showColumnSearch: false,
                     controller: _dataGridController,
                     source: _gridSource,
                     columns: _buildGridColumns(),

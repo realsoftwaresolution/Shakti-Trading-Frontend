@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart' as pdf;
 import 'package:printing/printing.dart';
 import 'package:real_web_rough_entry_system/app_theme.dart';
+import 'package:real_web_rough_entry_system/common/components/column_search_field.dart';
 import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 import 'package:real_web_rough_entry_system/common/widgets.dart';
 import 'package:real_web_rough_entry_system/report/report_export.dart';
@@ -64,6 +65,46 @@ class StockSummaryReport extends ChangeNotifier {
   /// Groups opened to their lines.
   final Set<String> expanded = {};
 
+  /// Text typed under the column names. The branch / manager list uses the
+  /// column key, the lines of a group '<group key>|<column key>'.
+  final Map<String, String> _typed = {};
+  String typedOf(String column) => _typed[column] ?? '';
+  void setTyped(String column, String text) {
+    _typed[column] = text;
+    refresh();
+  }
+
+  void clearTyped() {
+    _typed.clear();
+    refresh();
+  }
+
+  String get filterText => typedFilterText(_typed, (key) {
+        if (key == 'name') return groupLabel;
+        if (key == 'branch') return 'Branch';
+        return [...summaryColumns, ...detailColumns].firstWhere((c) => c.key == key).label;
+      });
+
+  bool _found(String column, _Col c, Map<String, dynamic> m) {
+    final typed = typedOf(column);
+    return typed.isEmpty || columnTextFound(typed, textOf(c, m), c.isText ? null : _d(m[c.key]));
+  }
+
+  bool _groupFound(StockSummaryGroup g) =>
+      columnTextFound(typedOf('name'), g.name) &&
+      (branchWise || columnTextFound(typedOf('branch'), g.branch)) &&
+      summaryColumns.every((c) => _found(c.key, c, g.totals));
+
+  /// The group with only the lines that match the text typed in its own table,
+  /// and their totals (the opened table, Excel and PDF).
+  StockSummaryGroup shownGroup(StockSummaryGroup g) {
+    final prefix = '${g.key}|';
+    if (!_typed.entries.any((e) => e.key.startsWith(prefix) && e.value.trim().isNotEmpty)) return g;
+    final cols = detailColumns;
+    final lines = g.lines.where((l) => cols.every((c) => _found('$prefix${c.key}', c, l))).toList();
+    return StockSummaryGroup(g.key, g.name, g.branch, lines, _total(lines));
+  }
+
   // ---------- filters (set from the report screen; empty = all) ----------
   bool withStockOnly = true;
   List<String> branches = [];
@@ -83,11 +124,13 @@ class StockSummaryReport extends ChangeNotifier {
     _data = const [];
     warnings = const [];
     loaded = false;
+    _typed.clear();
     expanded.clear();
     refresh();
   }
 
   void clearFilter() {
+    _typed.clear();
     branches = [];
     roughTypes = [];
     shapes = [];
@@ -245,8 +288,8 @@ class StockSummaryReport extends ChangeNotifier {
       final x = _byName(a.name, b.name);
       return x != 0 ? x : _byName(a.branch, b.branch);
     });
-    _groups = list;
-    _grand = _total(list.expand((g) => g.lines));
+    _groups = list.where(_groupFound).toList();
+    _grand = _total(_groups.expand((g) => g.lines));
     expanded.removeWhere((k) => !list.any((g) => g.key == k));
     notifyListeners();
   }
@@ -316,9 +359,13 @@ class StockSummaryReport extends ChangeNotifier {
       info: [
         ...info,
         if (!withStockOnly) 'All Groups',
+        if (filterText.isNotEmpty) filterText,
       ],
       columns: cols.map(rc).toList(),
-      groups: [for (final g in _groups) ReportExportGroup('$groupLabel: ${titleOf(g)}', g.lines.map(row).toList())],
+      groups: [
+        for (final g in _groups.map(shownGroup).where((g) => g.lines.isNotEmpty))
+          ReportExportGroup('$groupLabel: ${titleOf(g)}', g.lines.map(row).toList()),
+      ],
       summed: cols.where((c) => c.summed).map((c) => c.label).toSet(),
       averages: {
         'Avg Rate': const ['Stock Amt', 'Stock Wt'],
@@ -329,7 +376,7 @@ class StockSummaryReport extends ChangeNotifier {
 
   // ---------- PDF: branch / manager line, its lines, Total; grand total ----------
   Future<void> exportToPdf({String managers = '', List<String> info = const []}) async {
-    final list = _groups;
+    final list = _groups.map(shownGroup).where((g) => g.lines.isNotEmpty).toList();
     if (list.isEmpty) {
       infoDialog(messageText: 'No data available to print.');
       return;
@@ -348,7 +395,7 @@ class StockSummaryReport extends ChangeNotifier {
     g.drawString('$who   Printed: ${DateFormat('dd-MMM-yy hh:mm a').format(DateTime.now())}',
         PdfStandardFont(PdfFontFamily.helvetica, 8),
         bounds: Rect.fromLTWH(0, 18, width, 12), format: PdfStringFormat(alignment: PdfTextAlignment.center));
-    final filters = [...info.where((e) => e.trim().isNotEmpty && !e.startsWith('Manager:')), if (!withStockOnly) 'All Groups']
+    final filters = [...info.where((e) => e.trim().isNotEmpty && !e.startsWith('Manager:')), if (!withStockOnly) 'All Groups', if (filterText.isNotEmpty) filterText]
         .join('   ');
     double top = 34;
     if (filters.isNotEmpty) {
@@ -400,7 +447,7 @@ class StockSummaryReport extends ChangeNotifier {
       }
       totalRow('Total ${grp.name}', grp.totals, PdfSolidBrush(PdfColor(241, 245, 249)));
     }
-    totalRow('Grand Total (${list.length} ${branchWise ? 'branches' : 'managers'})', _grand, PdfBrushes.lightGray);
+    totalRow('Grand Total (${list.length} ${branchWise ? 'branches' : 'managers'})', _total(list.expand((g) => g.lines)), PdfBrushes.lightGray);
 
     grid.style = PdfGridStyle(cellPadding: PdfPaddings(left: 2, right: 2, top: 1, bottom: 1), font: font);
     grid.draw(page: page, bounds: Rect.fromLTWH(0, top, width, page.getClientSize().height - top));
@@ -504,23 +551,38 @@ class StockSummaryView extends StatelessWidget {
         ]),
       );
 
+  Widget _search(String column, double width) => ReportColumnSearch(
+        key: ValueKey('search $column'),
+        width: width,
+        text: report.typedOf(column),
+        onChanged: (text) => report.setTyped(column, text),
+      );
+
   Widget _mainHeader(List<_Col> cols) => Container(
         decoration: BoxDecoration(color: AppColors.tableRowAlt, border: Border(bottom: BorderSide(color: AppColors.border))),
-        child: Row(children: [
-          SizedBox(
-            width: _iconW,
-            height: 30,
-            child: IconButton(
-              padding: EdgeInsets.zero,
-              iconSize: 16,
-              tooltip: report.expanded.isEmpty ? 'Expand All' : 'Collapse All',
-              icon: Icon(report.expanded.isEmpty ? Icons.unfold_more : Icons.unfold_less, color: AppColors.primary),
-              onPressed: () => report.expandAll(report.expanded.isEmpty),
+        child: Column(children: [
+          Row(children: [
+            SizedBox(
+              width: _iconW,
+              height: 30,
+              child: IconButton(
+                padding: EdgeInsets.zero,
+                iconSize: 16,
+                tooltip: report.expanded.isEmpty ? 'Expand All' : 'Collapse All',
+                icon: Icon(report.expanded.isEmpty ? Icons.unfold_more : Icons.unfold_less, color: AppColors.primary),
+                onPressed: () => report.expandAll(report.expanded.isEmpty),
+              ),
             ),
-          ),
-          _cell(report.groupLabel, _nameW, style: _bold),
-          if (!report.branchWise) _cell('Branch', _branchW, style: _bold),
-          for (final c in cols) _cell(c.label, c.width, right: true, style: _bold),
+            _cell(report.groupLabel, _nameW, style: _bold),
+            if (!report.branchWise) _cell('Branch', _branchW, style: _bold),
+            for (final c in cols) _cell(c.label, c.width, right: true, style: _bold),
+          ]),
+          Row(children: [
+            const SizedBox(width: _iconW),
+            _search('name', _nameW),
+            if (!report.branchWise) _search('branch', _branchW),
+            for (final c in cols) _search(c.key, c.width),
+          ]),
         ]),
       );
 
@@ -528,6 +590,7 @@ class StockSummaryView extends StatelessWidget {
     final open = report.expanded.contains(g.key);
     final bg = index.isEven ? AppColors.surface : AppColors.tableRowAlt;
     return Column(
+      key: ValueKey(g.key),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         InkWell(
@@ -555,7 +618,8 @@ class StockSummaryView extends StatelessWidget {
     );
   }
 
-  Widget _details(StockSummaryGroup g) {
+  Widget _details(StockSummaryGroup group) {
+    final g = report.shownGroup(group);
     final cols = report.detailColumns;
     final textW = cols.where((c) => c.isText).fold(0.0, (s, c) => s + c.width);
     final head = Color.lerp(AppColors.tableRowAlt, AppColors.primary, 0.08);
@@ -572,6 +636,7 @@ class StockSummaryView extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             line([for (final c in cols) _cell(c.label, c.width, right: !c.isText, style: _bold)], color: head),
+            line([for (final c in cols) _search('${g.key}|${c.key}', c.width)], color: head),
             if (g.lines.isEmpty)
               line([_cell('No stock lines', textW, style: TextStyle(fontSize: 12, color: AppColors.textMuted))]),
             for (int i = 0; i < g.lines.length; i++)

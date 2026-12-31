@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart' as pdf;
 import 'package:printing/printing.dart';
 import 'package:real_web_rough_entry_system/app_theme.dart';
+import 'package:real_web_rough_entry_system/common/components/column_search_field.dart';
 import 'package:real_web_rough_entry_system/common/decimal_settings.dart';
 import 'package:real_web_rough_entry_system/common/widgets.dart';
 import 'package:real_web_rough_entry_system/controllers/default_controller.dart';
@@ -130,16 +131,47 @@ class TrialBalanceReport extends ChangeNotifier {
   DateTime? fromDate;
   DateTime? toDate;
 
-  /// Types that have a balance in the currency shown.
-  List<TrialBalanceType> get types => _all
-      .where((t) => t.dr(dollar).abs() >= 0.0005 || t.cr(dollar).abs() >= 0.0005)
+  /// Text typed under the column names. The type list uses the column name,
+  /// the party table of a type '<type key>|<column name>'.
+  final Map<String, String> _typed = {};
+  String typedOf(String column) => _typed[column] ?? '';
+  void setTyped(String column, String text) {
+    _typed[column] = text;
+    notifyListeners();
+  }
+
+  void clearTyped() {
+    _typed.clear();
+    notifyListeners();
+  }
+
+  String get filterText =>
+      typedFilterText(_typed, (c) => const {'Dr': 'Dr. Amount', 'Cr': 'Cr. Amount'}[c] ?? c);
+
+  Iterable<TrialBalanceType> get _withBalance =>
+      _all.where((t) => t.dr(dollar).abs() >= 0.0005 || t.cr(dollar).abs() >= 0.0005);
+
+  /// Types that have a balance in the currency shown (and match the text typed
+  /// under the column names). Totals, Excel and PDF use these too.
+  List<TrialBalanceType> get types => _withBalance
+      .where((t) =>
+          columnTextFound(typedOf('Type'), t.typeName) &&
+          columnTextFound(typedOf('Dr'), money(t.dr(dollar)), t.dr(dollar)) &&
+          columnTextFound(typedOf('Cr'), money(t.cr(dollar)), t.cr(dollar)))
       .toList();
 
   /// Parties of [t] that have a balance in the currency shown.
   List<TrialBalanceParty> partiesOf(TrialBalanceType t) =>
-      t.parties.where((p) => p.dr(dollar).abs() >= 0.0005 || p.cr(dollar).abs() >= 0.0005).toList();
+      t.parties.where((p) => p.dr(dollar).abs() >= 0.0005 || p.cr(dollar).abs() >= 0.0005).where((p) {
+        String typed(String column) => typedOf('${t.key}|$column');
+        return columnTextFound(typed(colGroup), p.typeGroupName) &&
+            columnTextFound(typed(colType), p.typeName) &&
+            columnTextFound(typed(colParty), p.name) &&
+            columnTextFound(typed(colDr), money(p.dr(dollar)), p.dr(dollar)) &&
+            columnTextFound(typed(colCr), money(p.cr(dollar)), p.cr(dollar));
+      }).toList();
 
-  bool get hasData => types.isNotEmpty;
+  bool get hasData => _withBalance.isNotEmpty;
   int get partyCount => types.fold(0, (s, t) => s + partiesOf(t).length);
   double get totalDr => types.fold(0.0, (s, t) => s + t.dr(dollar));
   double get totalCr => types.fold(0.0, (s, t) => s + t.cr(dollar));
@@ -155,6 +187,7 @@ class TrialBalanceReport extends ChangeNotifier {
 
   void clear() {
     _all = const [];
+    _typed.clear();
     loaded = false;
     expanded.clear();
     notifyListeners();
@@ -212,6 +245,7 @@ class TrialBalanceReport extends ChangeNotifier {
         'Date: $periodText',
         'Type wise: ${types.map((t) => '${t.typeName} Dr ${money(t.dr(dollar))} Cr ${money(t.cr(dollar))}').join(' | ')}',
         ...info,
+        if (filterText.isNotEmpty) filterText,
       ],
       columns: [
         const ReportCol(colGroup, ReportColKind.text),
@@ -242,6 +276,7 @@ class TrialBalanceReport extends ChangeNotifier {
         bounds: Rect.fromLTWH(0, 0, width, 18), format: PdfStringFormat(alignment: PdfTextAlignment.center));
     g.drawString(
         'Date: $periodText   Amount: $currency   '
+        '${filterText.isEmpty ? '' : '$filterText   '}'
         'Printed: ${DateFormat('dd-MMM-yy hh:mm a').format(DateTime.now())}',
         PdfStandardFont(PdfFontFamily.helvetica, 8),
         bounds: Rect.fromLTWH(0, 18, width, 12),
@@ -353,27 +388,42 @@ class TrialBalanceView extends StatelessWidget {
         child: Text(text, overflow: TextOverflow.ellipsis, style: style ?? _plain),
       );
 
+  Widget _search(String column, double width) => ReportColumnSearch(
+        key: ValueKey('search $column'),
+        width: width,
+        text: report.typedOf(column),
+        onChanged: (text) => report.setTyped(column, text),
+      );
+
   Widget _mainHeader() => Container(
         decoration: BoxDecoration(
           color: AppColors.tableRowAlt,
           border: Border(bottom: BorderSide(color: AppColors.border)),
         ),
-        child: Row(children: [
-          SizedBox(
-            width: 28,
-            height: 30,
-            child: IconButton(
-              padding: EdgeInsets.zero,
-              iconSize: 16,
-              tooltip: report.expanded.isEmpty ? 'Open all' : 'Close all',
-              icon: Icon(report.expanded.isEmpty ? Icons.unfold_more : Icons.unfold_less, color: AppColors.primary),
-              onPressed: () => report.expandAll(report.expanded.isEmpty),
+        child: Column(children: [
+          Row(children: [
+            SizedBox(
+              width: 28,
+              height: 30,
+              child: IconButton(
+                padding: EdgeInsets.zero,
+                iconSize: 16,
+                tooltip: report.expanded.isEmpty ? 'Open all' : 'Close all',
+                icon: Icon(report.expanded.isEmpty ? Icons.unfold_more : Icons.unfold_less, color: AppColors.primary),
+                onPressed: () => report.expandAll(report.expanded.isEmpty),
+              ),
             ),
-          ),
-          _cell('Type', _typeW - 28, style: _bold),
-          _cell('Dr. Amount', _amtW, right: true, style: _bold),
-          _cell('Cr. Amount', _amtW, right: true, style: _bold),
-          const Spacer(),
+            _cell('Type', _typeW - 28, style: _bold),
+            _cell('Dr. Amount', _amtW, right: true, style: _bold),
+            _cell('Cr. Amount', _amtW, right: true, style: _bold),
+            const Spacer(),
+          ]),
+          Row(children: [
+            const SizedBox(width: 28),
+            _search('Type', _typeW - 28),
+            _search('Dr', _amtW),
+            _search('Cr', _amtW),
+          ]),
         ]),
       );
 
@@ -381,6 +431,7 @@ class TrialBalanceView extends StatelessWidget {
     final open = report.expanded.contains(t.key);
     final bg = index.isEven ? AppColors.surface : AppColors.tableRowAlt;
     return Column(
+      key: ValueKey(t.key),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         InkWell(
@@ -430,6 +481,13 @@ class TrialBalanceView extends StatelessWidget {
               _cell('Party Name', _pW, style: _bold),
               _cell('Close Dr', _dW, right: true, style: _bold),
               _cell('Close Cr', _dW, right: true, style: _bold),
+            ], color: head),
+            line([
+              _search('${t.key}|${TrialBalanceReport.colGroup}', _gW),
+              _search('${t.key}|${TrialBalanceReport.colType}', _tW),
+              _search('${t.key}|${TrialBalanceReport.colParty}', _pW),
+              _search('${t.key}|${TrialBalanceReport.colDr}', _dW),
+              _search('${t.key}|${TrialBalanceReport.colCr}', _dW),
             ], color: head),
             for (int i = 0; i < parties.length; i++)
               line([

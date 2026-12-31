@@ -1202,10 +1202,11 @@ class _AdvancedDashboardState extends State<AdvancedDashboard> {
       ],
       tableSummaryRows: [
         GridTableSummaryRow(
-          title: 'Total (${payments.length})',
+          title: 'Total ({Count})', // number of rows shown
           showSummaryInRow: false,
           titleColumnSpan: 2,
           columns: const <GridSummaryColumn>[
+            GridSummaryColumn(name: 'Count', columnName: 'TrnType', summaryType: GridSummaryType.count),
             GridSummaryColumn(name: 'BAmtRsSum', columnName: 'BAmtRs', summaryType: GridSummaryType.sum),
           ],
           position: GridTableSummaryRowPosition.bottom,
@@ -1334,6 +1335,22 @@ class _DashboardDataGridSource extends DataGridSource {
       return sortColumn.sortDirection == DataGridSortDirection.ascending ? result : -result;
     }
     return super.compare(a, b, sortColumn);
+  }
+
+  /// Total row: count and outstanding of the rows shown (they follow the filter).
+  @override
+  Widget? buildTableSummaryCellWidget(GridTableSummaryRow summaryRow, GridSummaryColumn? summaryColumn,
+      RowColumnIndex rowColumnIndex, String summaryValue) {
+    if (summaryValue.isEmpty) return null;
+    return Container(
+      alignment: summaryColumn == null ? Alignment.centerLeft : Alignment.centerRight,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: Text(
+        summaryColumn == null ? summaryValue : CurrencyFormatter.formatInr(double.tryParse(summaryValue) ?? 0),
+        style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+        overflow: TextOverflow.ellipsis,
+      ),
+    );
   }
 
   @override

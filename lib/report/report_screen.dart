@@ -555,6 +555,8 @@ class _ReportScreenState extends State<ReportScreen> {
     // the column filters / sorting of the report being left must not stay on it
     if (report?.screenKey != _selectedTypeReport.value) {
       _clearGridFilters(_gridSource);
+      _summarySource?.clearTyped();
+      if (_isTrialBalance) _trialBalance.clearTyped();
       // every report starts with nothing picked in its dropdown filters (= all)
       _clearDropdownFilters();
     }

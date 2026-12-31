@@ -2208,6 +2208,7 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
                 borderRadius: BorderRadius.circular(6),
                 child: Obx(
                   () => AppDataGrid(
+                    showColumnSearch: false,
                     gridKey: bookPartyDataGridKey,
                     controller: _bookDataGridController,
                     source: _isFromEdit
@@ -2321,6 +2322,7 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
                 borderRadius: BorderRadius.circular(6),
                 child: Obx(
                   () => AppDataGrid(
+                    showColumnSearch: false,
                     gridKey: accountPartyDataGridKey,
                     controller: _accountDataGridController,
                     source: _isFromEdit

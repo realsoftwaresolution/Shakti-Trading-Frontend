@@ -289,9 +289,11 @@ class PartyOutstandingDataGridSource extends DataGridSource {
 
   /// Rows that the totals add up: the shown BROKER / PARTY rows plus every
   /// row of a collapsed section (the total does not change on collapse).
+  /// With a column filter only the rows found are added up.
   List<DataGridRow> _totalRows(List<DataGridRow> shown) => [
         ...shown.where(isDetailRow),
-        for (final g in _collapsed) ...?_sectionRows[g],
+        if (filterConditions.isEmpty)
+          for (final g in _collapsed) ...?_sectionRows[g],
       ];
 
   /// Rows for PDF / Excel: as shown, with collapsed sections written out in full.
@@ -300,7 +302,7 @@ class PartyOutstandingDataGridSource extends DataGridSource {
     for (final r in visibleReportRows(this)) {
       out.add(r);
       final g = _headerOf[r];
-      if (g != null && _collapsed.contains(g)) out.addAll(_sectionRows[g] ?? const []);
+      if (g != null && filterConditions.isEmpty && _collapsed.contains(g)) out.addAll(_sectionRows[g] ?? const []);
     }
     return out;
   }

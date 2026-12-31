@@ -93,7 +93,7 @@ void main() {
     expect(find.text('To (<=)'), findsOneWidget);
 
     // Enter From: 10 and To: 30
-    final textFields = find.byType(TextField);
+    final textFields = find.descendant(of: find.byType(Dialog), matching: find.byType(TextField));
     // Find textfield under From (>=) and To (<=)
     // The dialog contains From textfield, To textfield, and search textfield
     await tester.enterText(textFields.at(0), '10');
@@ -194,7 +194,7 @@ void main() {
 
     expect(find.text('Range Filter (From - To)'), findsOneWidget);
 
-    final textFields = find.byType(TextField);
+    final textFields = find.descendant(of: find.byType(Dialog), matching: find.byType(TextField));
     // Enter From: 3.5 (leave To empty)
     await tester.enterText(textFields.at(0), '3.5');
     await tester.pumpAndSettle();
@@ -218,7 +218,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pumpAndSettle();
 
-    final idTextFields = find.byType(TextField);
+    final idTextFields = find.descendant(of: find.byType(Dialog), matching: find.byType(TextField));
     await tester.enterText(idTextFields.at(1), '30'); // To field
     await tester.pumpAndSettle();
 
