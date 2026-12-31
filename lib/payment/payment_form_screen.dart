@@ -490,29 +490,58 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
     }
   }
 
-  /// Edit mode: the voucher's account rows for the selected Account Party, with
-  /// no amounts (the Jama / Udhar amounts were cleared too).
+  bool _loadingEditRows = false; // Save waits for the rows of a newly picked party
+
+  /// Edit mode: the bills of the newly picked Account Party. Another party's bills
+  /// start without amounts; the payment's own party gets its saved amounts back.
   Future<void> _reloadEditAccountRows() async {
     final String party = selectedTypeAccountParty.value;
     final int version = _formVersion;
     editAccountPartyCreditDebitDataGridSource.value = <PaymentDetailsModel>[];
+    _refreshOnAccount();
+    _loadingEditRows = party.isNotEmpty;
     if (party.isEmpty) return;
-    final rows = (await defaultController.getAccPartyPaymentDetails(
-      int.parse(party),
-      selectedPaymentMstID.value,
-    ))
-        .toList();
+    final int mstId = selectedPaymentMstID.value;
+    final rows =
+        (await defaultController.getAccPartyPaymentDetails(int.parse(party), mstId)).toList();
     if (!mounted || version != _formVersion || party != selectedTypeAccountParty.value) return;
-    for (final row in rows) {
-      row.jAmtRs = 0.0;
-      row.uAmtRs = 0.0;
-      row.jAmtDollar = 0.0;
-      row.uAmtDollar = 0.0;
+    _loadingEditRows = false;
+    final saved =
+        defaultController.paymentMstList.firstWhereOrNull((e) => e.paymentMstID == mstId);
+    final bool isSavedParty = saved?.accountCode.toString() == party;
+    if (!isSavedParty) {
+      for (final row in rows) {
+        row.jAmtRs = 0.0;
+        row.uAmtRs = 0.0;
+        row.jAmtDollar = 0.0;
+        row.uAmtDollar = 0.0;
+      }
     }
     editAccountPartyCreditDebitDataGridSource.value = rows;
-    // On-account amounts, in case Jama / Udhar was typed while loading
-    _onJamaChanged();
-    _onUdharChanged();
+    if (isSavedParty) _refillMissingRowDollars();
+    _refreshOnAccount();
+  }
+
+  /// Payments saved before the grid had $: work it out from the Ex.Rate
+  void _refillMissingRowDollars() {
+    if (_accountRows.every((e) => _toDouble(e.jAmtDollar) == 0 && _toDouble(e.uAmtDollar) == 0)) {
+      _refillRowDollars();
+    }
+  }
+
+  /// On-account amounts after the rows changed; Jama / Udhar stay as they are.
+  void _refreshOnAccount() {
+    if (jamaCreditController.text.isNotEmpty) {
+      final double jama = _num(jamaCreditController);
+      bookUdharController.text = (jama - totalUAmtRsBook).toStringAsFixed(Dec.amountRs);
+      accountCreditController.text = (jama - totalJAmtRsAccount).toStringAsFixed(Dec.amountRs);
+    }
+    if (udharDebitController.text.isNotEmpty) {
+      final double udhar = _num(udharDebitController);
+      bookCreditController.text = (udhar - totalJAmtRsBook).toStringAsFixed(Dec.amountRs);
+      accountUdharController.text = (udhar - totalUAmtRsAccount).toStringAsFixed(Dec.amountRs);
+    }
+    _rowDollarsChanged();
   }
 
   void _showBalance(TextEditingController controller, String partyCode) {
@@ -671,6 +700,10 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
       return;
     }
     if (!_isEnabled) return;
+    if (_isFromEdit && _loadingEditRows) {
+      infoDialog(messageText: 'The bills of this Account Party are still loading. Please save again in a moment.');
+      return;
+    }
 
     // An amount still open in a cell counts too
     for (final grid in [_bookDataGridController, _accountDataGridController]) {
@@ -793,6 +826,7 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
   void _handleCancel() {
     _closeOpenCells();
     _formVersion++;
+    _loadingEditRows = false;
     selectedPaymentMstID.value = 0;
     selectedDate = null;
     paymentDay = null;
@@ -889,10 +923,7 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
       accountUdharController.text = ((double.tryParse(udharDebitController.text) ?? 0.00) - totalUAmtRsAccount).toStringAsFixed(Dec.amountRs);
     }
 
-    // Payments saved before the grid had $: work it out from the Ex.Rate
-    if (_accountRows.every((e) => _toDouble(e.jAmtDollar) == 0 && _toDouble(e.uAmtDollar) == 0)) {
-      _refillRowDollars();
-    }
+    _refillMissingRowDollars();
 
     setState(() {
       _isFromEdit = true;
@@ -1076,16 +1107,16 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
   }
 
   void _onBookPartyChanged(String? value) {
-    _closeOpenCells();
+    if (!_isFromEdit) _closeOpenCells();
     selectedTypeBookParty.value = value ?? '';
 
+    bool resetAcc = false;
     if (selectedTypeAccountParty.value.isNotEmpty) {
       final bkParty = defaultController.partyMstList
           .firstWhereOrNull((p) => p.partyCode.toString() == value);
       final accParty = defaultController.partyMstList
           .firstWhereOrNull((p) => p.partyCode.toString() == selectedTypeAccountParty.value);
 
-      bool resetAcc = false;
       if (bkParty != null && accParty != null) {
         if (bkParty.partyCode == accParty.partyCode) {
           resetAcc = true;
@@ -1096,6 +1127,7 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
         }
       }
       if (resetAcc) {
+        _closeOpenCells();
         selectedTypeAccountParty.value = '';
         balance2Controller.clear();
         accountPartyCreditDebitDataGridSource.clear();
@@ -1103,10 +1135,11 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
       }
     }
 
-    _resetFieldsBelowParties();
+    // A saved payment keeps its amounts, remarks and rows
     if (_isFromEdit) {
-      _reloadEditAccountRows();
+      if (resetAcc) _reloadEditAccountRows();
     } else {
+      _resetFieldsBelowParties();
       onSelectBookParty();
       onSelectAccountParty();
     }
@@ -1132,6 +1165,8 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
   }
 
   void _onAccountPartyChanged(String? value) {
+    // The same party again: nothing changes on a saved payment
+    if (_isFromEdit && (value ?? '') == selectedTypeAccountParty.value) return;
     _closeOpenCells();
     selectedTypeAccountParty.value = value ?? '';
 
@@ -1159,10 +1194,11 @@ class PaymentFormScreenState extends State<PaymentFormScreen> {
       }
     }
 
-    _resetFieldsBelowParties();
+    // A saved payment keeps its amounts and remarks; only the bills are the new party's
     if (_isFromEdit) {
       _reloadEditAccountRows();
     } else {
+      _resetFieldsBelowParties();
       onSelectBookParty();
       onSelectAccountParty();
     }

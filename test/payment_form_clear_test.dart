@@ -26,6 +26,7 @@ class _FakeServer implements HttpClientAdapter {
   Map<String, dynamic>? payload;
   Completer<void>? holdSave;
   Completer<void>? holdReload;
+  Completer<void>? holdDetails;
 
   @override
   void close({bool force = false}) {}
@@ -43,6 +44,7 @@ class _FakeServer implements HttpClientAdapter {
       return json({'message': 'server says', 'data': null}, saveStatus);
     }
     if (path.contains('search/paymentDetails')) {
+      await holdDetails?.future;
       final party = o.uri.queryParameters['partyCode'];
       return json([_row('E-$party', 'PARTY', 500, jama: party == '2' ? 60 : 0)]);
     }
@@ -255,7 +257,7 @@ void main() {
 
     await pick(tester, 'Account', '3');
     expect(s.editAccountPartyCreditDebitDataGridSource.single.invNo, 'E-3');
-    expect(s.accountCreditController.text, '');
+    expect(double.parse(s.accountCreditController.text), 100); // nothing on the new party's bills
 
     // Delete asks first
     server.saves = 0;
@@ -268,6 +270,100 @@ void main() {
     await press(tester, 'Delete');
     expect(server.saves, 1);
     expectCleared(s);
+    await finish(tester);
+  });
+
+  testWidgets('A saved payment keeps its values when a party is changed', (tester) async {
+    c.partyMstList.add(PartyMstModel(partyCode: 4, partyName: 'ICICI BANK', typeCode: 4, companyCode: 1));
+    c.partyMstList.add(PartyMstModel(partyCode: 5, partyName: 'HDFC BANK', typeCode: 4, companyCode: 1));
+    final s = await open(tester);
+    await press(tester, 'Search');
+    await tester.tap(find.text('CH7'));
+    await tester.pump(const Duration(milliseconds: 50));
+    if (find.text('CH7').evaluate().isNotEmpty) await tester.tap(find.text('CH7'));
+    await settle(tester);
+    s.exRateController.text = '20';
+    s.remarks1Controller.text = 'note';
+    await settle(tester);
+    List<String> top() => [
+          s.jamaCreditController.text, s.udharDebitController.text, s.exRateController.text,
+          s.jamaDollarController.text, s.udharDollarController.text, s.remarks1Controller.text,
+          s.checkNoController.text, s.dateController.text, s.mstIdController.text,
+        ];
+    final before = top();
+    expect(double.parse(before.first), 100);
+    final rows = s.editAccountPartyCreditDebitDataGridSource;
+    void same({double jama = 60}) {
+      expect(top(), before);
+      expect(rows.single.invNo, 'E-2');
+      expect(rows.single.jAmtRs, jama);
+      expect(double.parse(s.accountCreditController.text), 100 - jama);
+      expect(double.parse(s.bookUdharController.text), 100);
+    }
+
+    same();
+    await pick(tester, 'Book', '4');
+    expect(s.selectedTypeBookParty.value, '4');
+    same();
+    // an amount typed after opening, also while its cell is still open
+    await _typeJama(tester, '70', inv: 'E-2');
+    await pick(tester, 'Book', '1');
+    final cell = find.descendant(
+        of: find.byKey(s.accountPartyDataGridKey), matching: find.byType(TextField));
+    expect(tester.widget<TextField>(cell).controller!.text, '70');
+    await tester.showKeyboard(cell);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await settle(tester);
+    same(jama: 70);
+    await pick(tester, 'Account', '2'); // the same party
+    same(jama: 70);
+    await pick(tester, 'Book', '4');
+    same(jama: 70);
+
+    // Another account party: its own bills, not paid yet; no save before they are loaded
+    server.saves = 0;
+    server.holdDetails = Completer();
+    await pick(tester, 'Account', '3');
+    c.isLoading.value = false; // another list finished loading: Save is active again
+    await settle(tester);
+    await press(tester, 'Save');
+    expect(server.saves, 0);
+    expect(find.textContaining('still loading'), findsOneWidget);
+    await press(tester, 'OK');
+    server.holdDetails!.complete();
+    server.holdDetails = null;
+    await settle(tester);
+    expect(top(), before);
+    expect(rows.single.invNo, 'E-3');
+    expect(rows.single.jAmtRs, 0);
+    expect(double.parse(s.accountCreditController.text), 100);
+    // Jama stays open for typing, Udhar stays closed
+    TextField field(TextEditingController t) => tester.widget<TextField>(
+        find.byWidgetPredicate((w) => w is TextField && w.controller == t));
+    bool open2(TextEditingController t) => (field(t).enabled ?? true) && !field(t).readOnly;
+    expect(open2(s.jamaCreditController), isTrue);
+    expect(open2(s.udharDebitController), isFalse);
+
+    // Back to the payment's own party: the saved amounts are there again
+    await pick(tester, 'Account', '2');
+    same();
+
+    // Bank and Bank is not allowed: the other party is emptied, the amounts stay
+    await pick(tester, 'Account', '5');
+    expect(s.selectedTypeBookParty.value, '');
+    expect(top(), before);
+    await pick(tester, 'Book', '4');
+    expect(s.selectedTypeAccountParty.value, '');
+    expect(rows, isEmpty);
+    expect(top(), before);
+
+    await pick(tester, 'Account', '2');
+    same();
+    await press(tester, 'Save');
+    expect(server.saves, 1);
+    expect(server.payload!['master']['PartyCode'], 4);
+    expect(server.payload!['master']['JAmtRs'], 100);
+    expect((server.payload!['detAcc'] as List).single['JAmtRs'], 60);
     await finish(tester);
   });
 
